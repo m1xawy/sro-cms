@@ -88,7 +88,7 @@ class ViewServiceProvider extends ServiceProvider
             if(config('widgets.item_plus.enabled', false)) {
                 View::composer(['partials.item-plus'], function ($view) {
                     $view->with([
-                        'soxPlus' => LogEventItem::getLogEventItem('plus', 8, 8, 'Seal of Sun', null, config('widgets.item_plus.limit', 5)),
+                        'soxPlus' => LogEventItem::getItemPlus(config('widgets.item_plus.limit', 5)),
                     ]);
                 });
             }
@@ -96,7 +96,7 @@ class ViewServiceProvider extends ServiceProvider
             if(config('widgets.item_drop.enabled', false)) {
                 View::composer(['partials.item-drop'], function ($view) {
                     $view->with([
-                        'soxDrop' => LogEventItem::getLogEventItem('drop', null, 8, 'Seal of Sun', null, config('widgets.item_drop.limit', 5)),
+                        'soxDrop' => LogEventItem::getItemDrop(config('widgets.item_drop.limit', 5)),
                     ]);
                 });
             }

@@ -39,129 +39,128 @@ class LogEventItem extends Model
      */
     protected $guarded = ['*'];
 
-    public static function getLogEventItem($mode = 'plus', $plus = null, $degree = null, $type = null, $CharID = null, $limit = null)
+    /**
+     * Latest item enchant (plus) logs.
+     */
+    public static function getItemPlus($limit = 25)
     {
-        $cacheKey = 'log_event_items_' . $mode .
-            ($plus !== null ? '_plus' . $plus : '') .
-            ($degree !== null ? '_deg' . $degree : '') .
-            ($type !== null ? '_type' . md5($type) : '') .
-            ($CharID !== null ? '_char' . $CharID : '') .
-            ($limit !== null ? '_limit' . $limit : '');
-
-        return Cache::remember($cacheKey, 600, function () use ($mode, $plus, $degree, $type, $CharID, $limit) {
-            if (config('global.server.version') === 'vSRO') {
-                $itemNameDescTable = DB::connection('account')->getDatabaseName() . '.dbo._ItemNameDesc';
-                $itemNameDescField = '_ItemNameDesc.RealName';
-                $itemNameDescJoinOn = '_ItemNameDesc.NameStrID';
-            } else {
-                $itemNameDescTable = DB::connection('account')->getDatabaseName() . '.dbo._Rigid_ItemNameDesc';
-                $itemNameDescField = '_Rigid_ItemNameDesc.ENG';
-                $itemNameDescJoinOn = '_Rigid_ItemNameDesc.StrID';
-            }
-
-            $logTable = DB::connection('log')->getDatabaseName() . '.dbo._LogEventItem';
-            $query = DB::connection('log')->table(DB::raw("
-                {$logTable}
-                OUTER APPLY (
-                    SELECT
-                        CASE
-                            WHEN CHARINDEX('[Opt: +', _LogEventItem.strDesc) > 0
-                                 AND CHARINDEX(']', _LogEventItem.strDesc, CHARINDEX('[Opt: +', _LogEventItem.strDesc)) > 0
-                            THEN
-                                SUBSTRING(
-                                    _LogEventItem.strDesc,
-                                    CHARINDEX('[Opt: +', _LogEventItem.strDesc) + LEN('[Opt: +'),
-                                    CHARINDEX(']', _LogEventItem.strDesc, CHARINDEX('[Opt: +', _LogEventItem.strDesc)) - (CHARINDEX('[Opt: +', _LogEventItem.strDesc) + LEN('[Opt: +'))
-                                )
-                            ELSE NULL
-                        END AS PlusValue
-                ) AS v
-                OUTER APPLY (
-                    SELECT
-                        CASE
-                            WHEN CHARINDEX('MOB_', _LogEventItem.strDesc) > 0
-                                 AND CHARINDEX(',', _LogEventItem.strDesc + ',', CHARINDEX('MOB_', _LogEventItem.strDesc)) > CHARINDEX('MOB_', _LogEventItem.strDesc)
-                            THEN
-                                SUBSTRING(
-                                    _LogEventItem.strDesc,
-                                    CHARINDEX('MOB_', _LogEventItem.strDesc),
-                                    CHARINDEX(',', _LogEventItem.strDesc + ',', CHARINDEX('MOB_', _LogEventItem.strDesc)) - CHARINDEX('MOB_', _LogEventItem.strDesc)
-                                )
-                            ELSE NULL
-                        END AS MobCode
-                ) AS m
-            "))
-                ->selectRaw("
-                _LogEventItem.CharID,
-                _LogEventItem.ItemRefID,
-                _LogEventItem.Serial64,
-                _LogEventItem.EventTime,
-                _Char.CharName16,
-                CEILING(_RefObjItem.ItemClass / 3.0) as Degree,
-                REPLACE(REPLACE(_RefObjCommon.AssocFileIcon128, '\\', '/'), '.ddj', '') as AssocFileIcon128,
-                {$itemNameDescField},
-                v.PlusValue,
-                m.MobCode,
-                CASE
-                    WHEN _RefObjItem.ItemClass > 30 AND
-                         (_RefObjCommon.CodeName128 LIKE '%A_RARE%' OR
-                          _RefObjCommon.CodeName128 LIKE '%SET_A_RARE%' OR
-                          _RefObjCommon.CodeName128 LIKE '%SET_B_RARE%')
-                        THEN 'Seal of Nova'
-                    WHEN _RefObjCommon.CodeName128 LIKE '%A_RARE%' THEN 'Seal of Star'
-                    WHEN _RefObjCommon.CodeName128 LIKE '%B_RARE%' THEN 'Seal of Moon'
-                    WHEN _RefObjCommon.CodeName128 LIKE '%C_RARE%' THEN 'Seal of Sun'
-                    WHEN _RefObjCommon.CodeName128 LIKE 'ITEM_ROC%' THEN 'Seal of roc'
-                    ELSE 'Normal'
-                END as Type
-            ")
-                ->leftJoin(DB::connection('shard')->getDatabaseName().'.dbo._Char', '_Char.CharID', '=', '_LogEventItem.CharID')
-                ->leftJoin(DB::connection('shard')->getDatabaseName().'.dbo._RefObjCommon', '_LogEventItem.ItemRefID', '=', '_RefObjCommon.ID')
-                ->leftJoin(DB::connection('shard')->getDatabaseName().'.dbo._RefObjItem', '_RefObjCommon.Link', '=', '_RefObjItem.ID')
-                ->leftJoin($itemNameDescTable, $itemNameDescJoinOn, '=', '_RefObjCommon.NameStrID128');
-
-            if ($mode === 'plus') {
-                $query->whereRaw("ISNUMERIC(v.PlusValue) = 1");
-                if ($plus !== null) {
-                    $query->whereRaw("CAST(v.PlusValue AS INT) >= ?", [$plus]);
-                }
-            } elseif ($mode === 'drop') {
-                $query->whereRaw("m.MobCode IS NOT NULL");
-            }
-
-            if ($type !== null) {
-                $query->whereRaw("
+        return Cache::remember('item_plus_logs_'.($limit ?? 'all'), 600, function () use ($limit) {
+            return DB::connection('log')->select('
+                SELECT TOP '.(int) $limit."
+                    li.CharID,
+                    li.ItemRefID,
+                    li.Serial64,
+                    li.EventTime,
+                    c.CharName16,
+                    c.CurLevel,
+                    CEILING(ri.ItemClass / 3.0) AS Degree,
+                    REPLACE(REPLACE(rc.AssocFileIcon128, '\\', '/'), '.ddj', '') AS ItemIcon,
+                    rc.CodeName128 AS ItemCode,
+                    ".(config('global.server.version') === 'vSRO' ? 'ind.RealName' : 'ind.ENG')." AS ItemName,
+                    CAST(SUBSTRING(
+                        li.strDesc,
+                        CHARINDEX('[Opt: +', li.strDesc) + 7,
+                        CHARINDEX(']', li.strDesc, CHARINDEX('[Opt: +', li.strDesc)) - (CHARINDEX('[Opt: +', li.strDesc) + 7)
+                    ) AS INT) AS PlusValue,
                     CASE
-                        WHEN _RefObjItem.ItemClass > 30 AND
-                             (_RefObjCommon.CodeName128 LIKE '%A_RARE%' OR
-                              _RefObjCommon.CodeName128 LIKE '%SET_A_RARE%' OR
-                              _RefObjCommon.CodeName128 LIKE '%SET_B_RARE%')
-                            THEN 'Seal of Nova'
-                        WHEN _RefObjCommon.CodeName128 LIKE '%A_RARE%' THEN 'Seal of Star'
-                        WHEN _RefObjCommon.CodeName128 LIKE '%B_RARE%' THEN 'Seal of Moon'
-                        WHEN _RefObjCommon.CodeName128 LIKE '%C_RARE%' THEN 'Seal of Sun'
-                        WHEN _RefObjCommon.CodeName128 LIKE 'ITEM_ROC%' THEN 'Seal of roc'
-                        ELSE 'Normal'
-                    END = ?", [$type]);
-            }
+                        WHEN rc.CodeName128 LIKE '%A_RARE%' THEN 'SOS'
+                        WHEN rc.CodeName128 LIKE '%B_RARE%' THEN 'SOM'
+                        WHEN rc.CodeName128 LIKE '%C_RARE%' THEN 'SUN'
+                        ELSE 'NOR'
+                    END AS Type
+                FROM ".DB::connection('log')->getDatabaseName().'.dbo._LogEventItem li WITH(NOLOCK)
+                LEFT JOIN '.DB::connection('shard')->getDatabaseName().'.dbo._Char c WITH(NOLOCK) ON c.CharID = li.CharID
+                LEFT JOIN '.DB::connection('shard')->getDatabaseName().'.dbo._RefObjCommon rc WITH(NOLOCK) ON li.ItemRefID = rc.ID
+                LEFT JOIN '.DB::connection('shard')->getDatabaseName().'.dbo._RefObjItem ri WITH(NOLOCK) ON rc.Link = ri.ID
+                LEFT JOIN '.DB::connection('account')->getDatabaseName().(config('global.server.version') === 'vSRO'
+                    ? '.dbo._ItemNameDesc ind WITH(NOLOCK) ON ind.NameStrID = rc.NameStrID128'
+                    : '.dbo._Rigid_ItemNameDesc ind WITH(NOLOCK) ON ind.StrID = rc.NameStrID128')."
+                WHERE li.EventTime IS NOT NULL
+                    AND li.Operation IN (30, 114)
+                    AND CHARINDEX('[Opt: +', li.strDesc) > 0
+                    AND CHARINDEX(']', li.strDesc, CHARINDEX('[Opt: +', li.strDesc)) > CHARINDEX('[Opt: +', li.strDesc) + 7
+                    AND ISNUMERIC(SUBSTRING(
+                        li.strDesc,
+                        CHARINDEX('[Opt: +', li.strDesc) + 7,
+                        CHARINDEX(']', li.strDesc, CHARINDEX('[Opt: +', li.strDesc)) - (CHARINDEX('[Opt: +', li.strDesc) + 7)
+                    )) = 1
+                    AND CAST(SUBSTRING(
+                        li.strDesc,
+                        CHARINDEX('[Opt: +', li.strDesc) + 7,
+                        CHARINDEX(']', li.strDesc, CHARINDEX('[Opt: +', li.strDesc)) - (CHARINDEX('[Opt: +', li.strDesc) + 7)
+                    ) AS INT) >= 8
+                    AND CEILING(ri.ItemClass / 3.0) >= 8
+                    AND rc.CodeName128 LIKE '%C_RARE%'
+                ORDER BY li.EventTime DESC
+            ");
+        });
+    }
 
-            if ($degree !== null) {
-                $query->whereRaw('CEILING(_RefObjItem.ItemClass / 3.0) >= ?', [$degree]);
-            }
-
-            if ($CharID !== null) {
-                $query->where('_LogEventItem.CharID', $CharID);
-            }
-
-            //$query->whereNotIn('_LogEventItem.dwData', [0]);
-            $query->whereIn('_LogEventItem.Operation', [30, 114]);
-            $query->orderBy('_LogEventItem.EventTime', 'desc');
-
-            if ($limit !== null) {
-                $query->limit($limit);
-            }
-
-            return $query->get();
+    /**
+     * Latest rare item drop logs.
+     */
+    public static function getItemDrop($limit = 25)
+    {
+        return Cache::remember('item_drop_logs_'.($limit ?? 'all'), 600, function () use ($limit) {
+            return DB::connection('log')->select('
+                SELECT TOP '.(int) $limit."
+                    li.CharID,
+                    li.ItemRefID,
+                    li.Serial64,
+                    li.EventTime,
+                    c.CharName16,
+                    c.CurLevel,
+                    CEILING(ri.ItemClass / 3.0) AS Degree,
+                    REPLACE(REPLACE(rc.AssocFileIcon128, '\\', '/'), '.ddj', '') AS ItemIcon,
+                    rc.CodeName128 AS ItemCode,
+                    ".(config('global.server.version') === 'vSRO' ? 'ind.RealName' : 'ind.ENG')." AS ItemName,
+                    CASE
+                        WHEN CHARINDEX('MOB_', li.strDesc) > 0
+                        AND CHARINDEX(',', li.strDesc + ',', CHARINDEX('MOB_', li.strDesc)) > CHARINDEX('MOB_', li.strDesc)
+                        THEN SUBSTRING(
+                            li.strDesc,
+                            CHARINDEX('MOB_', li.strDesc),
+                            CHARINDEX(',', li.strDesc + ',', CHARINDEX('MOB_', li.strDesc)) - CHARINDEX('MOB_', li.strDesc)
+                        )
+                        ELSE NULL
+                    END AS MobCode,
+                    ".(config('global.server.version') === 'vSRO' ? 'mnd.RealName' : 'mnd.ENG')." AS MobName,
+                    CASE
+                        WHEN rc.CodeName128 LIKE '%A_RARE%' THEN 'SOS'
+                        WHEN rc.CodeName128 LIKE '%B_RARE%' THEN 'SOM'
+                        WHEN rc.CodeName128 LIKE '%C_RARE%' THEN 'SUN'
+                        ELSE 'NOR'
+                    END AS Type
+                FROM ".DB::connection('log')->getDatabaseName().'.dbo._LogEventItem li WITH(NOLOCK)
+                LEFT JOIN '.DB::connection('shard')->getDatabaseName().'.dbo._Char c WITH(NOLOCK) ON c.CharID = li.CharID
+                LEFT JOIN '.DB::connection('shard')->getDatabaseName().'.dbo._RefObjCommon rc WITH(NOLOCK) ON li.ItemRefID = rc.ID
+                LEFT JOIN '.DB::connection('shard')->getDatabaseName().'.dbo._RefObjItem ri WITH(NOLOCK) ON rc.Link = ri.ID
+                LEFT JOIN '.DB::connection('account')->getDatabaseName().(config('global.server.version') === 'vSRO'
+                    ? '.dbo._ItemNameDesc ind WITH(NOLOCK) ON ind.NameStrID = rc.NameStrID128'
+                    : '.dbo._Rigid_ItemNameDesc ind WITH(NOLOCK) ON ind.StrID = rc.NameStrID128').'
+                LEFT JOIN '.DB::connection('shard')->getDatabaseName().".dbo._RefObjCommon AS MobRef WITH(NOLOCK)
+                    ON CASE
+                        WHEN CHARINDEX('MOB_', li.strDesc) > 0
+                        AND CHARINDEX(',', li.strDesc + ',', CHARINDEX('MOB_', li.strDesc)) > CHARINDEX('MOB_', li.strDesc)
+                        THEN SUBSTRING(
+                            li.strDesc,
+                            CHARINDEX('MOB_', li.strDesc),
+                            CHARINDEX(',', li.strDesc + ',', CHARINDEX('MOB_', li.strDesc)) - CHARINDEX('MOB_', li.strDesc)
+                        )
+                        ELSE NULL
+                    END COLLATE DATABASE_DEFAULT = MobRef.CodeName128
+                LEFT JOIN ".DB::connection('account')->getDatabaseName().(config('global.server.version') === 'vSRO'
+                    ? '.dbo._ItemNameDesc AS mnd WITH(NOLOCK) ON mnd.NameStrID = MobRef.NameStrID128'
+                    : '.dbo._Rigid_ItemNameDesc AS mnd WITH(NOLOCK) ON mnd.StrID = MobRef.NameStrID128')."
+                WHERE li.EventTime IS NOT NULL
+                    AND li.strDesc LIKE '%MOB_%'
+                    AND (
+                        rc.CodeName128 LIKE '%A_RARE%'
+                        OR rc.CodeName128 LIKE '%B_RARE%'
+                        OR rc.CodeName128 LIKE '%C_RARE%'
+                    )
+                ORDER BY li.EventTime DESC
+            ");
         });
     }
 }

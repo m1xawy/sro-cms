@@ -8,14 +8,14 @@
                 @forelse($soxPlus as $row)
                     <li>
                         <p>
-                            <img src="{{ asset('images/sro/' . $row->AssocFileIcon128 . '.png') }}" alt="" width="32" height="32" class="">
+                            <img src="{{ asset('images/sro/' . $row->ItemIcon . '.png') }}" alt="" width="32" height="32" class="">
                             @if(!empty($row->CharName16))
                                 [<a href="{{ route('ranking.character.view', ['name' => $row->CharName16]) }}" class="text-decoration-none">{{ $row->CharName16 }}</a>]
                             @else
                                 [{{ __('NoName') }}]
                             @endif
                             {{ __('has successfully enchanted their') }}
-                            [{{ $row->ENG ?? $row->RealName }}]
+                            [{{ $row->ItemName }}]
                             {{ __('to') }}
                             [+{{ $row->PlusValue }}]
                             {{ \Carbon\Carbon::make($row->EventTime)->diffForHumans() }}

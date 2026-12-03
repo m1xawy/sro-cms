@@ -18,8 +18,8 @@
                         @forelse($data as $row)
                             <tr>
                                 <td>
-                                    <img src="{{ asset('images/sro/'.$row->AssocFileIcon128.'.png') }}" alt="" width="32" height="32" class="">
-                                    {{ $row->RealName ?? $row->ENG }}
+                                    <img src="{{ asset('images/sro/'.$row->ItemIcon.'.png') }}" alt="" width="32" height="32" class="">
+                                    {{ $row->ItemName }}
                                     <span>(+{{ $row->PlusValue }})</span>
                                 </td>
                                 <td>

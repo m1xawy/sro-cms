@@ -56,14 +56,14 @@ class LogsController extends Controller
     public function plus()
     {
         abort_if(!config('global.logs.item_plus', false), 403);
-        $data = LogEventItem::getLogEventItem('plus', 8, 8, 'Seal of Sun', null, 25);
+        $data = LogEventItem::getItemPlus(25);
         return view('pages.logs.item-plus', compact('data'));
     }
 
     public function drop()
     {
         abort_if(!config('global.logs.item_drop', false), 403);
-        $data = LogEventItem::getLogEventItem('drop', null, 8, 'Seal of Sun', null, 25);
+        $data = LogEventItem::getItemDrop(25);
         return view('pages.logs.item-drop', compact('data'));
     }
 
