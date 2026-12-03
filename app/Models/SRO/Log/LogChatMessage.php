@@ -40,23 +40,23 @@ class LogChatMessage extends Model
      */
     protected $guarded = ['*'];
 
-    public static function getGlobalsHistory($limit = 25, $CharName = null)
+    /**
+     * Latest global chat messages.
+     */
+    public static function getGlobalChat($limit = 25)
     {
-        $data = Cache::remember("globals_history_{$limit}_{$CharName}", config('global.cache.globals_history', 600), function () use ($CharName, $limit) {
+        $data = Cache::remember('global_chat_'.($limit ?? 'all'), config('global.cache.globals_history', 600), function () use ($limit) {
             return self::select([
-                    '_Char.CharID',
-                    '_Char.RefObjID',
-                    '_LogChatMessage.CharName',
-                    '_LogChatMessage.EventTime',
-                    '_LogChatMessage.Comment'
-                ])
+                '_Char.CharID',
+                '_Char.RefObjID',
+                '_LogChatMessage.CharName',
+                '_LogChatMessage.EventTime',
+                '_LogChatMessage.Comment',
+            ])
                 ->leftJoin(DB::raw(DB::connection('shard')->getDatabaseName().'.dbo._Char'), function ($join) {
                     $join->on(DB::raw('_Char.CharName16 COLLATE Latin1_General_CI_AS'), '=', DB::raw('_LogChatMessage.CharName COLLATE Latin1_General_CI_AS'));
                 })
                 ->where('_LogChatMessage.TargetName', '[YELL]')
-                ->when(!is_null($CharName), function ($query) use ($CharName) {
-                    $query->where('_LogChatMessage.CharName', $CharName);
-                })
                 ->orderByDesc('_LogChatMessage.EventTime')
                 ->limit($limit)
                 ->get();
@@ -66,7 +66,50 @@ class LogChatMessage extends Model
             preg_match_all('/\d{19}/', $value->Comment, $matches);
             $serials = $matches[0] ?? [];
 
-            if (!empty($serials) && config('global.server.version') !== 'vSRO') {
+            if (! empty($serials) && config('global.server.version') !== 'vSRO') {
+                $items = Items::getItemNameBySerial($serials);
+
+                foreach ($serials as $serial) {
+                    if (isset($items[$serial])) {
+                        $value->Comment = str_replace($serial, '<'.$items[$serial]['ItemName'].'>', $value->Comment);
+                    } else {
+                        $value->Comment = str_replace($serial, '<Unknown>', $value->Comment);
+                    }
+                }
+            }
+        }
+
+        return $data;
+    }
+
+    /**
+     * Latest global chat messages sent by a character.
+     */
+    public static function getCharGlobalChat($CharName, $limit = 5)
+    {
+        $data = Cache::remember('char_global_chat_'.$CharName.'_'.($limit ?? 'all'), config('global.cache.globals_history', 600), function () use ($CharName, $limit) {
+            return self::select([
+                '_Char.CharID',
+                '_Char.RefObjID',
+                '_LogChatMessage.CharName',
+                '_LogChatMessage.EventTime',
+                '_LogChatMessage.Comment',
+            ])
+                ->leftJoin(DB::raw(DB::connection('shard')->getDatabaseName().'.dbo._Char'), function ($join) {
+                    $join->on(DB::raw('_Char.CharName16 COLLATE Latin1_General_CI_AS'), '=', DB::raw('_LogChatMessage.CharName COLLATE Latin1_General_CI_AS'));
+                })
+                ->where('_LogChatMessage.TargetName', '[YELL]')
+                ->where('_LogChatMessage.CharName', $CharName)
+                ->orderByDesc('_LogChatMessage.EventTime')
+                ->limit($limit)
+                ->get();
+        });
+
+        foreach ($data as $value) {
+            preg_match_all('/\d{19}/', $value->Comment, $matches);
+            $serials = $matches[0] ?? [];
+
+            if (! empty($serials) && config('global.server.version') !== 'vSRO') {
                 $items = Items::getItemNameBySerial($serials);
 
                 foreach ($serials as $serial) {

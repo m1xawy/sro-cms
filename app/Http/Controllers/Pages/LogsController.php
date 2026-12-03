@@ -49,7 +49,7 @@ class LogsController extends Controller
     public function global()
     {
         abort_if(!config('global.logs.global', true), 403);
-        $data = LogChatMessage::getGlobalsHistory(25);
+        $data = LogChatMessage::getGlobalChat(25);
         return view('pages.logs.global', compact('data'));
     }
 

@@ -334,7 +334,7 @@ class Char extends Model
 
     public function getGlobalHistoryAttribute()
     {
-        return LogChatMessage::getGlobalsHistory(5, $this->CharName16) ?? collect();
+        return LogChatMessage::getCharGlobalChat($this->CharName16, 5) ?? collect();
     }
 
     public function getPvpKDAttribute()

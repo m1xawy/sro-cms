@@ -56,7 +56,7 @@ class ViewServiceProvider extends ServiceProvider
             if(config('widgets.global_history.enabled', false)) {
                 View::composer(['partials.global-history'], function ($view) {
                     $view->with([
-                        'globalsHistory' => LogChatMessage::getGlobalsHistory(config('widgets.global_history.limit', 5)),
+                        'globalsHistory' => LogChatMessage::getGlobalChat(config('widgets.global_history.limit', 5)),
                     ]);
                 });
             }
