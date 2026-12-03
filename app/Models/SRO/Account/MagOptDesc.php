@@ -38,9 +38,16 @@ class MagOptDesc extends Model
         'desc',
         'mLevel',
         'extension',
-        'sortkey'
+        'sortkey',
     ];
 
+    /**
+     * Cached magic option descriptions keyed by option ID.
+     *
+     * @param  mixed  $aItem  Unused; kept for caller compatibility.
+     * @param  array  $aSpecialInfo  Unused; passed by reference for caller compatibility.
+     * @return array<int, array<string, mixed>>
+     */
     public static function getBlues($aItem, &$aSpecialInfo): array
     {
         return Cache::remember('character_info_MagOptDesc', config('global.cache.character_info', 86400), static function () {
@@ -55,6 +62,7 @@ class MagOptDesc extends Model
                     'sortkey' => $aCurData['sortkey'],
                 ];
             }
+
             return $aList;
         });
     }

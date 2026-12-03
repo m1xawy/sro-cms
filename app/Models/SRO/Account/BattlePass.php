@@ -73,7 +73,7 @@ class BattlePass extends Model
         try {
             Char::findOrFail($charID)->sendNotification($message, $type);
         } catch (\Throwable $e) {
-            logger()->warning('BattlePass character notification failed: ' . $e->getMessage());
+            logger()->warning('BattlePass character notification failed: '.$e->getMessage());
         }
     }
 
@@ -91,6 +91,9 @@ class BattlePass extends Model
         return config('global.server.version') === 'vSRO' ? 0 : 3;
     }
 
+    /**
+     * Read the current silk balance for an account, optionally for a specific silk type.
+     */
     public static function getSilk(int $jid, ?int $type = null): int
     {
         $type = $type ?? self::silkType();
@@ -126,6 +129,11 @@ class BattlePass extends Model
     // TIER DEFINITIONS (from config/ingame.php)
     // ============================================================
 
+    /**
+     * Configured battle pass tiers with resolved item names and icons, cached.
+     *
+     * @return array<int, array<string, mixed>>
+     */
     public static function getAllTiers(): array
     {
         $tiers = config('ingame.battlepass.tiers', []);
@@ -184,6 +192,11 @@ class BattlePass extends Model
         });
     }
 
+    /**
+     * Find a single configured tier by its ID.
+     *
+     * @return array<string, mixed>|null
+     */
     public static function getTierById(int $tierID): ?array
     {
         foreach (self::getAllTiers() as $tier) {
@@ -199,11 +212,21 @@ class BattlePass extends Model
     // RECORD HELPERS
     // ============================================================
 
+    /**
+     * The battle pass record for a character, or null when none exists.
+     *
+     * @return static|null
+     */
     public static function getForChar(int $charID): ?self
     {
         return self::where('CharID', $charID)->first();
     }
 
+    /**
+     * The battle pass record for a character, creating a zeroed one when missing.
+     *
+     * @return static
+     */
     public static function getOrCreateForChar(int $charID): self
     {
         $record = self::getForChar($charID);
@@ -219,11 +242,19 @@ class BattlePass extends Model
         ]);
     }
 
+    /**
+     * Claimed item IDs stored on the record as an array.
+     *
+     * @return array<int, string>
+     */
     public function getClaimedItemsArray(): array
     {
         return $this->ClaimedItems ? explode(',', $this->ClaimedItems) : [];
     }
 
+    /**
+     * Whether the character has already claimed the given item.
+     */
     public function hasClaimedItem(int $itemID): bool
     {
         return in_array((string) $itemID, $this->getClaimedItemsArray(), true);
@@ -233,6 +264,12 @@ class BattlePass extends Model
     // PROGRESS CALCULATION
     // ============================================================
 
+    /**
+     * Calculate the current level and progress percentage for a point total.
+     *
+     * @param  array<int, array<string, mixed>>  $tiers
+     * @return array<string, int|float>
+     */
     public static function getProgress(int $currentPoints, array $tiers): array
     {
         $currentLevel = 0;
@@ -272,17 +309,23 @@ class BattlePass extends Model
     // BATTLE PASS ACTIONS
     // ============================================================
 
+    /**
+     * Claim a free or VIP reward for a tier and deliver it to the character.
+     *
+     * @param  string  $claimType  Either "free" or "vip".
+     * @return static
+     */
     public static function claimReward(int $charID, int $tierID, string $claimType, int $currentLevel): self
     {
         $targetTier = self::getTierById($tierID);
 
-        if (!$targetTier) {
+        if (! $targetTier) {
             throw new \InvalidArgumentException('Tier not found');
         }
 
         return DB::connection('account')->transaction(function () use ($charID, $tierID, $claimType, $currentLevel, $targetTier) {
             $record = self::where('CharID', $charID)->lockForUpdate()->first();
-            if (!$record) {
+            if (! $record) {
                 $record = self::create([
                     'CharID' => $charID,
                     'IsPremium' => 0,
@@ -292,7 +335,7 @@ class BattlePass extends Model
                 $record = self::where('CharID', $charID)->lockForUpdate()->first() ?? $record;
             }
 
-            if ($claimType === 'vip' && !$record->IsPremium) {
+            if ($claimType === 'vip' && ! $record->IsPremium) {
                 throw new \InvalidArgumentException('You need Premium Pass to claim VIP rewards!');
             }
 
@@ -312,7 +355,7 @@ class BattlePass extends Model
             }
 
             $char = Char::find($charID);
-            if (!$char) {
+            if (! $char) {
                 throw new \InvalidArgumentException('Character does not exist');
             }
 
@@ -321,7 +364,7 @@ class BattlePass extends Model
             $currentClaimed = $record->getClaimedItemsArray();
             $newClaimed = empty($currentClaimed)
                 ? (string) $itemID
-                : implode(',', $currentClaimed) . ',' . $itemID;
+                : implode(',', $currentClaimed).','.$itemID;
 
             $record->update(['ClaimedItems' => $newClaimed]);
 
@@ -332,15 +375,20 @@ class BattlePass extends Model
         });
     }
 
+    /**
+     * Activate the premium pass for a character using silk.
+     *
+     * @return int The remaining silk balance.
+     */
     public static function purchasePremium(int $charID): int
     {
-        if (!config('ingame.battlepass.premium_enabled')) {
+        if (! config('ingame.battlepass.premium_enabled')) {
             throw new \InvalidArgumentException('Premium Pass is currently disabled.');
         }
 
         return DB::connection('account')->transaction(function () use ($charID) {
             $record = self::where('CharID', $charID)->lockForUpdate()->first();
-            if (!$record) {
+            if (! $record) {
                 $record = self::create([
                     'CharID' => $charID,
                     'IsPremium' => 0,
@@ -354,14 +402,14 @@ class BattlePass extends Model
             }
 
             $jid = Char::find($charID)?->JID;
-            if (!$jid) {
+            if (! $jid) {
                 throw new \InvalidArgumentException('Unable to get JID for this character');
             }
 
             $premiumPrice = (int) config('ingame.battlepass.premium_price');
             $currentSilk = self::getSilk($jid);
             if ($currentSilk < $premiumPrice) {
-                throw new \InvalidArgumentException('Insufficient Silk amount. You need ' . $premiumPrice . ' Silk.');
+                throw new \InvalidArgumentException('Insufficient Silk amount. You need '.$premiumPrice.' Silk.');
             }
 
             TbUser::updateSilk($jid, self::silkType(), -$premiumPrice);
@@ -374,6 +422,11 @@ class BattlePass extends Model
         });
     }
 
+    /**
+     * Buy battle pass points with silk.
+     *
+     * @return int The remaining silk balance.
+     */
     public static function purchasePoints(int $charID, int $qty): int
     {
         if ($qty <= 0 || $qty > 99) {
@@ -381,13 +434,13 @@ class BattlePass extends Model
         }
 
         $jid = Char::find($charID)?->JID;
-        if (!$jid) {
+        if (! $jid) {
             throw new \InvalidArgumentException('Unable to get JID for this character');
         }
 
         return DB::connection('account')->transaction(function () use ($charID, $qty, $jid) {
             $record = self::where('CharID', $charID)->lockForUpdate()->first();
-            if (!$record) {
+            if (! $record) {
                 $record = self::create([
                     'CharID' => $charID,
                     'IsPremium' => 0,
@@ -401,7 +454,7 @@ class BattlePass extends Model
             $totalCost = $qty * $silkPerPoint;
             $currentSilk = self::getSilk($jid);
             if ($currentSilk < $totalCost) {
-                throw new \InvalidArgumentException('Insufficient Silk amount. You need ' . $totalCost . ' Silk.');
+                throw new \InvalidArgumentException('Insufficient Silk amount. You need '.$totalCost.' Silk.');
             }
 
             TbUser::updateSilk($jid, self::silkType(), -$totalCost);
@@ -416,6 +469,9 @@ class BattlePass extends Model
 
     public const MAX_ADD_POINTS = 100;
 
+    /**
+     * Add points to a character's battle pass record.
+     */
     public static function addPoints(int $charID, int $points): bool
     {
         if ($points <= 0 || $points > self::MAX_ADD_POINTS) {

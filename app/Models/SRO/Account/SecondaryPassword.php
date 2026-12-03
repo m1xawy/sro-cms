@@ -46,6 +46,11 @@ class SecondaryPassword extends Model
         'ErrorCount',
     ];
 
+    /**
+     * The game account that owns this secondary password.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
+     */
     public function user()
     {
         return $this->belongsTo(TBUser::class, 'JID', 'UserJID');

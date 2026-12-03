@@ -52,15 +52,23 @@ class SkSilk extends Model
         'JID',
         'silk_own',
         'silk_gift',
-        'silk_point'
+        'silk_point',
     ];
 
+    /**
+     * Create the balance row when missing, then increment the requested silk type.
+     *
+     * @param  int|string  $jid
+     * @param  int  $type  0 = own, 1 = gift, 2 = point.
+     * @param  int  $amount
+     * @return int
+     */
     public static function setSkSilk($jid, $type, $amount)
     {
         $silkTypes = [
             '0' => 'silk_own',
             '1' => 'silk_gift',
-            '2' => 'silk_point'
+            '2' => 'silk_point',
         ];
 
         self::firstOrCreate(
@@ -68,28 +76,43 @@ class SkSilk extends Model
             [
                 'silk_own' => 0,
                 'silk_gift' => 0,
-                'silk_point' => 0
+                'silk_point' => 0,
             ]
         );
 
-        return self::where('JID', $jid)->increment($silkTypes[$type] ?? 'silk_own', $amount);
+        $updated = self::where('JID', $jid)->increment($silkTypes[$type] ?? 'silk_own', $amount);
+
+        Cache::forget("tb_user_silk_{$jid}");
+        Cache::forget('vsro_silk_sum');
+
+        return $updated;
     }
 
+    /**
+     * Purchase silk through the game server CGI stored procedure.
+     *
+     * @param  string  $username
+     * @param  int  $amount
+     * @param  int  $pkgId
+     * @param  int|float  $price
+     * @param  string  $orderId
+     * @return true|string True on success, otherwise the procedure result code.
+     */
     public static function setSkSilkLive($username, $amount, $pkgId = 0, $price = 0, $orderId = 'Website')
     {
-        $result = DB::select("
-            EXEC [" . DB::connection('account')->getDatabaseName() . "].[CGI].[CGI_WebPurchaseSilk]
+        $result = DB::connection('account')->select('
+            EXEC ['.DB::connection('account')->getDatabaseName().'].[CGI].[CGI_WebPurchaseSilk]
                 @OrderID = :orderID,
                 @UserID = :userID,
                 @PkgID = :pkgID,
                 @NumSilk = :numSilk,
                 @Price = :price
-        ", [
+        ', [
             'orderID' => $orderId,
-            'userID'  => $username,
-            'pkgID'   => $pkgId,
+            'userID' => $username,
+            'pkgID' => $pkgId,
             'numSilk' => $amount,
-            'price'   => $price,
+            'price' => $price,
         ]);
 
         $status = $result[0]->Result ?? null;
@@ -97,17 +120,32 @@ class SkSilk extends Model
         return $status === 'SUCCESS' ? true : $status;
     }
 
+    /**
+     * Read the current balance of a silk type for an account.
+     *
+     * @param  int|string  $jid
+     * @param  int  $type  0 = own, 1 = gift, 2 = point.
+     * @return int
+     */
     public static function getSkSilk($jid, $type)
     {
         $silkTypes = [
             '0' => 'silk_own',
             '1' => 'silk_gift',
-            '2' => 'silk_point'
+            '2' => 'silk_point',
         ];
 
-        return (int) self::where('JID', $jid)->lockForUpdate()->value($silkTypes[$type]);
+        return (int) self::where('JID', $jid)->lockForUpdate()->value($silkTypes[$type] ?? 'silk_own');
     }
 
+    /**
+     * Apply a silk change and record it in the purchase and change logs.
+     *
+     * @param  int|string  $jid
+     * @param  int  $type
+     * @param  int  $amount
+     * @return int The new balance.
+     */
     public static function updateSkSilk($jid, $type, $amount)
     {
         return DB::connection('account')->transaction(function () use ($jid, $type, $amount) {
@@ -126,17 +164,25 @@ class SkSilk extends Model
         });
     }
 
+    /**
+     * Total silk held by all accounts, cached for a short period.
+     *
+     * @return int
+     */
     public static function sumSkSilk()
     {
         return Cache::remember('vsro_silk_sum', 600, function () {
             try {
-                return self::selectRaw('SUM(CAST(silk_own AS BIGINT)) as total')->value('total');
+                return (int) self::selectRaw('SUM(CAST(silk_own AS BIGINT)) as total')->value('total');
             } catch (\Exception $e) {
                 return 0;
             }
         });
     }
 
+    /**
+     * Register model events that keep the cached silk total in sync.
+     */
     protected static function booted()
     {
         static::saved(fn () => Cache::forget('vsro_silk_sum'));

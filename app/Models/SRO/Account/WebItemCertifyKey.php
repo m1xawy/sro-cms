@@ -4,7 +4,6 @@ namespace App\Models\SRO\Account;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class WebItemCertifyKey extends Model
@@ -33,9 +32,9 @@ class WebItemCertifyKey extends Model
     /**
      * The table primary Key
      *
-     * @var string JID
+     * @var string
      */
-    protected $primaryKey = 'UserJID';
+    protected $primaryKey = 'idx';
 
     /**
      * The attributes that are mass assignable.
@@ -48,14 +47,34 @@ class WebItemCertifyKey extends Model
         'Certifykey',
         'ShardID',
         'reg_date',
-        'CharLevel'
+        'CharLevel',
     ];
 
+    /**
+     * The attributes that should be hidden for serialization.
+     *
+     * @var array<int, string>
+     */
+    protected $hidden = [
+        'Certifykey',
+    ];
+
+    /**
+     * Latest certify key issued for the account.
+     *
+     * @param  int|string  $JID
+     * @return static|null
+     */
     public static function getCertifyKey($JID)
     {
         return self::where('UserJID', $JID)->orderByDesc('reg_date')->limit(1)->first();
     }
 
+    /**
+     * Validate the jid/key pair from the game client and resolve the character name.
+     *
+     * @return string|null The most recently logged-out character, or null when invalid.
+     */
     public static function resolveCharname(Request $request): ?string
     {
         $jid = $request->query('jid');
@@ -66,11 +85,11 @@ class WebItemCertifyKey extends Model
         }
 
         $certifyKeyRecord = self::getCertifyKey($jid);
-        if (!$certifyKeyRecord) {
+        if (! $certifyKeyRecord) {
             return null;
         }
 
-        $generatedKey = strtoupper(md5($jid . $certifyKeyRecord->Certifykey . config('global.server.saltKey')));
+        $generatedKey = strtoupper(md5($jid.$certifyKeyRecord->Certifykey.config('global.server.saltKey')));
         if (! hash_equals($generatedKey, strtoupper($key))) {
             return null;
         }
@@ -83,6 +102,11 @@ class WebItemCertifyKey extends Model
             ->value('c.CharName16');
     }
 
+    /**
+     * The game account that owns this certify key.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
+     */
     public function tbUser()
     {
         return $this->belongsTo(TbUser::class, 'UserJID', 'JID');

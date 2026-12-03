@@ -35,11 +35,17 @@ class OnlinePlayer extends Model
      */
     protected $guarded = ['*'];
 
+    /**
+     * Resolve the character name for a VPlus session token.
+     */
     public static function resolveCharnameFromToken(string $token): ?string
     {
         return self::where('WebToken', $token)->value('CharName16');
     }
 
+    /**
+     * Add an item to the character's chest through VPlus.
+     */
     public static function addItemToChest(int $charID, int $itemID, int $quantity): bool
     {
         DB::connection('vplus')->statement(
@@ -54,6 +60,9 @@ class OnlinePlayer extends Model
         return true;
     }
 
+    /**
+     * Grant silk to an account through VPlus.
+     */
     public static function addSilk(int $userJID, int $amount, int $silkType = 1, string $referer = 'Web'): bool
     {
         DB::connection('vplus')->statement(
@@ -69,6 +78,9 @@ class OnlinePlayer extends Model
         return true;
     }
 
+    /**
+     * Grant silk to a character through VPlus.
+     */
     public static function addSilkToChar(int $charID, int $amount, int $silkType = 1, string $referer = 'Web'): bool
     {
         DB::connection('vplus')->statement(
@@ -84,6 +96,9 @@ class OnlinePlayer extends Model
         return true;
     }
 
+    /**
+     * Send an in-game text notification to the character.
+     */
     public static function sendCharacterNotification(int $charID, string $message, int $type = 1): bool
     {
         DB::connection('vplus')->statement(

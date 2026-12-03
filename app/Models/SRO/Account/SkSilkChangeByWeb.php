@@ -44,9 +44,14 @@ class SkSilkChangeByWeb extends Model
         'silk_remain',
         'silk_offset',
         'silk_type',
-        'reason'
+        'reason',
     ];
 
+    /**
+     * Record a silk balance change made through the website.
+     *
+     * @return static
+     */
     public static function setSilkChange($userJID, $silkRemain, $silkOffset = null, $silkType = 0, $reason = 0)
     {
         return self::create([

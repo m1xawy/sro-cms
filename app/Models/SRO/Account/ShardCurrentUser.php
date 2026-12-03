@@ -38,10 +38,14 @@ class ShardCurrentUser extends Model
      */
     protected $fillable = [];
 
+    /**
+     * Latest online player count for the shard, cached briefly.
+     *
+     * @return int
+     */
     public static function getOnlineCounter()
     {
-        return Cache::remember('online_counter', 60, fn () =>
-            self::orderByDesc('nID')->value('nUserCount') ?? 0
+        return Cache::remember('online_counter', 60, fn () => self::orderByDesc('nID')->value('nUserCount') ?? 0
         );
     }
 }

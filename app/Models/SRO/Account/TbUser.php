@@ -10,6 +10,7 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 class TbUser extends Model
 {
@@ -69,6 +70,7 @@ class TbUser extends Model
         'Name',
         'password',
         'Status',
+        'GMrank',
         'Email',
         'regtime',
         'reg_ip',
@@ -96,8 +98,15 @@ class TbUser extends Model
         'sec_primary',
         'sec_content',
         'sec_grade',
+        'AccPlayTime',
+        'LatestUpdateTime_ToPlayTime',
     ];
 
+    /**
+     * Create a new model instance and apply the fillable list for the active server version.
+     *
+     * @param  array<string, mixed>  $attributes
+     */
     public function __construct(array $attributes = [])
     {
         parent::__construct($attributes);
@@ -109,6 +118,174 @@ class TbUser extends Model
         }
     }
 
+    /**
+     * Register model events that keep the cached account count in sync.
+     */
+    protected static function booted()
+    {
+        static::created(fn () => Cache::forget('tb_user_count'));
+        static::deleted(fn () => Cache::forget('tb_user_count'));
+    }
+
+    // ---------------------------------------------------------------------
+    // Relations
+    // ---------------------------------------------------------------------
+
+    /**
+     * The currently active block (Type 1), with its punishment and latest end date.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\HasOne
+     */
+    public function activeBlock()
+    {
+        return $this->hasOne(BlockedUser::class, 'UserJID', 'JID')
+            ->where('Type', 1)
+            ->where('timeEnd', '>', now())
+            ->with('punishment')
+            ->latest('timeEnd');
+    }
+
+    /**
+     * The block record attached to the account, without filtering by expiry.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\HasOne
+     */
+    public function blockedUser()
+    {
+        return $this->hasOne(BlockedUser::class, 'UserJID', 'JID');
+    }
+
+    /**
+     * All web item certify keys issued for the account.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\HasMany
+     */
+    public function certifyKey()
+    {
+        return $this->hasMany(WebItemCertifyKey::class, 'UserJID', 'JID');
+    }
+
+    /**
+     * Donation log entries recorded for the account.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\HasMany
+     */
+    public function donationLogs()
+    {
+        return $this->hasMany(Donate::class, 'jid', 'JID');
+    }
+
+    /**
+     * Silk purchase history stored for the account.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\HasMany
+     */
+    public function getSkSilkHistory()
+    {
+        return $this->hasMany(SkSilkBuyList::class, 'UserJID', 'JID');
+    }
+
+    /**
+     * The iSRO portal user linked through PortalJID.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\HasOne
+     */
+    public function muUser()
+    {
+        return $this->hasOne(MuUser::class, 'JID', 'PortalJID');
+    }
+
+    /**
+     * The secondary password configured for the account.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\HasOne
+     */
+    public function secondaryPassword()
+    {
+        return $this->hasOne(SecondaryPassword::class, 'UserJID', 'JID');
+    }
+
+    /**
+     * Characters owned by the account across the shard database.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\BelongsToMany
+     */
+    public function shardUser()
+    {
+        return $this->belongsToMany(Char::class, '_User', 'UserJID', 'CharID');
+    }
+
+    /**
+     * The vSRO silk balance row for the account.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\HasOne
+     */
+    public function SkSilk()
+    {
+        return $this->hasOne(SkSilk::class, 'JID', 'JID');
+    }
+
+    /**
+     * The website user linked through JID (vSRO) or PortalJID (iSRO).
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
+     */
+    public function user()
+    {
+        if (config('global.server.version') === 'vSRO') {
+            return $this->belongsTo(User::class, 'JID', 'jid');
+        } else {
+            return $this->belongsTo(User::class, 'PortalJID', 'jid');
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // Accessors
+    // ---------------------------------------------------------------------
+
+    /**
+     * Cached silk balance, falling back to a zeroed row when none exists.
+     *
+     * @return \App\Models\SRO\Account\SkSilk
+     */
+    public function getGetSilkAttribute()
+    {
+        return Cache::remember("tb_user_silk_{$this->JID}", config('global.cache.account_info', 600), function () {
+            return $this->SkSilk()->first() ?? new SkSilk([
+                'JID' => $this->JID,
+                'silk_own' => 0,
+                'silk_gift' => 0,
+                'silk_point' => 0,
+            ]);
+        });
+    }
+
+    /**
+     * Cached list of characters owned by the account.
+     *
+     * @return \Illuminate\Support\Collection<int, \App\Models\SRO\Shard\Char>
+     */
+    public function getShardUserAttribute()
+    {
+        return Cache::remember("shard_user_{$this->JID}", config('global.cache.account_info', 600), function () {
+            return $this->shardUser()->get() ?? collect();
+        });
+    }
+
+    // ---------------------------------------------------------------------
+    // Static write (create / update)
+    // ---------------------------------------------------------------------
+
+    /**
+     * Create a vSRO game account from the registration data.
+     *
+     * @param  int|string  $jid  Unused; vSRO JID is an identity column.
+     * @param  string  $username
+     * @param  string  $password
+     * @param  string  $email
+     * @param  string  $ip
+     * @return static
+     */
     public static function setVSROAccount($jid, $username, $password, $email, $ip)
     {
         return self::create([
@@ -125,6 +302,16 @@ class TbUser extends Model
         ]);
     }
 
+    /**
+     * Create an iSRO game account from the registration data.
+     *
+     * @param  int|string  $jid
+     * @param  string  $username
+     * @param  string  $password
+     * @param  string  $email  Unused; the iSRO TB_User table has no Email column.
+     * @param  string  $ip
+     * @return static
+     */
     public static function setISROAccount($jid, $username, $password, $email, $ip)
     {
         return self::create([
@@ -145,6 +332,14 @@ class TbUser extends Model
         ]);
     }
 
+    /**
+     * Add or remove silk using the implementation for the active server version.
+     *
+     * @param  int|string  $jid
+     * @param  int  $type
+     * @param  int  $amount
+     * @return void
+     */
     public static function updateSilk($jid, $type, $amount)
     {
         if (config('global.server.version') === 'vSRO') {
@@ -156,25 +351,55 @@ class TbUser extends Model
         }
     }
 
-    public function blockAccount(string $reason, int $durationHours, ?string $customReason = null)
+    // ---------------------------------------------------------------------
+    // Static read
+    // ---------------------------------------------------------------------
+
+    /**
+     * Total number of game accounts, cached for a short period.
+     *
+     * @return int
+     */
+    public static function getTbUserCount()
     {
-        $finalReason = $reason === 'Custom' ? $customReason : $reason;
-        $punishment = Punishment::setPunishment($this->JID, $finalReason, now(), now()->copy()->addHours($durationHours));
-        $blocked = BlockedUser::where('UserJID', $this->JID)->where('Type', 1)->first();
-
-        if ($blocked) {
-            $blocked->update([
-                'SerialNo' => $punishment->SerialNo,
-                'timeBegin' => now(),
-                'timeEnd' => now()->copy()->addHours($durationHours),
-            ]);
-        } else {
-            BlockedUser::setBlockedUser($this->JID, $this->StrUserID, $punishment->SerialNo, now(), now()->copy()->addHours($durationHours));
-        }
-
-        return $punishment;
+        return Cache::remember('tb_user_count', 600, fn () => self::count());
     }
 
+    // ---------------------------------------------------------------------
+    // Instance actions
+    // ---------------------------------------------------------------------
+
+    /**
+     * Suspend the account, creating or refreshing its punishment and block rows atomically.
+     *
+     * @return \App\Models\SRO\Account\Punishment
+     */
+    public function blockAccount(string $reason, int $durationHours, ?string $customReason = null)
+    {
+        return DB::connection('account')->transaction(function () use ($reason, $durationHours, $customReason) {
+            $finalReason = $reason === 'Custom' ? ($customReason ?: $reason) : $reason;
+            $punishment = Punishment::setPunishment($this->JID, $finalReason, now(), now()->copy()->addHours($durationHours));
+            $blocked = BlockedUser::where('UserJID', $this->JID)->where('Type', 1)->first();
+
+            if ($blocked) {
+                $blocked->update([
+                    'SerialNo' => $punishment->SerialNo,
+                    'timeBegin' => now(),
+                    'timeEnd' => now()->copy()->addHours($durationHours),
+                ]);
+            } else {
+                BlockedUser::setBlockedUser($this->JID, $this->StrUserID, $punishment->SerialNo, now(), now()->copy()->addHours($durationHours));
+            }
+
+            return $punishment;
+        });
+    }
+
+    /**
+     * End the active block immediately.
+     *
+     * @return bool
+     */
     public function unblockAccount()
     {
         $blocked = BlockedUser::where('UserJID', $this->JID)->where('Type', 1)->first();
@@ -185,93 +410,5 @@ class TbUser extends Model
         }
 
         return false;
-    }
-
-    public function activeBlock()
-    {
-        return $this->hasOne(BlockedUser::class, 'UserJID', 'JID')
-            ->where('Type', 1)
-            ->where('timeEnd', '>', now())
-            ->with('punishment')
-            ->latest('timeEnd');
-    }
-
-    public function user()
-    {
-        if (config('global.server.version') === 'vSRO') {
-            return $this->belongsTo(User::class, 'JID', 'jid');
-        } else {
-            return $this->belongsTo(User::class, 'PortalJID', 'jid');
-        }
-    }
-
-    public function muUser()
-    {
-        return $this->hasOne(MuUser::class, 'JID', 'PortalJID');
-    }
-
-    public function blockedUser()
-    {
-        return $this->hasOne(BlockedUser::class, 'UserJID', 'JID');
-    }
-
-    public function getShardUserAttribute()
-    {
-        return Cache::remember("shard_user_{$this->JID}", config('global.cache.account_info', 600), function () {
-            return $this->shardUser()->get() ?? collect();
-        });
-    }
-
-    public function getGetSilkAttribute()
-    {
-        return Cache::remember("tb_user_silk_{$this->JID}", config('global.cache.account_info', 600), function () {
-            return $this->SkSilk()->first() ?? new SkSilk([
-                'JID' => $this->JID,
-                'silk_own' => 0,
-                'silk_gift' => 0,
-                'silk_point' => 0,
-            ]);
-        });
-    }
-
-    public function shardUser()
-    {
-        return $this->belongsToMany(Char::class, '_User', 'UserJID', 'CharID');
-    }
-
-    public function SkSilk()
-    {
-        return $this->hasOne(SkSilk::class, 'JID', 'JID');
-    }
-
-    public function donationLogs()
-    {
-        return $this->hasMany(Donate::class, 'jid', 'JID');
-    }
-
-    public function getSkSilkHistory()
-    {
-        return $this->hasMany(SkSilkBuyList::class, 'UserJID', 'JID');
-    }
-
-    public static function getTbUserCount()
-    {
-        return Cache::remember('tb_user_count', 600, fn () => self::count());
-    }
-
-    protected static function booted()
-    {
-        static::created(fn () => Cache::forget('tb_user_count'));
-        static::deleted(fn () => Cache::forget('tb_user_count'));
-    }
-
-    public function secondaryPassword()
-    {
-        return $this->hasOne(SecondaryPassword::class, 'UserJID', 'JID');
-    }
-
-    public function certifyKey()
-    {
-        return $this->hasMany(WebItemCertifyKey::class, 'UserJID', 'JID');
     }
 }

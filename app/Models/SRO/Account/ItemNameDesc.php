@@ -26,33 +26,20 @@ class ItemNameDesc extends Model
      *
      * @var string
      */
-    //protected $table = 'dbo._Rigid_ItemNameDesc';
+    // protected $table = 'dbo._Rigid_ItemNameDesc';
 
     /**
-     * The attributes that are mass assignable.
+     * The attributes that aren't mass assignable.
      *
-     * @var array
+     * @var array<int, string>
      */
-    protected $fillable = [
-        'Service',
-        'ID',
-        'StrID',
-        'KOR',
-        'UNK0',
-        'UNK1',
-        'UNK2',
-        'UNK3',
-        'VNM',
-        'ENG',
-        'UNK4',
-        'UNK5',
-        'UNK6',
-        'TUR',
-        'ARA',
-        'ESP',
-        'GER'
-    ];
+    protected $guarded = ['*'];
 
+    /**
+     * Resolve the name table for the active server version.
+     *
+     * @return string
+     */
     public function getTable()
     {
         if (config('global.server.version') === 'vSRO') {
@@ -62,25 +49,41 @@ class ItemNameDesc extends Model
         return 'dbo._Rigid_ItemNameDesc';
     }
 
+    /**
+     * Resolve a single item name by its string ID.
+     *
+     * @param  string  $CodeName128
+     * @return string The translated name, or the original ID when not found.
+     */
     public static function getItemName($CodeName128): string
     {
-        return Cache::remember("character_info_ItemNameDesc_{$CodeName128}", config('global.cache.character_info', 86400), static function () use ($CodeName128) {
+        $version = config('global.server.version', 'iSRO');
+
+        return Cache::remember("character_info_ItemNameDesc_{$version}_{$CodeName128}", config('global.cache.character_info', 86400), static function () use ($CodeName128) {
             if (config('global.server.version') === 'vSRO') {
-                return self::where('NameStrID', $CodeName128)->value('RealName') ?? $CodeName128;
+                return self::where('NameStrID', $CodeName128)->value('RealName') ?: $CodeName128;
             }
 
-            return self::where('StrID', $CodeName128)->value('ENG') ?? $CodeName128;
+            return self::where('StrID', $CodeName128)->value('ENG') ?: $CodeName128;
         });
     }
 
+    /**
+     * Resolve many item names in one query, keyed by string ID.
+     *
+     * @param  array<int, string>  $ids
+     * @return array<string, string> Only IDs that exist in the name table.
+     */
     public static function getItemNames(array $ids): array
     {
-        $ids = array_unique(array_filter($ids));
+        $ids = array_values(array_unique(array_filter($ids)));
+        sort($ids, SORT_STRING);
+
         if (empty($ids)) {
             return [];
         }
 
-        return cache()->remember('item_names:' . md5(implode('|', $ids)), config('global.cache.character_info', 86400), function () use ($ids) {
+        return cache()->remember('item_names_'.config('global.server.version', 'iSRO').':'.md5(json_encode($ids)), config('global.cache.character_info', 86400), function () use ($ids) {
             if (config('global.server.version') === 'vSRO') {
                 return self::whereIn('NameStrID', $ids)->pluck('RealName', 'NameStrID')->toArray();
             }

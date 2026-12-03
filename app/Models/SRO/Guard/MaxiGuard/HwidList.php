@@ -35,11 +35,17 @@ class HwidList extends Model
      */
     protected $guarded = ['*'];
 
+    /**
+     * Resolve the character name for a MaxiGuard session token.
+     */
     public static function resolveCharnameFromToken(string $token): ?string
     {
         return self::where('token', $token)->value('charname');
     }
 
+    /**
+     * Add an item to the character's web chest through the guard procedure.
+     */
     public static function addItemToChest(string $charname, string $itemCode, int $quantity, string $notice = 'Web Reward'): bool
     {
         DB::connection('maxiguard')->statement(
@@ -55,6 +61,9 @@ class HwidList extends Model
         return true;
     }
 
+    /**
+     * Queue a silk grant for the character through the bridge command table.
+     */
     public static function addSilk(string $charname, int $amount, string $executor = 'web'): bool
     {
         DB::connection('maxiguard')
@@ -71,6 +80,9 @@ class HwidList extends Model
         return true;
     }
 
+    /**
+     * Queue an in-game notification for the character.
+     */
     public static function sendCharacterNotification(string $charname, string $message, int $type = 1): bool
     {
         DB::connection('maxiguard')

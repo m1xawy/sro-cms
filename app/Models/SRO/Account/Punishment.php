@@ -53,9 +53,14 @@ class Punishment extends Model
         'BlockStartTime',
         'BlockEndTime',
         'Punishtime',
-        'Status'
+        'Status',
     ];
 
+    /**
+     * Create a website-issued punishment row for the account.
+     *
+     * @return static
+     */
     public static function setPunishment($jid, $reason, $now, $end)
     {
         return self::create([
@@ -72,7 +77,7 @@ class Punishment extends Model
             'BlockStartTime' => $now,
             'BlockEndTime' => $end,
             'Punishtime' => $now,
-            'Status' => 1
+            'Status' => 1,
         ]);
     }
 }

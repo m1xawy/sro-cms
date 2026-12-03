@@ -61,14 +61,29 @@ class SkSilkBuyList extends Model
         'SlipPaper',
         'MngID',
         'IP',
-        'RegDate'
+        'RegDate',
     ];
 
+    /**
+     * Register model events that keep the cached purchase history fresh.
+     */
     protected static function booted()
     {
-        static::saved(fn (self $model) => Cache::forget("account_info_vsro_donate_history_{$model->UserJID}_10_1"));
+        static::saved(fn (self $model) => Cache::forget("account_info_vsro_donate_history_{$model->UserJID}"));
+        static::deleted(fn (self $model) => Cache::forget("account_info_vsro_donate_history_{$model->UserJID}"));
     }
 
+    /**
+     * Record a silk purchase for the account.
+     *
+     * @param  int|string  $userJID
+     * @param  int  $numSilk  The amount that changed.
+     * @param  int|null  $silkRemain  The resulting balance.
+     * @param  int  $silkType
+     * @param  int  $pkgId
+     * @param  string  $orderId
+     * @return static
+     */
     public static function setSilkBuyList($userJID, $numSilk, $silkRemain = null, $silkType = 0, $pkgId = 0, $orderId = 'Website')
     {
         return self::create([
@@ -85,9 +100,16 @@ class SkSilkBuyList extends Model
         ]);
     }
 
+    /**
+     * Paginated silk purchase history for the account, cached as a full list.
+     *
+     * @param  int|string  $jid
+     * @param  int  $paginate
+     * @param  int  $page
+     */
     public static function getSilkBuyList($jid, $paginate = 10, $page = 1): LengthAwarePaginator
     {
-        $data = Cache::remember("account_info_vsro_donate_history_{$jid}_{$paginate}_{$page}", config('global.cache.account_info', 600), function () use ($paginate, $page, $jid) {
+        $data = Cache::remember("account_info_vsro_donate_history_{$jid}", config('global.cache.account_info', 600), function () use ($jid) {
             return self::select(
                 'BuyNo',
                 'OrderNumber',

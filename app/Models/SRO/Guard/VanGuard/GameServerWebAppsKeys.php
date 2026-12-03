@@ -44,21 +44,27 @@ class GameServerWebAppsKeys extends Model
      */
     protected $guarded = ['*'];
 
+    /**
+     * Resolve the character name for a VanGuard web app key.
+     */
     public static function resolveCharnameFromKey(string $key): ?string
     {
         $charID = self::where('Key', $key)->value('CharID');
 
-        if (!$charID) {
+        if (! $charID) {
             return null;
         }
 
         return Char::where('CharID', (int) $charID)->value('CharName16');
     }
 
+    /**
+     * Add an item to a character through the shard manager.
+     */
     public static function addItemViaShardManager(int $charID, int $itemID, int $quantity): bool
     {
         $itemCode = RefObjCommon::find($itemID)?->codeName;
-        if (!$itemCode) {
+        if (! $itemCode) {
             throw new \InvalidArgumentException('Item not found in _RefObjCommon');
         }
 
@@ -74,10 +80,13 @@ class GameServerWebAppsKeys extends Model
         return true;
     }
 
+    /**
+     * Add an item to the account's shared chest box.
+     */
     public static function addItemChestBox(int $jid, int $charID, int $itemID, int $count, string $referer = 'web'): bool
     {
         $itemCode = RefObjCommon::find($itemID)?->codeName;
-        if (!$itemCode) {
+        if (! $itemCode) {
             throw new \InvalidArgumentException('Item not found in _RefObjCommon');
         }
 
@@ -95,6 +104,9 @@ class GameServerWebAppsKeys extends Model
         return true;
     }
 
+    /**
+     * Current silk balance for the account, or 0 on failure.
+     */
     public static function getSilkAmount(int $jid): int
     {
         try {
@@ -109,6 +121,9 @@ class GameServerWebAppsKeys extends Model
         }
     }
 
+    /**
+     * Send an in-game notice to the character.
+     */
     public static function sendCharacterNotification(int $charID, string $message, int $type = 0): bool
     {
         DB::connection('vanguard')->statement(
@@ -123,6 +138,9 @@ class GameServerWebAppsKeys extends Model
         return true;
     }
 
+    /**
+     * Set the account silk balance.
+     */
     public static function updateSilkAmount(int $jid, int $amount): bool
     {
         try {
@@ -137,6 +155,9 @@ class GameServerWebAppsKeys extends Model
         }
     }
 
+    /**
+     * Current premium silk balance for the account, or 0 on failure.
+     */
     public static function getPremiumSilkAmount(int $jid): int
     {
         try {
@@ -151,6 +172,9 @@ class GameServerWebAppsKeys extends Model
         }
     }
 
+    /**
+     * Set the account premium silk balance.
+     */
     public static function updatePremiumSilkAmount(int $jid, int $amount): bool
     {
         try {

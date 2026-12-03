@@ -38,14 +38,19 @@ class LogEventSiegeFortress extends Model
      */
     protected $guarded = ['*'];
 
+    /**
+     * Recent fortress-capture events, cached for a week.
+     *
+     * @return \Illuminate\Support\Collection
+     */
     public static function getFortressHistory($limit = 25)
     {
         return Cache::remember("fortress_history_{$limit}", config('global.cache.fortress_history', 604800), function () use ($limit) {
             return self::select([
-                    'FortressID',
-                    'EventTime',
-                    'strDesc'
-                ])
+                'FortressID',
+                'EventTime',
+                'strDesc',
+            ])
                 ->where('EventID', 3)
                 ->orderByDesc('EventTime')
                 ->limit($limit)
