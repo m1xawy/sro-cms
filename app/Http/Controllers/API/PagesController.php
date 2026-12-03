@@ -43,7 +43,7 @@ class PagesController extends Controller
 
     public function uniques()
     {
-        $data = LogInstanceWorldInfo::getUniquesKill();
+        $data = LogInstanceWorldInfo::getUniqueKill();
 
         $config = (object) [
             'uniqueList' => config('ranking.uniques'),

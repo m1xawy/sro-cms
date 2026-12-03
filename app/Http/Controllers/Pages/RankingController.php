@@ -70,7 +70,7 @@ class RankingController extends Controller
     public function uniqueMonthlyRanking()
     {
         abort_if(!config('ranking.menu.ranking_unique_monthly.enabled', false), 404);
-        $data = LogInstanceWorldInfo::getUniqueRanking(25, 1);
+        $data = LogInstanceWorldInfo::getMonthlyUniqueRanking(25);
 
         return view('pages.ranking.ranking.unique-monthly', compact('data'));
     }

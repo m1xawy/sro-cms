@@ -329,7 +329,7 @@ class Char extends Model
 
     public function getUniqueHistoryAttribute()
     {
-        return LogInstanceWorldInfo::getUniquesKill(5, $this->CharID) ?? collect();
+        return LogInstanceWorldInfo::getCharAdvancedUniqueKill($this->CharID) ?? collect();
     }
 
     public function getGlobalHistoryAttribute()

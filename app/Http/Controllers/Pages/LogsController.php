@@ -28,14 +28,14 @@ class LogsController extends Controller
     public function unique()
     {
         abort_if(!config('global.logs.unique', true), 403);
-        $data = LogInstanceWorldInfo::getUniquesKill();
+        $data = LogInstanceWorldInfo::getUniqueKill();
         return view('pages.logs.unique', compact('data'));
     }
 
     public function uniqueAdvanced()
     {
         abort_if(!config('global.logs.unique_advanced', false), 403);
-        $data = LogInstanceWorldInfo::getUniquesAdvanced(5);
+        $data = LogInstanceWorldInfo::getAdvancedUniqueKill(5);
         return view('pages.logs.unique-advanced', compact('data'));
     }
 

@@ -21,6 +21,7 @@
                                     <tr>
                                         <th>{{ __('#') }}</th>
                                         <th>{{ __('Character') }}</th>
+                                        <th>{{ __('Kills') }}</th>
                                         <th>{{ __('Points') }}</th>
                                     </tr>
                                     </thead>
@@ -31,6 +32,7 @@
                                             <td>
                                                 <a href="{{ route('ranking.character.view', ['name' => $row->CharName16]) }}" class="text-decoration-none">{{ $row->CharName16 }}</a>
                                             </td>
+                                            <td>{{ $row->Kills }}</td>
                                             <td>{{ $row->Points }}</td>
                                         </tr>
                                     @endforeach

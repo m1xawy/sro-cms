@@ -4,16 +4,16 @@
         <thead>
             <tr>
                 <th>{{ __('Unique Name') }}</th>
+                <th>{{ __('Kills') }}</th>
                 <th>{{ __('Points') }}</th>
-                <th>{{ __('Time') }}</th>
             </tr>
         </thead>
         <tbody>
             @forelse($data->uniqueHistory as $row)
                 <tr>
-                    <td>{{ config('ranking.uniques')[$row->Value]['name'] }}</td>
-                    <td>+{{ config('ranking.uniques')[$row->Value]['points'] }}</td>
-                    <td>{{ \Carbon\Carbon::make($row->EventTime)->diffForHumans() }}</td>
+                    <td>{{ $row->Name }}</td>
+                    <td>{{ $row->Kills }}</td>
+                    <td>+{{ $row->Points }}</td>
                 </tr>
             @empty
                 <tr>

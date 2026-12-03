@@ -64,7 +64,7 @@ class ViewServiceProvider extends ServiceProvider
             if(config('widgets.unique_history.enabled', false)) {
                 View::composer(['partials.unique-history'], function ($view) {
                     $view->with([
-                        'uniqueHistory' => LogInstanceWorldInfo::getUniquesKill(config('widgets.unique_history.limit', 5)),
+                        'uniqueHistory' => LogInstanceWorldInfo::getUniqueKill(config('widgets.unique_history.limit', 5)),
                     ]);
                 });
             }
