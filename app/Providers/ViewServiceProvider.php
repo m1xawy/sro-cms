@@ -104,7 +104,7 @@ class ViewServiceProvider extends ServiceProvider
             if(config('widgets.pvp_kill.enabled', false)) {
                 View::composer(['partials.pvp-kill'], function ($view) {
                     $view->with([
-                        'pvpKills' => LogEventChar::getKillLogs('pvp', config('widgets.pvp_kill.limit', 5)),
+                        'pvpKills' => LogEventChar::getPvpKill(config('widgets.pvp_kill.limit', 5)),
                     ]);
                 });
             }
@@ -112,7 +112,7 @@ class ViewServiceProvider extends ServiceProvider
             if(config('widgets.job_kill.enabled', false)) {
                 View::composer(['partials.job-kill'], function ($view) {
                     $view->with([
-                        'jobKills' => LogEventChar::getKillLogs('job', config('widgets.job_kill.limit', 5)),
+                        'jobKills' => LogEventChar::getJobKill(config('widgets.job_kill.limit', 5)),
                     ]);
                 });
             }

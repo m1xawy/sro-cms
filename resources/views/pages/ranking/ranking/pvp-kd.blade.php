@@ -20,7 +20,7 @@
                     <td>
                         <a href="{{ route('ranking.character.view', ['name' => $row->CharName]) }}" class="text-decoration-none">{{ $row->CharName }}</a>
                     </td>
-                    <td>{{ $row->KillCount }} / {{ $row->DeathCount }}</td>
+                    <td>{{ $row->kill }} / {{ $row->death }}</td>
                 </tr>
             @empty
                 <tr>

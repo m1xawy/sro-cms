@@ -231,6 +231,16 @@ class SettingController extends Controller
                 continue;
             }
 
+            if ($key === 'ranking') {
+                // The ranking tabs submit one full JSON snapshot of config/ranking.php.
+                $decoded = is_array($value) ? $value : json_decode((string) $value, true);
+                if (is_array($decoded)) {
+                    $toSave['ranking'] = json_encode($decoded);
+                }
+
+                continue;
+            }
+
             if (in_array($key, $this->scalarSettingKeys(), true)) {
                 $toSave[$key] = is_array($value) ? json_encode($value) : $value;
             }

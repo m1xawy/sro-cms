@@ -167,7 +167,7 @@ class RankingController extends Controller
     public function pvpKDRanking()
     {
         abort_if(!config('ranking.menu.ranking_pvp_kd.enabled', false), 404);
-        $data = LogEventChar::getKillDeathRanking('pvp', 25);
+        $data = LogEventChar::getPvpKDRanking(25);
 
         return view('pages.ranking.ranking.pvp-kd', compact('data'));
     }
@@ -175,7 +175,7 @@ class RankingController extends Controller
     public function jobKDRanking()
     {
         abort_if(!config('ranking.menu.ranking_job_kd.enabled', false), 404);
-        $data = LogEventChar::getKillDeathRanking('job', 25);
+        $data = LogEventChar::getJobKDRanking(25);
 
         return view('pages.ranking.ranking.job-kd', compact('data'));
     }

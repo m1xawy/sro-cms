@@ -70,14 +70,14 @@ class LogsController extends Controller
     public function pvp()
     {
         abort_if(!config('global.logs.pvp_kill', false), 403);
-        $data = LogEventChar::getKillLogs('pvp', 25);
+        $data = LogEventChar::getPvpKill(25);
         return view('pages.logs.pvp-kill', compact('data'));
     }
 
     public function job()
     {
         abort_if(!config('global.logs.job_kill', false), 403);
-        $data = LogEventChar::getKillLogs('job', 25);
+        $data = LogEventChar::getJobKill(25);
         return view('pages.logs.job-kill', compact('data'));
     }
 }

@@ -8,12 +8,12 @@
                 @forelse($jobKills as $row)
                     <li>
                         <p>
-                            @if($row->KillerCharName)
-                                <a href="{{ route('ranking.character.view', ['name' => $row->KillerCharName]) }}" class="text-decoration-none">{{ $row->KillerCharName }}</a>
+                            @if($row->CharName16)
+                                <a href="{{ route('ranking.character.view', ['name' => $row->CharName16]) }}" class="text-decoration-none">{{ $row->CharName16 }}</a>
                             @endif
                             {{ __('Has killed:') }}
-                            @if($row->DeadCharName)
-                                <a href="{{ route('ranking.character.view', ['name' => $row->DeadCharName]) }}" class="text-decoration-none">{{ $row->DeadCharName }}</a>
+                            @if($row->DeadCharName16)
+                                <a href="{{ route('ranking.character.view', ['name' => $row->DeadCharName16]) }}" class="text-decoration-none">{{ $row->DeadCharName16 }}</a>
                             @endif
                             {{ \Carbon\Carbon::make($row->EventTime)->diffForHumans() }}
                         </p>

@@ -337,14 +337,24 @@ class Char extends Model
         return LogChatMessage::getGlobalsHistory(5, $this->CharName16) ?? collect();
     }
 
+    public function getPvpKDAttribute()
+    {
+        return LogEventChar::getCharPvpKD($this->CharID);
+    }
+
+    public function getJobKDAttribute()
+    {
+        return LogEventChar::getCharJobKD($this->CharID);
+    }
+
     public function getPvpKillAttribute()
     {
-        return LogEventChar::getKillDeathRanking('pvp', 1, $this->CharID)->first();
+        return LogEventChar::getCharPvpKill($this->CharID);
     }
 
     public function getJobKillAttribute()
     {
-        return LogEventChar::getKillDeathRanking('job', 1, $this->CharID)->first();
+        return LogEventChar::getCharJobKill($this->CharID);
     }
 
     public function getJIDAttribute(): ?int

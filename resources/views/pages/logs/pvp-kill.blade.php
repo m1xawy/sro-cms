@@ -17,15 +17,15 @@
                     @forelse($data as $row)
                         <tr>
                             <td>
-                                @if(!empty($row->KillerCharName))
-                                    <a href="{{ route('ranking.character.view', ['name' => $row->KillerCharName]) }}" class="text-decoration-none">{{ $row->KillerCharName }}</a>
+                                @if(!empty($row->CharName16))
+                                    <a href="{{ route('ranking.character.view', ['name' => $row->CharName16]) }}" class="text-decoration-none">{{ $row->CharName16 }}</a>
                                 @else
                                     <span>{{ __('NoName') }}</span>
                                 @endif
                             </td>
                             <td>
-                                @if(!empty($row->DeadCharName))
-                                    <a href="{{ route('ranking.character.view', ['name' => $row->DeadCharName]) }}" class="text-decoration-none">{{ $row->DeadCharName }}</a>
+                                @if(!empty($row->DeadCharName16))
+                                    <a href="{{ route('ranking.character.view', ['name' => $row->DeadCharName16]) }}" class="text-decoration-none">{{ $row->DeadCharName16 }}</a>
                                 @else
                                     <span>{{ __('NoName') }}</span>
                                 @endif
