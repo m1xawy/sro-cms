@@ -41,11 +41,14 @@ class LogInstanceWorldInfo extends Model
     protected $guarded = ['*'];
 
     /**
-     * Unique kill ranking.
+     * Unique kill ranking, optionally limited to the current month.
+     *
+     * @param  bool  $monthly  Limit the ranking to the current month.
+     * @param  int|null  $limit
      */
-    public static function getUniqueRanking($limit = 25)
+    public static function getUniqueRanking(bool $monthly = false, $limit = 25)
     {
-        return Cache::remember('unique_ranking_'.($limit ?? 'all'), config('global.cache.ranking_unique', 600), function () use ($limit) {
+        return Cache::remember('unique_ranking_'.($monthly ? 'monthly' : 'all').'_'.($limit ?? 'all'), config('global.cache.ranking_unique', 600), function () use ($monthly, $limit) {
             return self::select(
                 '_Char.CharName16',
                 '_Char.RefObjID',
@@ -61,6 +64,7 @@ class LogInstanceWorldInfo extends Model
                 ->join(DB::connection('shard')->getDatabaseName().'.dbo._Guild', '_Char.GuildID', '=', '_Guild.ID')
                 ->whereIn('_LogInstanceWorldInfo.Value', array_keys(config('ranking.uniques')))
                 ->where('_LogInstanceWorldInfo.ValueCodeName128', 'KILL_UNIQUE_MONSTER')
+                ->when($monthly, fn ($query) => $query->where('_LogInstanceWorldInfo.EventTime', '>=', Carbon::now()->startOfMonth()))
                 ->groupBy(
                     '_Char.CharName16',
                     '_Char.RefObjID',
@@ -75,46 +79,14 @@ class LogInstanceWorldInfo extends Model
     }
 
     /**
-     * Monthly unique kill ranking.
+     * Latest unique kills and spawns, optionally for a single character.
+     *
+     * @param  int|null  $charID  Optional character ID filter.
+     * @param  int|null  $limit
      */
-    public static function getMonthlyUniqueRanking($limit = 25)
+    public static function getUniqueKill($charID = null, $limit = 25)
     {
-        return Cache::remember('monthly_unique_ranking_'.($limit ?? 'all'), config('global.cache.ranking_unique', 600), function () use ($limit) {
-            return self::select(
-                '_Char.CharName16',
-                '_Char.RefObjID',
-                '_Char.CurLevel',
-                '_Guild.ID',
-                '_Guild.Name'
-            )
-                ->selectRaw(
-                    'SUM(CASE '.collect(config('ranking.uniques'))->map(fn ($unique, $code) => 'WHEN _LogInstanceWorldInfo.Value = ? THEN ?')->implode(' ').' ELSE 0 END) AS Points',
-                    collect(config('ranking.uniques'))->flatMap(fn ($unique, $code) => [$code, $unique['points']])->all()
-                )
-                ->join(DB::connection('shard')->getDatabaseName().'.dbo._Char', '_Char.CharID', '=', '_LogInstanceWorldInfo.CharID')
-                ->join(DB::connection('shard')->getDatabaseName().'.dbo._Guild', '_Char.GuildID', '=', '_Guild.ID')
-                ->whereIn('_LogInstanceWorldInfo.Value', array_keys(config('ranking.uniques')))
-                ->where('_LogInstanceWorldInfo.ValueCodeName128', 'KILL_UNIQUE_MONSTER')
-                ->where('_LogInstanceWorldInfo.EventTime', '>=', Carbon::now()->startOfMonth())
-                ->groupBy(
-                    '_Char.CharName16',
-                    '_Char.RefObjID',
-                    '_Char.CurLevel',
-                    '_Guild.ID',
-                    '_Guild.Name'
-                )
-                ->orderByDesc('Points')
-                ->limit($limit)
-                ->get();
-        });
-    }
-
-    /**
-     * Latest unique kills and spawns.
-     */
-    public static function getUniqueKill($limit = 25)
-    {
-        return Cache::remember('unique_history_'.($limit ?? 'all'), config('global.cache.unique_history', 600), function () use ($limit) {
+        return Cache::remember('unique_history_'.($charID ?? 'all').'_'.($limit ?? 'all'), config('global.cache.unique_history', 600), function () use ($charID, $limit) {
             return self::select([
                 '_LogInstanceWorldInfo.CharID',
                 '_Char.CharName16',
@@ -131,71 +103,17 @@ class LogInstanceWorldInfo extends Model
                 ->leftJoin(DB::connection('shard')->getDatabaseName().'.dbo._RefRegion', '_RefRegion.wRegionID', '=', '_LogInstanceWorldInfo.WorldID')
                 ->whereIn('_LogInstanceWorldInfo.Value', array_keys(config('ranking.uniques')))
                 ->whereIn('_LogInstanceWorldInfo.ValueCodeName128', ['KILL_UNIQUE_MONSTER', 'SPAWN_UNIQUE_MONSTER'])
+                ->when($charID !== null, fn ($query) => $query->where('_LogInstanceWorldInfo.CharID', $charID))
                 ->orderByDesc('_LogInstanceWorldInfo.EventTime')
                 ->limit($limit)
                 ->get();
-        });
-    }
-
-    /**
-     * Latest unique kills and spawns for a character.
-     */
-    public static function getCharUniqueKill($CharID, $limit = 5)
-    {
-        return Cache::remember('char_'.$CharID.'_unique_history_'.($limit ?? 'all'), config('global.cache.unique_history', 600), function () use ($CharID, $limit) {
-            return self::select([
-                '_LogInstanceWorldInfo.CharID',
-                '_Char.CharName16',
-                '_Char.RefObjID',
-                '_Char.CurLevel',
-                '_LogInstanceWorldInfo.ValueCodeName128',
-                '_LogInstanceWorldInfo.Value',
-                '_LogInstanceWorldInfo.WorldID',
-                '_RefRegion.wRegionID',
-                '_RefRegion.AreaName',
-                '_LogInstanceWorldInfo.EventTime',
-            ])
-                ->leftJoin(DB::connection('shard')->getDatabaseName().'.dbo._Char', '_Char.CharID', '=', '_LogInstanceWorldInfo.CharID')
-                ->leftJoin(DB::connection('shard')->getDatabaseName().'.dbo._RefRegion', '_RefRegion.wRegionID', '=', '_LogInstanceWorldInfo.WorldID')
-                ->whereIn('_LogInstanceWorldInfo.Value', array_keys(config('ranking.uniques')))
-                ->whereIn('_LogInstanceWorldInfo.ValueCodeName128', ['KILL_UNIQUE_MONSTER', 'SPAWN_UNIQUE_MONSTER'])
-                ->where('_LogInstanceWorldInfo.CharID', $CharID)
-                ->orderByDesc('_LogInstanceWorldInfo.EventTime')
-                ->limit($limit)
-                ->get();
-        });
-    }
-
-    /**
-     * Unique kills and points for a character.
-     */
-    public static function getCharAdvancedUniqueKill($CharID)
-    {
-        return Cache::remember('char_'.$CharID.'_advanced_unique_kill', config('global.cache.unique_history', 600), function () use ($CharID) {
-            return self::select('_LogInstanceWorldInfo.Value')
-                ->selectRaw('COUNT(*) AS Kills')
-                ->selectRaw(
-                    'SUM(CASE '.collect(config('ranking.uniques'))->map(fn ($unique, $code) => 'WHEN _LogInstanceWorldInfo.Value = ? THEN ?')->implode(' ').' ELSE 0 END) AS Points',
-                    collect(config('ranking.uniques'))->flatMap(fn ($unique, $code) => [$code, $unique['points']])->all()
-                )
-                ->where('_LogInstanceWorldInfo.CharID', $CharID)
-                ->where('_LogInstanceWorldInfo.ValueCodeName128', 'KILL_UNIQUE_MONSTER')
-                ->whereIn('_LogInstanceWorldInfo.Value', array_keys(config('ranking.uniques')))
-                ->groupBy('_LogInstanceWorldInfo.Value')
-                ->orderByDesc('Points')
-                ->get()
-                ->map(fn ($row) => (object) [
-                    'Value' => $row->Value,
-                    'Name' => config('ranking.uniques')[$row->Value]['name'] ?? $row->Value,
-                    'Image' => config('ranking.uniques')[$row->Value]['image'] ?? null,
-                    'Kills' => (int) $row->Kills,
-                    'Points' => (int) $row->Points,
-                ]);
         });
     }
 
     /**
      * Top unique killers per unique.
+     *
+     * @param  int  $limit
      */
     public static function getAdvancedUniqueKill($limit = 5)
     {
@@ -221,6 +139,36 @@ class LogInstanceWorldInfo extends Model
                     ->take($limit)
                     ->values();
             });
+        });
+    }
+
+    /**
+     * Unique kills and points for a character.
+     *
+     * @param  int  $charID
+     */
+    public static function getCharAdvancedUniqueKill($charID)
+    {
+        return Cache::remember('char_'.$charID.'_advanced_unique_kill', config('global.cache.unique_history', 600), function () use ($charID) {
+            return self::select('_LogInstanceWorldInfo.Value')
+                ->selectRaw('COUNT(*) AS Kills')
+                ->selectRaw(
+                    'SUM(CASE '.collect(config('ranking.uniques'))->map(fn ($unique, $code) => 'WHEN _LogInstanceWorldInfo.Value = ? THEN ?')->implode(' ').' ELSE 0 END) AS Points',
+                    collect(config('ranking.uniques'))->flatMap(fn ($unique, $code) => [$code, $unique['points']])->all()
+                )
+                ->where('_LogInstanceWorldInfo.CharID', $charID)
+                ->where('_LogInstanceWorldInfo.ValueCodeName128', 'KILL_UNIQUE_MONSTER')
+                ->whereIn('_LogInstanceWorldInfo.Value', array_keys(config('ranking.uniques')))
+                ->groupBy('_LogInstanceWorldInfo.Value')
+                ->orderByDesc('Points')
+                ->get()
+                ->map(fn ($row) => (object) [
+                    'Value' => $row->Value,
+                    'Name' => config('ranking.uniques')[$row->Value]['name'] ?? $row->Value,
+                    'Image' => config('ranking.uniques')[$row->Value]['image'] ?? null,
+                    'Kills' => (int) $row->Kills,
+                    'Points' => (int) $row->Points,
+                ]);
         });
     }
 }

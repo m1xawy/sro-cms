@@ -6,7 +6,6 @@ use App\Models\SRO\Account\TbUser;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Cache;
 
 class MuUser extends Model
@@ -62,9 +61,152 @@ class MuUser extends Model
      * @var array<int, string>
      */
     protected $hidden = [
-        'password'
+        'UserPwd',
     ];
 
+    // ---------------------------------------------------------------------
+    // Relations
+    // ---------------------------------------------------------------------
+
+    /**
+     * The email record linked to the portal account.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\HasOne
+     */
+    public function muEmail()
+    {
+        return $this->hasOne(MuEmail::class, 'JID', 'JID');
+    }
+
+    /**
+     * The altered profile details linked to the portal account.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\HasOne
+     */
+    public function muAlteredInfo()
+    {
+        return $this->hasOne(MuhAlteredInfo::class, 'JID', 'JID');
+    }
+
+    /**
+     * The VIP record linked to the portal account.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\HasOne
+     */
+    public function muVIPInfo()
+    {
+        return $this->hasOne(MuVIPInfo::class, 'JID', 'JID');
+    }
+
+    /**
+     * The silk balance changes belonging to the portal account.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\HasMany
+     */
+    public function aphChangedSilk()
+    {
+        return $this->hasMany(AphChangedSilk::class, 'JID', 'JID');
+    }
+
+    /**
+     * The cash shop sale details belonging to the portal account.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\HasMany
+     */
+    public function aphCpItemSaleDetails()
+    {
+        return $this->hasMany(AphCpItemSaleDetails::class, 'JID', 'JID');
+    }
+
+    /**
+     * The game account linked to the portal account through PortalJID.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\HasOne
+     */
+    public function tbUser()
+    {
+        return $this->hasOne(TbUser::class, 'PortalJID', 'JID');
+    }
+
+    /**
+     * The CMS user linked to the portal account.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
+     */
+    public function user()
+    {
+        return $this->belongsTo(User::class, 'JID', 'jid');
+    }
+
+    // ---------------------------------------------------------------------
+    // Accessors
+    // ---------------------------------------------------------------------
+
+    /**
+     * Current silk and premium silk balance for the portal account.
+     *
+     * @return object
+     */
+    public function getGetSilkAttribute()
+    {
+        return Cache::remember("mu_user_silk_{$this->JID}", config('global.cache.account_info', 600), function () {
+            return (object) [
+                'PremiumSilk' => AphChangedSilk::getChangedSilk($this->JID, 3),
+                'Silk' => AphChangedSilk::getChangedSilk($this->JID, 1),
+            ];
+        });
+    }
+
+    /**
+     * Current month and three month silk usage for the portal account.
+     *
+     * @return object
+     */
+    public function getGetSilkUsageAttribute()
+    {
+        return Cache::remember("mu_user_silk_usage_{$this->JID}", config('global.cache.account_info', 600), function () {
+            return (object) [
+                'MonthUsage' => AphCpItemSaleDetails::getSilkUsage($this->JID, 3, 0),
+                'ThreeMonthUsage' => AphCpItemSaleDetails::getSilkUsage($this->JID, 3, 2),
+            ];
+        });
+    }
+
+    /**
+     * Cached VIP record for the portal account.
+     *
+     * @return \App\Models\SRO\Portal\MuVIPInfo|null
+     */
+    public function getMuVIPInfoAttribute()
+    {
+        return Cache::remember("mu_user_vip_{$this->JID}", config('global.cache.account_info', 600), function () {
+            return $this->muVIPInfo()->first();
+        });
+    }
+
+    /**
+     * Cached email record for the portal account.
+     *
+     * @return \App\Models\SRO\Portal\MuEmail|null
+     */
+    public function getMuEmailAttribute()
+    {
+        return Cache::remember("mu_user_email_{$this->JID}", config('global.cache.account_info', 600), function () {
+            return $this->muEmail()->first();
+        });
+    }
+
+    // ---------------------------------------------------------------------
+    // Static write
+    // ---------------------------------------------------------------------
+
+    /**
+     * Create a portal account with the default profile values.
+     *
+     * @param  string  $username
+     * @param  string  $password
+     * @return static
+     */
     public static function setPortalAccount($username, $password)
     {
         return self::create([
@@ -76,74 +218,5 @@ class MuUser extends Model
             'CountryCode' => 'EG',
             'AbusingCount' => 0,
         ]);
-    }
-
-    public function getGetSilkAttribute()
-    {
-        return Cache::remember("mu_user_silk_{$this->JID}", config('global.cache.account_info', 600), function () {
-            return (object) [
-                'PremiumSilk' => AphChangedSilk::getChangedSilk($this->JID, 3),
-                'Silk' => AphChangedSilk::getChangedSilk($this->JID, 1),
-            ];
-        });
-    }
-
-    public function getGetSilkUsageAttribute()
-    {
-        return Cache::remember("mu_user_silk_usage_{$this->JID}", config('global.cache.account_info', 600), function () {
-            return (object) [
-                'MonthUsage' => AphCpItemSaleDetails::getSilkUsage($this->JID, 3, 0),
-                'ThreeMonthUsage' => AphCpItemSaleDetails::getSilkUsage($this->JID, 3, 2),
-            ];
-        });
-    }
-
-    public function getMuVIPInfoAttribute()
-    {
-        return Cache::remember("mu_user_vip_{$this->JID}", config('global.cache.account_info', 600), function () {
-            return $this->muVIPInfo()->first();
-        });
-    }
-
-    public function getMuEmailAttribute()
-    {
-        return Cache::remember("mu_user_email_{$this->JID}", config('global.cache.account_info', 600), function () {
-            return $this->muEmail()->first();
-        });
-    }
-
-    public function muEmail()
-    {
-        return $this->hasOne(MuEmail::class, 'JID', 'JID');
-    }
-
-    public function muAlteredInfo()
-    {
-        return $this->hasOne(MuhAlteredInfo::class, 'JID', 'JID');
-    }
-
-    public function muVIPInfo()
-    {
-        return $this->hasOne(MuVIPInfo::class, 'JID', 'JID');
-    }
-
-    public function aphChangedSilk()
-    {
-        return $this->hasMany(AphChangedSilk::class, 'JID', 'JID');
-    }
-
-    public function aphCpItemSaleDetails()
-    {
-        return $this->hasMany(AphCpItemSaleDetails::class, 'JID', 'JID');
-    }
-
-    public function tbUser()
-    {
-        return $this->belongsTo(TbUser::class, 'PortalJID', 'JID');
-    }
-
-    public function user()
-    {
-        return $this->belongsTo(User::class, 'jid', 'JID');
     }
 }

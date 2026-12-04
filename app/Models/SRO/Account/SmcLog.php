@@ -3,7 +3,6 @@
 namespace App\Models\SRO\Account;
 
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\Cache;
 
 class SmcLog extends Model
 {
@@ -37,6 +36,6 @@ class SmcLog extends Model
         'szUserID',
         'Catagory',
         'szLog',
-        'dLogDate'
+        'dLogDate',
     ];
 }

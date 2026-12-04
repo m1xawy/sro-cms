@@ -49,6 +49,16 @@ class BlockedUser extends Model
     ];
 
     /**
+     * The punishment that produced this block.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
+     */
+    public function punishment()
+    {
+        return $this->belongsTo(Punishment::class, 'SerialNo', 'SerialNo');
+    }
+
+    /**
      * Create a type 1 block entry linking the account to a punishment.
      *
      * @return static
@@ -63,15 +73,5 @@ class BlockedUser extends Model
             'timeBegin' => $now,
             'timeEnd' => $end,
         ]);
-    }
-
-    /**
-     * The punishment that produced this block.
-     *
-     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
-     */
-    public function punishment()
-    {
-        return $this->belongsTo(Punishment::class, 'SerialNo', 'SerialNo');
     }
 }

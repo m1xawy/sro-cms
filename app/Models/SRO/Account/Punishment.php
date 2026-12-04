@@ -52,7 +52,7 @@ class Punishment extends Model
         'RaiseTime',
         'BlockStartTime',
         'BlockEndTime',
-        'Punishtime',
+        'PunishTime',
         'Status',
     ];
 
@@ -76,7 +76,7 @@ class Punishment extends Model
             'RaiseTime' => $now,
             'BlockStartTime' => $now,
             'BlockEndTime' => $end,
-            'Punishtime' => $now,
+            'PunishTime' => $now,
             'Status' => 1,
         ]);
     }

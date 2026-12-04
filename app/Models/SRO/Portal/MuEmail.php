@@ -38,6 +38,13 @@ class MuEmail extends Model
     protected $primaryKey = 'JID';
 
     /**
+     * Indicates if the primary key is auto-incrementing.
+     *
+     * @var bool
+     */
+    public $incrementing = false;
+
+    /**
      * The attributes that are mass assignable.
      *
      * @var array
@@ -47,16 +54,28 @@ class MuEmail extends Model
         'EmailAddr',
     ];
 
+    /**
+     * The portal account that owns this email record.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
+     */
+    public function muUser()
+    {
+        return $this->belongsTo(MuUser::class, 'JID', 'JID');
+    }
+
+    /**
+     * Store the email address for a portal account.
+     *
+     * @param  int  $jid
+     * @param  string  $email
+     * @return static
+     */
     public static function setEmail($jid, $email)
     {
         return self::create([
             'JID' => $jid,
             'EmailAddr' => $email,
         ]);
-    }
-
-    public function muUser()
-    {
-        return $this->belongsTo(MuUser::class, 'JID', 'JID');
     }
 }

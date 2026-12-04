@@ -56,6 +56,15 @@ class SkSilk extends Model
     ];
 
     /**
+     * Register model events that keep the cached silk total in sync.
+     */
+    protected static function booted()
+    {
+        static::saved(fn () => Cache::forget('vsro_silk_sum'));
+        static::deleted(fn () => Cache::forget('vsro_silk_sum'));
+    }
+
+    /**
      * Create the balance row when missing, then increment the requested silk type.
      *
      * @param  int|string  $jid
@@ -121,24 +130,6 @@ class SkSilk extends Model
     }
 
     /**
-     * Read the current balance of a silk type for an account.
-     *
-     * @param  int|string  $jid
-     * @param  int  $type  0 = own, 1 = gift, 2 = point.
-     * @return int
-     */
-    public static function getSkSilk($jid, $type)
-    {
-        $silkTypes = [
-            '0' => 'silk_own',
-            '1' => 'silk_gift',
-            '2' => 'silk_point',
-        ];
-
-        return (int) self::where('JID', $jid)->lockForUpdate()->value($silkTypes[$type] ?? 'silk_own');
-    }
-
-    /**
      * Apply a silk change and record it in the purchase and change logs.
      *
      * @param  int|string  $jid
@@ -165,6 +156,24 @@ class SkSilk extends Model
     }
 
     /**
+     * Read the current balance of a silk type for an account.
+     *
+     * @param  int|string  $jid
+     * @param  int  $type  0 = own, 1 = gift, 2 = point.
+     * @return int
+     */
+    public static function getSkSilk($jid, $type)
+    {
+        $silkTypes = [
+            '0' => 'silk_own',
+            '1' => 'silk_gift',
+            '2' => 'silk_point',
+        ];
+
+        return (int) self::where('JID', $jid)->lockForUpdate()->value($silkTypes[$type] ?? 'silk_own');
+    }
+
+    /**
      * Total silk held by all accounts, cached for a short period.
      *
      * @return int
@@ -178,14 +187,5 @@ class SkSilk extends Model
                 return 0;
             }
         });
-    }
-
-    /**
-     * Register model events that keep the cached silk total in sync.
-     */
-    protected static function booted()
-    {
-        static::saved(fn () => Cache::forget('vsro_silk_sum'));
-        static::deleted(fn () => Cache::forget('vsro_silk_sum'));
     }
 }

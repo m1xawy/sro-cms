@@ -45,20 +45,6 @@ class GameServerWebAppsKeys extends Model
     protected $guarded = ['*'];
 
     /**
-     * Resolve the character name for a VanGuard web app key.
-     */
-    public static function resolveCharnameFromKey(string $key): ?string
-    {
-        $charID = self::where('Key', $key)->value('CharID');
-
-        if (! $charID) {
-            return null;
-        }
-
-        return Char::where('CharID', (int) $charID)->value('CharName16');
-    }
-
-    /**
      * Add an item to a character through the shard manager.
      */
     public static function addItemViaShardManager(int $charID, int $itemID, int $quantity): bool
@@ -105,23 +91,6 @@ class GameServerWebAppsKeys extends Model
     }
 
     /**
-     * Current silk balance for the account, or 0 on failure.
-     */
-    public static function getSilkAmount(int $jid): int
-    {
-        try {
-            $result = DB::connection('vanguard')->selectOne(
-                'SET NOCOUNT ON; DECLARE @ret INT; EXEC @ret = _SharedGetSilkAmount :jid; SELECT @ret AS CurrentSilkAmount',
-                ['jid' => $jid]
-            );
-
-            return $result ? (int) $result->CurrentSilkAmount : 0;
-        } catch (\Exception $e) {
-            return 0;
-        }
-    }
-
-    /**
      * Send an in-game notice to the character.
      */
     public static function sendCharacterNotification(int $charID, string $message, int $type = 0): bool
@@ -156,23 +125,6 @@ class GameServerWebAppsKeys extends Model
     }
 
     /**
-     * Current premium silk balance for the account, or 0 on failure.
-     */
-    public static function getPremiumSilkAmount(int $jid): int
-    {
-        try {
-            $result = DB::connection('vanguard')->selectOne(
-                'SET NOCOUNT ON; DECLARE @ret INT; EXEC @ret = _SharedGetPremiumSilkAmount :jid; SELECT @ret AS CurrentPremiumSilkAmount',
-                ['jid' => $jid]
-            );
-
-            return $result ? (int) $result->CurrentPremiumSilkAmount : 0;
-        } catch (\Exception $e) {
-            return 0;
-        }
-    }
-
-    /**
      * Set the account premium silk balance.
      */
     public static function updatePremiumSilkAmount(int $jid, int $amount): bool
@@ -186,6 +138,54 @@ class GameServerWebAppsKeys extends Model
             return $stmt;
         } catch (\Exception $e) {
             return false;
+        }
+    }
+
+    /**
+     * Resolve the character name for a VanGuard web app key.
+     */
+    public static function resolveCharnameFromKey(string $key): ?string
+    {
+        $charID = self::where('Key', $key)->value('CharID');
+
+        if (! $charID) {
+            return null;
+        }
+
+        return Char::where('CharID', (int) $charID)->value('CharName16');
+    }
+
+    /**
+     * Current silk balance for the account, or 0 on failure.
+     */
+    public static function getSilkAmount(int $jid): int
+    {
+        try {
+            $result = DB::connection('vanguard')->selectOne(
+                'SET NOCOUNT ON; DECLARE @ret INT; EXEC @ret = _SharedGetSilkAmount :jid; SELECT @ret AS CurrentSilkAmount',
+                ['jid' => $jid]
+            );
+
+            return $result ? (int) $result->CurrentSilkAmount : 0;
+        } catch (\Exception $e) {
+            return 0;
+        }
+    }
+
+    /**
+     * Current premium silk balance for the account, or 0 on failure.
+     */
+    public static function getPremiumSilkAmount(int $jid): int
+    {
+        try {
+            $result = DB::connection('vanguard')->selectOne(
+                'SET NOCOUNT ON; DECLARE @ret INT; EXEC @ret = _SharedGetPremiumSilkAmount :jid; SELECT @ret AS CurrentPremiumSilkAmount',
+                ['jid' => $jid]
+            );
+
+            return $result ? (int) $result->CurrentPremiumSilkAmount : 0;
+        } catch (\Exception $e) {
+            return 0;
         }
     }
 }

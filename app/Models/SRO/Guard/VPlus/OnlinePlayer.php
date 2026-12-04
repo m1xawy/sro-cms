@@ -36,14 +36,6 @@ class OnlinePlayer extends Model
     protected $guarded = ['*'];
 
     /**
-     * Resolve the character name for a VPlus session token.
-     */
-    public static function resolveCharnameFromToken(string $token): ?string
-    {
-        return self::where('WebToken', $token)->value('CharName16');
-    }
-
-    /**
      * Add an item to the character's chest through VPlus.
      */
     public static function addItemToChest(int $charID, int $itemID, int $quantity): bool
@@ -111,5 +103,13 @@ class OnlinePlayer extends Model
         );
 
         return true;
+    }
+
+    /**
+     * Resolve the character name for a VPlus session token.
+     */
+    public static function resolveCharnameFromToken(string $token): ?string
+    {
+        return self::where('WebToken', $token)->value('CharName16');
     }
 }

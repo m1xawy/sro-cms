@@ -33,9 +33,19 @@ class MuhAlteredInfo extends Model
     /**
      * The table primary Key
      *
+     * Composite key in the database: JID, AlterationDate.
+     * Eloquent only supports single keys, so JID is used for model metadata.
+     *
      * @var string
      */
     protected $primaryKey = 'JID';
+
+    /**
+     * Indicates if the primary key is auto-incrementing.
+     *
+     * @var bool
+     */
+    public $incrementing = false;
 
     /**
      * The attributes that are mass assignable.
@@ -64,9 +74,18 @@ class MuhAlteredInfo extends Model
      */
     protected $hidden = [];
 
+    /**
+     * Record the profile details altered during registration.
+     *
+     * @param  int  $jid
+     * @param  string  $username
+     * @param  string  $email
+     * @param  int|string  $bip  Binary IP value (ip2long result) for the UserIP column.
+     * @return static
+     */
     public static function setAlteredInfo($jid, $username, $email, $bip)
     {
-        if(config('global.register_confirm')) {
+        if (config('global.register_confirm')) {
             $EmailReceptionStatus = 'N';
             $EmailCertificationStatus = 'N';
 

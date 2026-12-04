@@ -30,7 +30,7 @@ class SkSilkChangeByWeb extends Model
     /**
      * The table primary Key
      *
-     * @var string JID
+     * @var string
      */
     protected $primaryKey = 'ID';
 

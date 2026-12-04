@@ -45,7 +45,6 @@ class ShardCurrentUser extends Model
      */
     public static function getOnlineCounter()
     {
-        return Cache::remember('online_counter', 60, fn () => self::orderByDesc('nID')->value('nUserCount') ?? 0
-        );
+        return Cache::remember('online_counter', 60, fn () => self::orderByDesc('nID')->value('nUserCount') ?? 0);
     }
 }

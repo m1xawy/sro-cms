@@ -2,7 +2,6 @@
 
 namespace App\Models\SRO\Portal;
 
-use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
@@ -39,6 +38,13 @@ class MuVIPInfo extends Model
     protected $primaryKey = 'JID';
 
     /**
+     * Indicates if the primary key is auto-incrementing.
+     *
+     * @var bool
+     */
+    public $incrementing = false;
+
+    /**
      * The attributes that are mass assignable.
      *
      * @var array
@@ -48,9 +54,25 @@ class MuVIPInfo extends Model
         'VIPUserType',
         'VIPLv',
         'UpdateDate',
-        'ExpireDate'
+        'ExpireDate',
     ];
 
+    /**
+     * The portal account that owns this VIP record.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
+     */
+    public function muUser()
+    {
+        return $this->belongsTo(MuUser::class, 'JID', 'JID');
+    }
+
+    /**
+     * Create the default one month VIP entry for a portal account.
+     *
+     * @param  int  $jid
+     * @return static
+     */
     public static function setVIPInfo($jid)
     {
         return self::create([
@@ -60,10 +82,5 @@ class MuVIPInfo extends Model
             'UpdateDate' => now(),
             'ExpireDate' => now()->addMonths(1),
         ]);
-    }
-
-    public function muUser()
-    {
-        return $this->belongsTo(MuUser::class, 'JID', 'JID');
     }
 }

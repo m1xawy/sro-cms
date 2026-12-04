@@ -56,7 +56,7 @@ class ViewServiceProvider extends ServiceProvider
             if(config('widgets.global_history.enabled', false)) {
                 View::composer(['partials.global-history'], function ($view) {
                     $view->with([
-                        'globalsHistory' => LogChatMessage::getGlobalChat(config('widgets.global_history.limit', 5)),
+                        'globalsHistory' => LogChatMessage::getGlobalChat(null, config('widgets.global_history.limit', 5)),
                     ]);
                 });
             }
@@ -104,7 +104,7 @@ class ViewServiceProvider extends ServiceProvider
             if(config('widgets.pvp_kill.enabled', false)) {
                 View::composer(['partials.pvp-kill'], function ($view) {
                     $view->with([
-                        'pvpKills' => LogEventChar::getPvpKill(config('widgets.pvp_kill.limit', 5)),
+                        'pvpKills' => LogEventChar::getPvpKill(null, config('widgets.pvp_kill.limit', 5)),
                     ]);
                 });
             }
@@ -112,7 +112,7 @@ class ViewServiceProvider extends ServiceProvider
             if(config('widgets.job_kill.enabled', false)) {
                 View::composer(['partials.job-kill'], function ($view) {
                     $view->with([
-                        'jobKills' => LogEventChar::getJobKill(config('widgets.job_kill.limit', 5)),
+                        'jobKills' => LogEventChar::getJobKill(null, config('widgets.job_kill.limit', 5)),
                     ]);
                 });
             }

@@ -28,6 +28,13 @@ class SecondaryPassword extends Model
     protected $primaryKey = 'UserJID';
 
     /**
+     * Indicates if the primary key is auto-incrementing.
+     *
+     * @var bool
+     */
+    public $incrementing = false;
+
+    /**
      * The table associated with the model.
      *
      * @var string
@@ -53,6 +60,6 @@ class SecondaryPassword extends Model
      */
     public function user()
     {
-        return $this->belongsTo(TBUser::class, 'JID', 'UserJID');
+        return $this->belongsTo(TbUser::class, 'UserJID', 'JID');
     }
 }

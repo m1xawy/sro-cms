@@ -38,6 +38,13 @@ class MuJoiningInfo extends Model
     protected $primaryKey = 'JID';
 
     /**
+     * Indicates if the primary key is auto-incrementing.
+     *
+     * @var bool
+     */
+    public $incrementing = false;
+
+    /**
      * The attributes that are mass assignable.
      *
      * @var array
@@ -47,9 +54,16 @@ class MuJoiningInfo extends Model
         'UserIP',
         'JoiningDate',
         'CountryCode',
-        'JoiningPath'
+        'JoiningPath',
     ];
 
+    /**
+     * Store the registration source details for a portal account.
+     *
+     * @param  int  $jid
+     * @param  int|string  $bip  Binary IP value (ip2long result) for the UserIP column.
+     * @return static
+     */
     public static function setJoiningInfo($jid, $bip)
     {
         return self::create([
@@ -57,7 +71,7 @@ class MuJoiningInfo extends Model
             'UserIP' => $bip,
             'JoiningDate' => now(),
             'CountryCode' => 'EG',
-            'JoiningPath' => 'JOYMAX'
+            'JoiningPath' => 'JOYMAX',
         ]);
     }
 }

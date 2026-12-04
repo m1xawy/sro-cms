@@ -10,13 +10,7 @@
         <div class="card-body">
             <h3 class="mt-0">{{ __('Characters') }}</h3>
             <div class="row">
-                @if(!auth()->user()->tbUser || auth()->user()->tbUser->shardUser->isEmpty())
-                    <div class="col-lg-12">
-                        <div class="alert alert-danger text-center" role="alert">
-                            {{ __('No Characters Found!') }}
-                        </div>
-                    </div>
-                @else
+                @if(auth()->user()->tbUser || auth()->user()->tbUser->shardUser->isEmpty())
                     @foreach(auth()->user()->tbUser->shardUser as $row)
                         <div class="col-lg-3">
                             <div class="card">
@@ -32,12 +26,18 @@
                                         <img src="{{ asset(config('ranking.character_race')[0]['image']) }}" width="16" height="16" alt=""/>
                                     @endif
                                     <a href="{{ route('ranking.character.view', ['name' => $row->CharName16]) }}" class="text-decoration-none">{{ $row->CharName16 }}</a>
-                                    <p>{{ __('Lv:') }} {{ $row->CurLevel }}</p>
-                                    <p>{{ __('Gold:') }} {{ number_format($row->RemainGold , 0, ',')}}</p>
+                                    <p class="mb-0">{{ __('Lv:') }} {{ $row->CurLevel }}</p>
+                                    <p class="mb-0">{{ __('Gold:') }} {{ number_format($row->RemainGold , 0, ',')}}</p>
                                 </div>
                             </div>
                         </div>
                     @endforeach
+                @else
+                    <div class="col-lg-12">
+                        <div class="alert alert-danger text-center" role="alert">
+                            {{ __('No Characters Found!') }}
+                        </div>
+                    </div>
                 @endif
             </div>
 

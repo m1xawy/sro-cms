@@ -3,7 +3,6 @@
 namespace App\Models\SRO\Portal;
 
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\Cache;
 
 class AphCpItemSaleDetails extends Model
 {
@@ -36,6 +35,20 @@ class AphCpItemSaleDetails extends Model
     protected $primaryKey = 'PTInvoiceID';
 
     /**
+     * Indicates if the primary key is auto-incrementing.
+     *
+     * @var bool
+     */
+    public $incrementing = false;
+
+    /**
+     * The primary key data type.
+     *
+     * @var string
+     */
+    protected $keyType = 'string';
+
+    /**
      * The attributes that are mass assignable.
      *
      * @var array
@@ -57,11 +70,22 @@ class AphCpItemSaleDetails extends Model
         'CharID',
     ];
 
+    /**
+     * The portal account that owns this sale record.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
+     */
     public function muUser()
     {
         return $this->belongsTo(MuUser::class, 'JID', 'JID');
     }
 
+    /**
+     * Total silk spent on a type since the start of the period.
+     *
+     * @param  int  $type  3 = premium.
+     * @param  int  $backMonths  Number of completed months to include before the current one.
+     */
     public static function getSilkUsage(int $jid, int $type, int $backMonths): int
     {
         return (int) self::where('JID', $jid)

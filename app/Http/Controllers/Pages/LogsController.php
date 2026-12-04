@@ -49,7 +49,7 @@ class LogsController extends Controller
     public function global()
     {
         abort_if(!config('global.logs.global', true), 403);
-        $data = LogChatMessage::getGlobalChat(25);
+        $data = LogChatMessage::getGlobalChat(null, 25);
         return view('pages.logs.global', compact('data'));
     }
 
@@ -70,14 +70,14 @@ class LogsController extends Controller
     public function pvp()
     {
         abort_if(!config('global.logs.pvp_kill', false), 403);
-        $data = LogEventChar::getPvpKill(25);
+        $data = LogEventChar::getPvpKill(null, 25);
         return view('pages.logs.pvp-kill', compact('data'));
     }
 
     public function job()
     {
         abort_if(!config('global.logs.job_kill', false), 403);
-        $data = LogEventChar::getJobKill(25);
+        $data = LogEventChar::getJobKill(null, 25);
         return view('pages.logs.job-kill', compact('data'));
     }
 }

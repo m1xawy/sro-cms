@@ -61,166 +61,11 @@ class BattlePass extends Model
         'Points' => 'integer',
     ];
 
-    // ============================================================
-    // SILK HELPERS
-    // ============================================================
+    public const MAX_ADD_POINTS = 100;
 
-    /**
-     * Fire an in-game notification to a character without breaking the action.
-     */
-    private static function notifyCharacter(int $charID, string $message, int $type = 1): void
-    {
-        try {
-            Char::findOrFail($charID)->sendNotification($message, $type);
-        } catch (\Throwable $e) {
-            logger()->warning('BattlePass character notification failed: '.$e->getMessage());
-        }
-    }
-
-    /**
-     * Resolve which silk type the battle pass spends.
-     * null in config = auto select per server version.
-     */
-    public static function silkType(): int
-    {
-        $configured = config('ingame.battlepass.silk_type');
-        if (is_int($configured) || (is_string($configured) && $configured !== '' && is_numeric($configured))) {
-            return (int) $configured;
-        }
-
-        return config('global.server.version') === 'vSRO' ? 0 : 3;
-    }
-
-    /**
-     * Read the current silk balance for an account, optionally for a specific silk type.
-     */
-    public static function getSilk(int $jid, ?int $type = null): int
-    {
-        $type = $type ?? self::silkType();
-
-        if (config('global.server.version') === 'vSRO') {
-            $silk = TbUser::find($jid)?->getSilk;
-
-            return match ($type) {
-                1 => (int) ($silk?->silk_gift ?? 0),
-                2 => (int) ($silk?->silk_point ?? 0),
-                default => (int) ($silk?->silk_own ?? 0),
-            };
-        }
-
-        $silk = TbUser::find($jid)?->muUser?->getSilk;
-
-        return match ($type) {
-            1 => (int) ($silk?->Silk ?? 0),
-            default => (int) ($silk?->PremiumSilk ?? 0),
-        };
-    }
-
-    /**
-     * Invalidate the cached silk accessors after a balance change.
-     */
-    public static function forgetSilkCache(int $jid): void
-    {
-        Cache::forget("tb_user_silk_{$jid}");
-        Cache::forget("mu_user_silk_{$jid}");
-    }
-
-    // ============================================================
-    // TIER DEFINITIONS (from config/ingame.php)
-    // ============================================================
-
-    /**
-     * Configured battle pass tiers with resolved item names and icons, cached.
-     *
-     * @return array<int, array<string, mixed>>
-     */
-    public static function getAllTiers(): array
-    {
-        $tiers = config('ingame.battlepass.tiers', []);
-        if (empty($tiers)) {
-            return [];
-        }
-
-        return Cache::remember('battle_pass_tiers', config('global.cache.character_info', 3600), function () use ($tiers) {
-            $itemIds = collect($tiers)
-                ->flatMap(fn ($tier) => [
-                    $tier['free_item']['id'],
-                    $tier['vip_item']['id'],
-                ])
-                ->filter()
-                ->unique()
-                ->values()
-                ->all();
-
-            $inventoryService = app(InventoryService::class);
-            $itemInfos = $inventoryService->getItemInfoByRefItem($itemIds);
-
-            $itemInfo = [];
-            foreach ($itemIds as $itemId) {
-                $infoItem = $itemInfos[$itemId] ?? null;
-                $itemInfo[$itemId] = $infoItem ? [
-                    'name' => $infoItem->ItemInfo->ItemName ?? 'Unknown Item',
-                    'icon' => preg_replace('/\.png$/i', '', $infoItem->ImgPath),
-                    'CodeName128' => $infoItem->ItemInfo->CodeName128 ?? '',
-                ] : null;
-            }
-
-            return array_values(array_map(function ($tier) use ($itemInfo) {
-                $freeItem = $itemInfo[$tier['free_item']['id']] ?? null;
-                $vipItem = $itemInfo[$tier['vip_item']['id']] ?? null;
-
-                return [
-                    'id' => (int) $tier['id'],
-                    'level' => (int) $tier['id'],
-                    'pointsRequired' => (int) $tier['points'],
-                    'freeItem' => [
-                        'itemID' => (int) $tier['free_item']['id'],
-                        'quantity' => (int) $tier['free_item']['qty'],
-                        'name' => $freeItem['name'] ?? 'Unknown Item',
-                        'icon' => $freeItem['icon'] ?? '',
-                        'CodeName128' => $freeItem['CodeName128'] ?? '',
-                    ],
-                    'vipItem' => [
-                        'itemID' => (int) $tier['vip_item']['id'],
-                        'quantity' => (int) $tier['vip_item']['qty'],
-                        'name' => $vipItem['name'] ?? 'Unknown Item',
-                        'icon' => $vipItem['icon'] ?? '',
-                        'CodeName128' => $vipItem['CodeName128'] ?? '',
-                    ],
-                ];
-            }, $tiers));
-        });
-    }
-
-    /**
-     * Find a single configured tier by its ID.
-     *
-     * @return array<string, mixed>|null
-     */
-    public static function getTierById(int $tierID): ?array
-    {
-        foreach (self::getAllTiers() as $tier) {
-            if ($tier['id'] === $tierID) {
-                return $tier;
-            }
-        }
-
-        return null;
-    }
-
-    // ============================================================
-    // RECORD HELPERS
-    // ============================================================
-
-    /**
-     * The battle pass record for a character, or null when none exists.
-     *
-     * @return static|null
-     */
-    public static function getForChar(int $charID): ?self
-    {
-        return self::where('CharID', $charID)->first();
-    }
+    // ---------------------------------------------------------------------
+    // Static write (create / update)
+    // ---------------------------------------------------------------------
 
     /**
      * The battle pass record for a character, creating a zeroed one when missing.
@@ -243,71 +88,13 @@ class BattlePass extends Model
     }
 
     /**
-     * Claimed item IDs stored on the record as an array.
-     *
-     * @return array<int, string>
+     * Invalidate the cached silk accessors after a balance change.
      */
-    public function getClaimedItemsArray(): array
+    public static function forgetSilkCache(int $jid): void
     {
-        return $this->ClaimedItems ? explode(',', $this->ClaimedItems) : [];
+        Cache::forget("tb_user_silk_{$jid}");
+        Cache::forget("mu_user_silk_{$jid}");
     }
-
-    /**
-     * Whether the character has already claimed the given item.
-     */
-    public function hasClaimedItem(int $itemID): bool
-    {
-        return in_array((string) $itemID, $this->getClaimedItemsArray(), true);
-    }
-
-    // ============================================================
-    // PROGRESS CALCULATION
-    // ============================================================
-
-    /**
-     * Calculate the current level and progress percentage for a point total.
-     *
-     * @param  array<int, array<string, mixed>>  $tiers
-     * @return array<string, int|float>
-     */
-    public static function getProgress(int $currentPoints, array $tiers): array
-    {
-        $currentLevel = 0;
-        $nextLevelPoints = 0;
-        $maxLevel = count($tiers);
-
-        foreach ($tiers as $tier) {
-            if ($currentPoints >= $tier['pointsRequired']) {
-                $currentLevel = $tier['level'];
-            } else {
-                $nextLevelPoints = $tier['pointsRequired'];
-                break;
-            }
-        }
-
-        if ($currentLevel < $maxLevel) {
-            $prevLevelPoints = $currentLevel > 0 ? $tiers[$currentLevel - 1]['pointsRequired'] : 0;
-            $pointsInCurrentLevel = $currentPoints - $prevLevelPoints;
-            $pointsNeededForNext = $nextLevelPoints - $prevLevelPoints;
-            $progressPercent = $pointsNeededForNext > 0
-                ? round(($pointsInCurrentLevel / $pointsNeededForNext) * 100, 1)
-                : 100;
-        } else {
-            $currentLevel = $maxLevel;
-            $progressPercent = 100;
-        }
-
-        return [
-            'currentLevel' => $currentLevel,
-            'nextLevelPoints' => $nextLevelPoints,
-            'maxLevel' => $maxLevel,
-            'progressPercent' => $progressPercent,
-        ];
-    }
-
-    // ============================================================
-    // BATTLE PASS ACTIONS
-    // ============================================================
 
     /**
      * Claim a free or VIP reward for a tier and deliver it to the character.
@@ -467,8 +254,6 @@ class BattlePass extends Model
         });
     }
 
-    public const MAX_ADD_POINTS = 100;
-
     /**
      * Add points to a character's battle pass record.
      */
@@ -487,5 +272,216 @@ class BattlePass extends Model
         }
 
         return $result;
+    }
+
+    // ---------------------------------------------------------------------
+    // Static read
+    // ---------------------------------------------------------------------
+
+    /**
+     * Resolve which silk type the battle pass spends.
+     * null in config = auto select per server version.
+     */
+    public static function silkType(): int
+    {
+        $configured = config('ingame.battlepass.silk_type');
+        if (is_int($configured) || (is_string($configured) && $configured !== '' && is_numeric($configured))) {
+            return (int) $configured;
+        }
+
+        return config('global.server.version') === 'vSRO' ? 0 : 3;
+    }
+
+    /**
+     * Read the current silk balance for an account, optionally for a specific silk type.
+     */
+    public static function getSilk(int $jid, ?int $type = null): int
+    {
+        $type = $type ?? self::silkType();
+
+        if (config('global.server.version') === 'vSRO') {
+            $silk = TbUser::find($jid)?->getSilk;
+
+            return match ($type) {
+                1 => (int) ($silk?->silk_gift ?? 0),
+                2 => (int) ($silk?->silk_point ?? 0),
+                default => (int) ($silk?->silk_own ?? 0),
+            };
+        }
+
+        $silk = TbUser::find($jid)?->muUser?->getSilk;
+
+        return match ($type) {
+            1 => (int) ($silk?->Silk ?? 0),
+            default => (int) ($silk?->PremiumSilk ?? 0),
+        };
+    }
+
+    /**
+     * Configured battle pass tiers with resolved item names and icons, cached.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function getAllTiers(): array
+    {
+        $tiers = config('ingame.battlepass.tiers', []);
+        if (empty($tiers)) {
+            return [];
+        }
+
+        return Cache::remember('battle_pass_tiers', config('global.cache.character_info', 3600), function () use ($tiers) {
+            $itemIds = collect($tiers)
+                ->flatMap(fn ($tier) => [
+                    $tier['free_item']['id'],
+                    $tier['vip_item']['id'],
+                ])
+                ->filter()
+                ->unique()
+                ->values()
+                ->all();
+
+            $inventoryService = app(InventoryService::class);
+            $itemInfos = $inventoryService->getItemInfoByRefItem($itemIds);
+
+            $itemInfo = [];
+            foreach ($itemIds as $itemId) {
+                $infoItem = $itemInfos[$itemId] ?? null;
+                $itemInfo[$itemId] = $infoItem ? [
+                    'name' => $infoItem->ItemInfo->ItemName ?? 'Unknown Item',
+                    'icon' => preg_replace('/\.png$/i', '', $infoItem->ImgPath),
+                    'CodeName128' => $infoItem->ItemInfo->CodeName128 ?? '',
+                ] : null;
+            }
+
+            return array_values(array_map(function ($tier) use ($itemInfo) {
+                $freeItem = $itemInfo[$tier['free_item']['id']] ?? null;
+                $vipItem = $itemInfo[$tier['vip_item']['id']] ?? null;
+
+                return [
+                    'id' => (int) $tier['id'],
+                    'level' => (int) $tier['id'],
+                    'pointsRequired' => (int) $tier['points'],
+                    'freeItem' => [
+                        'itemID' => (int) $tier['free_item']['id'],
+                        'quantity' => (int) $tier['free_item']['qty'],
+                        'name' => $freeItem['name'] ?? 'Unknown Item',
+                        'icon' => $freeItem['icon'] ?? '',
+                        'CodeName128' => $freeItem['CodeName128'] ?? '',
+                    ],
+                    'vipItem' => [
+                        'itemID' => (int) $tier['vip_item']['id'],
+                        'quantity' => (int) $tier['vip_item']['qty'],
+                        'name' => $vipItem['name'] ?? 'Unknown Item',
+                        'icon' => $vipItem['icon'] ?? '',
+                        'CodeName128' => $vipItem['CodeName128'] ?? '',
+                    ],
+                ];
+            }, $tiers));
+        });
+    }
+
+    /**
+     * Find a single configured tier by its ID.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function getTierById(int $tierID): ?array
+    {
+        foreach (self::getAllTiers() as $tier) {
+            if ($tier['id'] === $tierID) {
+                return $tier;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The battle pass record for a character, or null when none exists.
+     *
+     * @return static|null
+     */
+    public static function getForChar(int $charID): ?self
+    {
+        return self::where('CharID', $charID)->first();
+    }
+
+    /**
+     * Calculate the current level and progress percentage for a point total.
+     *
+     * @param  array<int, array<string, mixed>>  $tiers
+     * @return array<string, int|float>
+     */
+    public static function getProgress(int $currentPoints, array $tiers): array
+    {
+        $currentLevel = 0;
+        $nextLevelPoints = 0;
+        $maxLevel = count($tiers);
+
+        foreach ($tiers as $tier) {
+            if ($currentPoints >= $tier['pointsRequired']) {
+                $currentLevel = $tier['level'];
+            } else {
+                $nextLevelPoints = $tier['pointsRequired'];
+                break;
+            }
+        }
+
+        if ($currentLevel < $maxLevel) {
+            $prevLevelPoints = $currentLevel > 0 ? $tiers[$currentLevel - 1]['pointsRequired'] : 0;
+            $pointsInCurrentLevel = $currentPoints - $prevLevelPoints;
+            $pointsNeededForNext = $nextLevelPoints - $prevLevelPoints;
+            $progressPercent = $pointsNeededForNext > 0
+                ? round(($pointsInCurrentLevel / $pointsNeededForNext) * 100, 1)
+                : 100;
+        } else {
+            $currentLevel = $maxLevel;
+            $progressPercent = 100;
+        }
+
+        return [
+            'currentLevel' => $currentLevel,
+            'nextLevelPoints' => $nextLevelPoints,
+            'maxLevel' => $maxLevel,
+            'progressPercent' => $progressPercent,
+        ];
+    }
+
+    // ---------------------------------------------------------------------
+    // Instance helpers
+    // ---------------------------------------------------------------------
+
+    /**
+     * Claimed item IDs stored on the record as an array.
+     *
+     * @return array<int, string>
+     */
+    public function getClaimedItemsArray(): array
+    {
+        return $this->ClaimedItems ? explode(',', $this->ClaimedItems) : [];
+    }
+
+    /**
+     * Whether the character has already claimed the given item.
+     */
+    public function hasClaimedItem(int $itemID): bool
+    {
+        return in_array((string) $itemID, $this->getClaimedItemsArray(), true);
+    }
+
+    // ---------------------------------------------------------------------
+    // Private helpers
+    // ---------------------------------------------------------------------
+
+    /**
+     * Fire an in-game notification to a character without breaking the action.
+     */
+    private static function notifyCharacter(int $charID, string $message, int $type = 1): void
+    {
+        try {
+            Char::findOrFail($charID)->sendNotification($message, $type);
+        } catch (\Throwable $e) {
+            logger()->warning('BattlePass character notification failed: '.$e->getMessage());
+        }
     }
 }

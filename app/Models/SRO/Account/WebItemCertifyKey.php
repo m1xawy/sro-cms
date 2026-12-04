@@ -60,6 +60,16 @@ class WebItemCertifyKey extends Model
     ];
 
     /**
+     * The game account that owns this certify key.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
+     */
+    public function tbUser()
+    {
+        return $this->belongsTo(TbUser::class, 'UserJID', 'JID');
+    }
+
+    /**
      * Latest certify key issued for the account.
      *
      * @param  int|string  $JID
@@ -100,15 +110,5 @@ class WebItemCertifyKey extends Model
             ->where('u.UserJID', $jid)
             ->orderByDesc('c.LastLogout')
             ->value('c.CharName16');
-    }
-
-    /**
-     * The game account that owns this certify key.
-     *
-     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
-     */
-    public function tbUser()
-    {
-        return $this->belongsTo(TbUser::class, 'UserJID', 'JID');
     }
 }

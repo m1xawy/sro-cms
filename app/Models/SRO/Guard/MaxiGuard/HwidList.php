@@ -36,14 +36,6 @@ class HwidList extends Model
     protected $guarded = ['*'];
 
     /**
-     * Resolve the character name for a MaxiGuard session token.
-     */
-    public static function resolveCharnameFromToken(string $token): ?string
-    {
-        return self::where('token', $token)->value('charname');
-    }
-
-    /**
      * Add an item to the character's web chest through the guard procedure.
      */
     public static function addItemToChest(string $charname, string $itemCode, int $quantity, string $notice = 'Web Reward'): bool
@@ -97,5 +89,13 @@ class HwidList extends Model
             ]);
 
         return true;
+    }
+
+    /**
+     * Resolve the character name for a MaxiGuard session token.
+     */
+    public static function resolveCharnameFromToken(string $token): ?string
+    {
+        return self::where('token', $token)->value('charname');
     }
 }

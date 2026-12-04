@@ -33,9 +33,19 @@ class AuhAgreedService extends Model
     /**
      * The table primary Key
      *
+     * Composite key in the database: JID, ServiceCode, StartDate, EndDate.
+     * Eloquent only supports single keys, so JID is used for model metadata.
+     *
      * @var string
      */
     protected $primaryKey = 'JID';
+
+    /**
+     * Indicates if the primary key is auto-incrementing.
+     *
+     * @var bool
+     */
+    public $incrementing = false;
 
     /**
      * The attributes that are mass assignable.
@@ -47,9 +57,16 @@ class AuhAgreedService extends Model
         'ServiceCode',
         'StartDate',
         'EndDate',
-        'UserIP'
+        'UserIP',
     ];
 
+    /**
+     * Record that the portal account accepted the service agreement.
+     *
+     * @param  int  $jid
+     * @param  int|string  $bip  Binary IP value (ip2long result) for the UserIP column.
+     * @return static
+     */
     public static function setAgreedService($jid, $bip)
     {
         return self::create([
@@ -57,7 +74,7 @@ class AuhAgreedService extends Model
             'ServiceCode' => 2,
             'StartDate' => now(),
             'EndDate' => '9999-12-31 00:00:00',
-            'UserIP' => $bip
+            'UserIP' => $bip,
         ]);
     }
 }

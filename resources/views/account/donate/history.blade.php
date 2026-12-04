@@ -12,10 +12,10 @@
                 <table class="table">
                     <thead>
                     <tr>
-                        <th>{{ __('ItemName') }}</th>
-                        <th>{{ __('Remained Silk') }}</th>
-                        <th>{{ __('Changed Silk') }}</th>
-                        <th>{{ __('Silk Type') }}</th>
+                        <th>{{ __('Name') }}</th>
+                        <th>{{ __('Remained') }}</th>
+                        <th>{{ __('Changed') }}</th>
+                        <th>{{ __('Type') }}</th>
                         <th>{{ __('Date') }}</th>
                         <th>{{ __('Status') }}</th>
                     </tr>
@@ -28,26 +28,36 @@
                                     <span class="">{{ $row->OrderNumber }}</span>
                                 @else
                                     @if($row->PTInvoiceID)
-                                        <img src="{{ asset('in-game/webmall/images/'.$row->CPItemCode.'.jpg') }}" alt="" width="32" height="32" class="">
+                                        <img src="{{ asset('ingame/webmall/images/'.$row->CPItemCode.'.jpg') }}" alt="" width="32" height="32" class="">
                                         {{ $row->CPItemName }}
-                                    @elseif($row->ChangedSilk == 0 && $row->RemainedSilk > 0)
-                                        <span class="">{{ __('Website') }}</span>
                                     @else
                                         <span class="">{{ __('NoName') }}</span>
                                     @endif
                                 @endif
                             </td>
-                            <td style="color: orange">{{ $row->RemainedSilk ?? $row->Silk_Offset }}</td>
-                            <td style="color: orangered">{{ $row->ChangedSilk ?? $row->Silk_Remain }}</td>
-                            <td>{{ ($row->SilkType == 3) ? __('Premium') : __('Normal') }}</td>
+                            <td>{{ config('global.server.version') === 'vSRO' ? $row->Silk_Remain : $row->RemainedSilk }}</td>
+                            <td>{{ config('global.server.version') === 'vSRO' ? $row->Silk_Offset : $row->ChangedSilk }}</td>
                             <td>
                                 @if(config('global.server.version') === 'vSRO')
-                                    {{ \Carbon\Carbon::make($row->RegDate)->diffForHumans() }}
+                                    {{ match ((int) $row->Silk_Type) { 1 => __('Gift'), 2 => __('Point'), default => __('Normal') } }}
                                 @else
-                                    {{ \Carbon\Carbon::make($row->ChangeDate)->diffForHumans() }}
+                                    {{ ($row->SilkType == 3) ? __('Premium') : __('Normal') }}
                                 @endif
                             </td>
-                            <td>{{ ($row->AvailableStatus == 'Y') ? __('Available') : __('Not Available') }}</td>
+                            <td>
+                                @if(config('global.server.version') === 'vSRO')
+                                    {{ \Carbon\Carbon::make($row->RegDate)->format('Y-m-d H:i:s') }}
+                                @else
+                                    {{ \Carbon\Carbon::make($row->ChangeDate)->format('Y-m-d H:i:s') }}
+                                @endif
+                            </td>
+                            <td>
+                                @if(config('global.server.version') === 'vSRO')
+                                    Y
+                                @else
+                                    {{ $row->AvailableStatus }}
+                                @endif
+                            </td>
                         </tr>
                     @empty
                         <tr>

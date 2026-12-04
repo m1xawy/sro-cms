@@ -70,7 +70,7 @@ class RankingController extends Controller
     public function uniqueMonthlyRanking()
     {
         abort_if(!config('ranking.menu.ranking_unique_monthly.enabled', false), 404);
-        $data = LogInstanceWorldInfo::getMonthlyUniqueRanking(25);
+        $data = LogInstanceWorldInfo::getUniqueRanking(true, 25);
 
         return view('pages.ranking.ranking.unique-monthly', compact('data'));
     }
@@ -167,7 +167,7 @@ class RankingController extends Controller
     public function pvpKDRanking()
     {
         abort_if(!config('ranking.menu.ranking_pvp_kd.enabled', false), 404);
-        $data = LogEventChar::getPvpKDRanking(25);
+        $data = LogEventChar::getKDRanking('pvp', 25);
 
         return view('pages.ranking.ranking.pvp-kd', compact('data'));
     }
@@ -175,7 +175,7 @@ class RankingController extends Controller
     public function jobKDRanking()
     {
         abort_if(!config('ranking.menu.ranking_job_kd.enabled', false), 404);
-        $data = LogEventChar::getJobKDRanking(25);
+        $data = LogEventChar::getKDRanking('job', 25);
 
         return view('pages.ranking.ranking.job-kd', compact('data'));
     }
