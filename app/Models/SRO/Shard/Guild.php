@@ -47,12 +47,12 @@ class Guild extends Model
     protected $fillable = [];
 
     /**
-     * The attributes that should be mutated to dates.
+     * The attributes that should be cast to native types.
      *
-     * @var array<int, string>
+     * @var array<string, string>
      */
-    protected $dates = [
-        'FoundationDate'
+    protected $casts = [
+        'FoundationDate' => 'datetime',
     ];
 
     /**
@@ -62,85 +62,29 @@ class Guild extends Model
      */
     protected $dateFormat = 'Y-m-d H:i:s';
 
-    public static function getGuildRanking(int $limit = 25, int $GuildID = 0, string $Name = '')
+    // ---------------------------------------------------------------------
+    // Relations
+    // ---------------------------------------------------------------------
+
+    /**
+     * The members belonging to the guild.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\HasMany
+     */
+    public function members()
     {
-        return Cache::remember("ranking_guild_{$limit}_{$GuildID}_{$Name}", config('global.cache.ranking_guild', 3600), function () use ($limit, $GuildID, $Name) {
-            $query = self::from(DB::raw('_Guild WITH (NOLOCK)'))
-            ->select(
-                '_Guild.ID',
-                '_Guild.Name',
-                '_Guild.Lvl',
-                '_Guild.GatheredSP',
-                '_Guild.FoundationDate',
-
-                DB::raw("(SELECT TOP 1 CharID FROM _GuildMember WITH (NOLOCK) WHERE GuildID = _Guild.ID AND MemberClass = 0 ) AS LeaderID"),
-                DB::raw("(SELECT TOP 1 CharName FROM _GuildMember WITH (NOLOCK) WHERE GuildID = _Guild.ID AND MemberClass = 0 ) AS LeaderName"),
-                DB::raw("(SELECT COUNT(*) FROM _GuildMember WITH (NOLOCK) WHERE GuildID = _Guild.ID ) AS TotalMember"),
-
-                DB::raw("(
-                SELECT
-                      SUM(ISNULL(b.nOptValue,0))
-                    + SUM(ISNULL(i.OptLevel,0))
-                    + SUM(ISNULL(r.ReqLevel1,0))
-                    + SUM(CASE WHEN r.CodeName128 LIKE '%_A_RARE%' THEN 5 ELSE 0 END)
-                    + SUM(CASE WHEN r.CodeName128 LIKE '%_B_RARE%' THEN 10 ELSE 0 END)
-                    + SUM(CASE WHEN r.CodeName128 LIKE '%_C_RARE%' THEN 15 ELSE 0 END)
-                FROM _GuildMember gm WITH (NOLOCK)
-                JOIN _Inventory inv WITH (NOLOCK) ON inv.CharID = gm.CharID
-                JOIN _Items i WITH (NOLOCK) ON i.ID64 = inv.ItemID
-                JOIN _RefObjCommon r WITH (NOLOCK) ON r.ID = i.RefItemID
-                LEFT JOIN _BindingOptionWithItem b WITH (NOLOCK)
-                    ON b.nItemDBID = i.ID64
-                   AND b.bOptType = 2
-                   AND b.nOptValue > 0
-                WHERE gm.GuildID = _Guild.ID
-                  AND inv.Slot < 13
-                  AND inv.Slot NOT IN (7,8)
-                  AND inv.ItemID > 0
-            ) AS ItemPoints")
-            );
-
-            if (config('global.server.version') !== 'vSRO') {
-                $query->addSelect(DB::raw("CONVERT(VARCHAR(MAX), _GuildCrest.CrestBinary, 2) AS CrestIcon"))
-                    ->leftJoin(DB::raw('_GuildCrest WITH (NOLOCK)'), '_GuildCrest.GuildID', '=', '_Guild.ID');
-            }
-
-            $query->when($GuildID > 0, fn ($q) => $q->where('_Guild.ID', $GuildID))
-                ->when($Name !== '', fn ($q) => $q->where('_Guild.Name', 'like', "%{$Name}%"))
-                ->whereNotIn('_Guild.Name', config('ranking.hidden.guilds'))
-                ->orderByDesc('ItemPoints')
-                ->orderByDesc('_Guild.Lvl')
-                ->limit($limit);
-
-            return $query->get();
-        });
+        return $this->hasMany(GuildMember::class, 'GuildID', 'ID');
     }
 
-    public static function getFortressGuildRanking($limit = 25)
-    {
-        return Cache::remember("ranking_fortress_guild_{$limit}", config('global.cache.ranking_fortress_guild', 3600), function () use ($limit) {
-            return self::select(
-                '_Guild.ID',
-                '_Guild.Name',
-                DB::raw('(SELECT SUM(GuildWarKill) FROM _GuildMember WHERE GuildID = _Guild.ID) AS TotalKills'),
-                DB::raw('(SELECT SUM(GuildWarKilled) FROM _GuildMember WHERE GuildID = _Guild.ID) AS TotalDeath')
-            )
-            ->join('_GuildMember', '_Guild.ID', '=', '_GuildMember.GuildID')
-            ->where('_Guild.ID', '>', 0)
-            ->groupBy('_Guild.ID', '_Guild.Name')
-            ->orderByDesc('TotalKills')
-            ->limit($limit)
-            ->get();
-        });
-    }
+    // ---------------------------------------------------------------------
+    // Accessors
+    // ---------------------------------------------------------------------
 
-    public static function getGuildByName($name)
-    {
-        return Cache::remember("guild_info_name_{$name}", config('global.cache.guild_info', 86400), function () use ($name) {
-            return self::where('Name', $name)->firstOrFail();
-        });
-    }
-
+    /**
+     * Guilds sharing the same alliance as this guild, cached per guild.
+     *
+     * @return \Illuminate\Database\Eloquent\Collection<int, static>
+     */
     public function getAllianceAttribute()
     {
         return Cache::remember("guild_info_alliance_{$this->ID}", config('global.cache.guild_info', 86400), function () {
@@ -156,13 +100,11 @@ class Guild extends Model
         });
     }
 
-    public static function getGuildCount()
-    {
-        return Cache::remember('guild_count', 86400, function () {
-            return self::count();
-        });
-    }
-
+    /**
+     * The guild leader name, cached per guild.
+     *
+     * @return string|null
+     */
     public function getLeaderNameAttribute()
     {
         return Cache::remember("guild_leader_{$this->ID}", config('global.cache.guild_info', 86400), function () {
@@ -174,6 +116,11 @@ class Guild extends Model
         });
     }
 
+    /**
+     * Total guild member count, cached per guild.
+     *
+     * @return int
+     */
     public function getTotalMembersAttribute()
     {
         return Cache::remember("guild_total_member_{$this->ID}", config('global.cache.guild_info', 86400), function () {
@@ -184,6 +131,11 @@ class Guild extends Model
         });
     }
 
+    /**
+     * Sum of member equipment points, cached per guild.
+     *
+     * @return int|string|null
+     */
     public function getItemPointAttribute()
     {
         return Cache::remember("guild_item_points_{$this->ID}", config('global.cache.guild_info', 86400), function () {
@@ -208,11 +160,17 @@ class Guild extends Model
                     + SUM(CASE WHEN r.CodeName128 LIKE '%_A_RARE%' THEN 5 ELSE 0 END)
                     + SUM(CASE WHEN r.CodeName128 LIKE '%_B_RARE%' THEN 10 ELSE 0 END)
                     + SUM(CASE WHEN r.CodeName128 LIKE '%_C_RARE%' THEN 15 ELSE 0 END)
+                    AS ItemPoints
                 ")
-                ->value(DB::raw(''));
+                ->value('ItemPoints');
         });
     }
 
+    /**
+     * Hex encoded guild crest, or null on vSRO, cached per guild.
+     *
+     * @return string|null
+     */
     public function getCrestAttribute()
     {
         if (config('global.server.version') !== 'vSRO') {
@@ -220,12 +178,18 @@ class Guild extends Model
                 return DB::connection($this->getConnectionName())
                     ->table('_GuildCrest')
                     ->where('GuildID', $this->ID)
-                    ->value(DB::raw("CONVERT(VARCHAR(MAX), CrestBinary, 2)"));
+                    ->value(DB::raw('CONVERT(VARCHAR(MAX), CrestBinary, 2)'));
             });
         }
+
         return null;
     }
 
+    /**
+     * The guild members relation result, cached per guild.
+     *
+     * @return \Illuminate\Database\Eloquent\Collection<int, \App\Models\SRO\Shard\GuildMember>
+     */
     public function getMembersAttribute()
     {
         return Cache::remember("guild_members_{$this->ID}", config('global.cache.guild_info', 86400), function () {
@@ -233,8 +197,117 @@ class Guild extends Model
         });
     }
 
-    public function members()
+    // ---------------------------------------------------------------------
+    // Static read
+    // ---------------------------------------------------------------------
+
+    /**
+     * Guild ranking ordered by equipment points and level, optionally filtered.
+     *
+     * @return \Illuminate\Database\Eloquent\Collection<int, static>
+     */
+    public static function getGuildRanking(int $limit = 25, int $GuildID = 0, string $Name = '')
     {
-        return $this->hasMany(GuildMember::class, 'GuildID', 'ID');
+        return Cache::remember("ranking_guild_{$limit}_{$GuildID}_{$Name}", config('global.cache.ranking_guild', 3600), function () use ($limit, $GuildID, $Name) {
+            $query = self::from(DB::raw('_Guild WITH (NOLOCK)'))
+                ->select(
+                    '_Guild.ID',
+                    '_Guild.Name',
+                    '_Guild.Lvl',
+                    '_Guild.GatheredSP',
+                    '_Guild.FoundationDate',
+
+                    DB::raw('(SELECT TOP 1 CharID FROM _GuildMember WITH (NOLOCK) WHERE GuildID = _Guild.ID AND MemberClass = 0 ) AS LeaderID'),
+                    DB::raw('(SELECT TOP 1 CharName FROM _GuildMember WITH (NOLOCK) WHERE GuildID = _Guild.ID AND MemberClass = 0 ) AS LeaderName'),
+                    DB::raw('(SELECT COUNT(*) FROM _GuildMember WITH (NOLOCK) WHERE GuildID = _Guild.ID ) AS TotalMember'),
+
+                    DB::raw("(
+                SELECT
+                      SUM(ISNULL(b.nOptValue,0))
+                    + SUM(ISNULL(i.OptLevel,0))
+                    + SUM(ISNULL(r.ReqLevel1,0))
+                    + SUM(CASE WHEN r.CodeName128 LIKE '%_A_RARE%' THEN 5 ELSE 0 END)
+                    + SUM(CASE WHEN r.CodeName128 LIKE '%_B_RARE%' THEN 10 ELSE 0 END)
+                    + SUM(CASE WHEN r.CodeName128 LIKE '%_C_RARE%' THEN 15 ELSE 0 END)
+                FROM _GuildMember gm WITH (NOLOCK)
+                JOIN _Inventory inv WITH (NOLOCK) ON inv.CharID = gm.CharID
+                JOIN _Items i WITH (NOLOCK) ON i.ID64 = inv.ItemID
+                JOIN _RefObjCommon r WITH (NOLOCK) ON r.ID = i.RefItemID
+                LEFT JOIN _BindingOptionWithItem b WITH (NOLOCK)
+                    ON b.nItemDBID = i.ID64
+                   AND b.bOptType = 2
+                   AND b.nOptValue > 0
+                WHERE gm.GuildID = _Guild.ID
+                  AND inv.Slot < 13
+                  AND inv.Slot NOT IN (7,8)
+                  AND inv.ItemID > 0
+            ) AS ItemPoints")
+                );
+
+            if (config('global.server.version') !== 'vSRO') {
+                $query->addSelect(DB::raw('CONVERT(VARCHAR(MAX), _GuildCrest.CrestBinary, 2) AS CrestIcon'))
+                    ->leftJoin(DB::raw('_GuildCrest WITH (NOLOCK)'), '_GuildCrest.GuildID', '=', '_Guild.ID');
+            }
+
+            $query->when($GuildID > 0, fn ($q) => $q->where('_Guild.ID', $GuildID))
+                ->when($Name !== '', fn ($q) => $q->where('_Guild.Name', 'like', "%{$Name}%"))
+                ->whereNotIn('_Guild.Name', config('ranking.hidden.guilds'))
+                ->orderByDesc('ItemPoints')
+                ->orderByDesc('_Guild.Lvl')
+                ->limit($limit);
+
+            return $query->get();
+        });
+    }
+
+    /**
+     * Fortress war guild ranking ordered by total kills, cached by limit.
+     *
+     * @param  int  $limit
+     * @return \Illuminate\Database\Eloquent\Collection<int, static>
+     */
+    public static function getFortressGuildRanking($limit = 25)
+    {
+        return Cache::remember("ranking_fortress_guild_{$limit}", config('global.cache.ranking_fortress_guild', 3600), function () use ($limit) {
+            return self::select(
+                '_Guild.ID',
+                '_Guild.Name',
+                DB::raw('(SELECT SUM(GuildWarKill) FROM _GuildMember WHERE GuildID = _Guild.ID) AS TotalKills'),
+                DB::raw('(SELECT SUM(GuildWarKilled) FROM _GuildMember WHERE GuildID = _Guild.ID) AS TotalDeath')
+            )
+                ->join('_GuildMember', '_Guild.ID', '=', '_GuildMember.GuildID')
+                ->where('_Guild.ID', '>', 0)
+                ->groupBy('_Guild.ID', '_Guild.Name')
+                ->orderByDesc('TotalKills')
+                ->limit($limit)
+                ->get();
+        });
+    }
+
+    /**
+     * Find a guild by exact name, cached by name.
+     *
+     * @param  string  $name
+     * @return static
+     *
+     * @throws \Illuminate\Database\Eloquent\ModelNotFoundException
+     */
+    public static function getGuildByName($name)
+    {
+        return Cache::remember("guild_info_name_{$name}", config('global.cache.guild_info', 86400), function () use ($name) {
+            return self::where('Name', $name)->firstOrFail();
+        });
+    }
+
+    /**
+     * Total number of guilds, cached for a day.
+     *
+     * @return int
+     */
+    public static function getGuildCount()
+    {
+        return Cache::remember('guild_count', 86400, function () {
+            return self::count();
+        });
     }
 }

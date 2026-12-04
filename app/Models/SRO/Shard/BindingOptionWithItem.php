@@ -37,13 +37,23 @@ class BindingOptionWithItem extends Model
      * @var array
      */
     protected $fillable = [
-        'nItemDBID'
+        'nItemDBID',
     ];
 
+    // ---------------------------------------------------------------------
+    // Static read
+    // ---------------------------------------------------------------------
+
+    /**
+     * Binding options attached to an item, cached per item DB ID.
+     *
+     * @param  int|string  $ItemDBID
+     * @return array<int, array<string, mixed>>
+     */
     public static function getBindingOption($ItemDBID)
     {
         return Cache::remember("character_info_binding_{$ItemDBID}", config('global.cache.character_info', 86400), static function () use ($ItemDBID) {
-            return self::where('nItemDBID', $ItemDBID)->get()->toArray();
+            return self::where('nItemDBID', $ItemDBID)->get();
         });
     }
 }

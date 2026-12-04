@@ -38,6 +38,16 @@ class TrainingCampHonorRank extends Model
      */
     protected $guarded = ['*'];
 
+    // ---------------------------------------------------------------------
+    // Static read
+    // ---------------------------------------------------------------------
+
+    /**
+     * Honor ranking for training camp leaders, ordered by evaluation, graduates and honor points.
+     *
+     * @param  int  $limit
+     * @return \Illuminate\Database\Eloquent\Collection<int, static>
+     */
     public static function getHonorRanking($limit = 25)
     {
         return Cache::remember("ranking_honor_{$limit}", config('global.cache.ranking_honor', 3600), function () use ($limit) {
@@ -54,19 +64,19 @@ class TrainingCampHonorRank extends Model
                 '_TrainingCamp.EvaluationPoint',
                 '_RefObjCommon.CodeName128'
             )
-            ->join('_TrainingCampMember', '_TrainingCampMember.CampID', '=', '_TrainingCampHonorRank.CampID')
-            ->join('_Char', '_Char.CharID', '=', '_TrainingCampMember.CharID')
-            ->join('_RefObjCommon', '_RefObjCommon.ID', '=', '_TrainingCampMember.RefObjID')
-            ->join('_Guild', '_Guild.ID', '=', '_Char.GuildID')
-            ->join('_TrainingCamp', '_TrainingCamp.ID', '=', '_TrainingCampMember.CampID')
-            ->where('_TrainingCampMember.MemberClass', 0)
-            ->where('_Char.deleted', 0)
-            ->where('_Char.CharID', '>', 0)
-            ->orderByDesc('_TrainingCamp.EvaluationPoint')
-            ->orderByDesc('_TrainingCamp.GraduateCount')
-            ->orderByDesc('_TrainingCampMember.HonorPoint')
-            ->limit($limit)
-            ->get();
+                ->join('_TrainingCampMember', '_TrainingCampMember.CampID', '=', '_TrainingCampHonorRank.CampID')
+                ->join('_Char', '_Char.CharID', '=', '_TrainingCampMember.CharID')
+                ->join('_RefObjCommon', '_RefObjCommon.ID', '=', '_TrainingCampMember.RefObjID')
+                ->join('_Guild', '_Guild.ID', '=', '_Char.GuildID')
+                ->join('_TrainingCamp', '_TrainingCamp.ID', '=', '_TrainingCampMember.CampID')
+                ->where('_TrainingCampMember.MemberClass', 0)
+                ->where('_Char.deleted', 0)
+                ->where('_Char.CharID', '>', 0)
+                ->orderByDesc('_TrainingCamp.EvaluationPoint')
+                ->orderByDesc('_TrainingCamp.GraduateCount')
+                ->orderByDesc('_TrainingCampMember.HonorPoint')
+                ->limit($limit)
+                ->get();
         });
     }
 }

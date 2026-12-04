@@ -43,24 +43,16 @@ class InventoryForAvatar extends Model
     protected $fillable = [
         'CharID',
         'slot',
-        'ItemID'
+        'ItemID',
     ];
 
-    public static function getInventoryForAvatar($CharID)
-    {
-        return Cache::remember("character_info_inventory_avatar_{$CharID}", config('global.cache.character_info', 86400), static function () use ($CharID) {
-            return self::join('_Items', '_Items.ID64', '_InventoryForAvatar.ItemID')
-            ->join('_RefObjCommon', '_Items.RefItemId', '_RefObjCommon.ID')
-            ->join('_RefObjItem', '_RefObjCommon.Link', '_RefObjItem.ID')
-            ->where('CharID', '=', $CharID)
-            ->where('Slot', '<=', 5)
-            ->where('Slot', '>=', 0)
-            ->where('ItemID', '!=', 0)
-            ->get();
-        });
-    }
+    // ---------------------------------------------------------------------
+    // Relations
+    // ---------------------------------------------------------------------
 
     /**
+     * The character that owns this avatar inventory row.
+     *
      * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
      */
     public function getChar()
@@ -69,10 +61,36 @@ class InventoryForAvatar extends Model
     }
 
     /**
+     * The item stored in this avatar inventory row.
+     *
      * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
      */
     public function getItem()
     {
         return $this->belongsTo(Items::class, 'ItemID', 'ID64');
+    }
+
+    // ---------------------------------------------------------------------
+    // Static read
+    // ---------------------------------------------------------------------
+
+    /**
+     * Avatar inventory rows for a character, cached per character.
+     *
+     * @param  int|string  $CharID
+     * @return \Illuminate\Database\Eloquent\Collection<int, static>
+     */
+    public static function getInventoryForAvatar($CharID)
+    {
+        return Cache::remember("character_info_inventory_avatar_{$CharID}", config('global.cache.character_info', 86400), static function () use ($CharID) {
+            return self::join('_Items', '_Items.ID64', '_InventoryForAvatar.ItemID')
+                ->join('_RefObjCommon', '_Items.RefItemId', '_RefObjCommon.ID')
+                ->join('_RefObjItem', '_RefObjCommon.Link', '_RefObjItem.ID')
+                ->where('CharID', '=', $CharID)
+                ->where('Slot', '<=', 5)
+                ->where('Slot', '>=', 0)
+                ->where('ItemID', '!=', 0)
+                ->get();
+        });
     }
 }

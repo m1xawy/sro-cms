@@ -52,9 +52,19 @@ class CharCos extends Model
         'ExpOffset',
         'HGP',
         'PetOption',
-        'RentEndTime'
+        'RentEndTime',
     ];
 
+    // ---------------------------------------------------------------------
+    // Static read
+    // ---------------------------------------------------------------------
+
+    /**
+     * A pet with its timed job and item details, cached per pet ID.
+     *
+     * @param  int|string  $iPetId
+     * @return static|null
+     */
     public static function getPet($iPetId)
     {
         return Cache::remember("character_info_pet_{$iPetId}", config('global.cache.character_info', 86400), function () use ($iPetId) {
@@ -67,16 +77,16 @@ class CharCos extends Model
                 'Common.*',
                 'ObjItem.*'
             )
-            ->leftJoin('_TimedJobForPet as TimedJob', static function ($join) {
-                $join->on('TimedJob.CharID', '_CharCOS.ID');
-                $join->where('TimedJob.Category', '=', 5);
-                $join->where('TimedJob.JobID', '=', 22926);
-            })
-            ->leftJoin('_Items as Items', 'Items.Serial64', 'TimedJob.Serial64')
-            ->leftJoin('_RefObjCommon as Common', 'Items.RefItemId', 'Common.ID')
-            ->leftJoin('_RefObjItem as ObjItem', 'Common.Link', 'ObjItem.ID')
-            ->where('_CharCOS.ID', '=', $iPetId)
-            ->first();
+                ->leftJoin('_TimedJobForPet as TimedJob', static function ($join) {
+                    $join->on('TimedJob.CharID', '_CharCOS.ID');
+                    $join->where('TimedJob.Category', '=', 5);
+                    $join->where('TimedJob.JobID', '=', 22926);
+                })
+                ->leftJoin('_Items as Items', 'Items.Serial64', 'TimedJob.Serial64')
+                ->leftJoin('_RefObjCommon as Common', 'Items.RefItemId', 'Common.ID')
+                ->leftJoin('_RefObjItem as ObjItem', 'Common.Link', 'ObjItem.ID')
+                ->where('_CharCOS.ID', '=', $iPetId)
+                ->first();
         });
     }
 }

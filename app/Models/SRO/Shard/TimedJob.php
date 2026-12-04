@@ -38,16 +38,26 @@ class TimedJob extends Model
      */
     protected $guarded = ['*'];
 
+    // ---------------------------------------------------------------------
+    // Static read
+    // ---------------------------------------------------------------------
+
+    /**
+     * Active buffs for a character with normalized skill icon paths, cached per character.
+     *
+     * @param  int|string  $CharID
+     * @return \Illuminate\Support\Collection<int, static>
+     */
     public static function getCharBuffInfo($CharID)
     {
         return Cache::remember("char_buff_{$CharID}", config('global.cache.character_info', 86400), function () use ($CharID) {
             return self::select(
-                    '_TimedJob.JobID',
-                    '_TimedJob.Category',
-                    '_TimedJob.Serial64',
-                    '_RefSkill.UI_IconFile',
-                    '_RefSkill.UI_SkillName'
-                )
+                '_TimedJob.JobID',
+                '_TimedJob.Category',
+                '_TimedJob.Serial64',
+                '_RefSkill.UI_IconFile',
+                '_RefSkill.UI_SkillName'
+            )
                 ->join('_RefSkill', '_RefSkill.ID', '=', '_TimedJob.JobID')
                 ->where('_TimedJob.CharID', $CharID)
                 ->where('_RefSkill.UI_IconFile', '!=', 'xxx')
@@ -59,7 +69,7 @@ class TimedJob extends Model
                     }
                     $iconPath = str_replace('\\', '/', trim($row->UI_IconFile));
                     $iconPath = preg_replace('/\.ddj$/i', '', $iconPath);
-                    $iconPath = strtolower($iconPath . '.png');
+                    $iconPath = strtolower($iconPath.'.png');
 
                     $row->UI_IconFile_PNG = $iconPath;
 

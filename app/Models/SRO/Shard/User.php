@@ -44,15 +44,20 @@ class User extends Model
      * @var array
      */
     protected $fillable = [
-        'UserJID', 'CharID'
+        'UserJID', 'CharID',
     ];
 
+    // ---------------------------------------------------------------------
+    // Relations
+    // ---------------------------------------------------------------------
+
+    /**
+     * The account owning this shard user.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
+     */
     public function tbUser()
     {
-        if (config('global.server.version') === 'vSRO') {
-            return $this->belongsTo(TbUser::class, 'UserJID', 'JID');
-        } else {
-            return $this->belongsTo(TbUser::class, 'UserJID', 'JID');
-        }
+        return $this->belongsTo(TbUser::class, 'UserJID', 'JID');
     }
 }

@@ -45,16 +45,24 @@ class Schedule extends Model
      */
     protected $guarded = ['*'];
 
+    // ---------------------------------------------------------------------
+    // Static read
+    // ---------------------------------------------------------------------
+
+    /**
+     * Schedules matching the given definition IDs, cached by the ID set.
+     *
+     * @param  array<int, int|string>  $Idx
+     * @return \Illuminate\Database\Eloquent\Collection<int, static>
+     */
     public static function getSchedules($Idx = [])
     {
         if (empty($Idx)) {
             return collect();
         }
 
-        $cacheKey = 'event_schedule_' . md5(implode(',', $Idx));
-
-        return Cache::remember($cacheKey, config('global.cache.event_schedule', 604800), function () use ($Idx) {
-            return self::whereIn("ScheduleDefineIdx", $Idx)->get();
+        return Cache::remember('event_schedule_'.md5(implode(',', $Idx)), config('global.cache.event_schedule', 604800), function () use ($Idx) {
+            return self::whereIn('ScheduleDefineIdx', $Idx)->get();
         });
     }
 }

@@ -37,7 +37,7 @@ class CharUniqueKill extends Model
      */
     protected $fillable = [
         'CharID',
-        'MobID'
+        'MobID',
     ];
 
     /**
@@ -46,9 +46,18 @@ class CharUniqueKill extends Model
      * @var array
      */
     protected $casts = [
-        'Points' => 'integer'
+        'Points' => 'integer',
     ];
 
+    // ---------------------------------------------------------------------
+    // Relations
+    // ---------------------------------------------------------------------
+
+    /**
+     * The character that recorded the unique kill.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
+     */
     public function getCharacter()
     {
         return $this->belongsTo(Char::class, 'CharID', 'CharID');

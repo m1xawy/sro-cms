@@ -38,6 +38,16 @@ class CharSkillMastery extends Model
      */
     protected $guarded = ['*'];
 
+    // ---------------------------------------------------------------------
+    // Static read
+    // ---------------------------------------------------------------------
+
+    /**
+     * Skill mastery rows with a positive level for a character, cached per character.
+     *
+     * @param  int|string  $CharID
+     * @return \Illuminate\Database\Eloquent\Collection<int, static>
+     */
     public static function getCharBuildInfo($CharID)
     {
         return Cache::remember("char_build_{$CharID}", config('global.cache.character_info', 86400), function () use ($CharID) {

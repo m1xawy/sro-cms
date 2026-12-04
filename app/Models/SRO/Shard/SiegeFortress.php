@@ -39,14 +39,19 @@ class SiegeFortress extends Model
     protected $primaryKey = 'FortressID';
 
     /**
-     * The attributes format for dates.
+     * The attributes that should be cast to native types.
      *
-     * @var array
+     * @var array<string, string>
      */
-    protected $dates = [
-        'CreatedDungeonTime'
+    protected $casts = [
+        'CreatedDungeonTime' => 'datetime',
     ];
 
+    /**
+     * The storage format of the model's date columns.
+     *
+     * @var string
+     */
     protected $dateFormat = 'Y-m-d H:i:s';
 
     /**
@@ -56,22 +61,40 @@ class SiegeFortress extends Model
      */
     protected $guarded = ['*'];
 
+    // ---------------------------------------------------------------------
+    // Relations
+    // ---------------------------------------------------------------------
+
+    /**
+     * The guild currently occupying the fortress.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\HasOne
+     */
+    public function getGuildName()
+    {
+        return $this->hasOne(Guild::class, 'ID', 'GuildID')->where('ID', '!=', 0);
+    }
+
+    // ---------------------------------------------------------------------
+    // Static read
+    // ---------------------------------------------------------------------
+
+    /**
+     * Fortress ownership rows joined with the occupying guild, cached for a week.
+     *
+     * @return \Illuminate\Database\Eloquent\Collection<int, static>
+     */
     public static function getFortressWar()
     {
         return Cache::remember('fortress_war', config('global.cache.fortress_war', 604800), function () {
             return self::select([
-                "FortressID",
-                "GuildID",
-                "TaxRatio",
-                "_Guild.Name"
+                'FortressID',
+                'GuildID',
+                'TaxRatio',
+                '_Guild.Name',
             ])
-            ->join("_Guild", "_SiegeFortress.GuildID", "=", "_Guild.ID")
-            ->get();
+                ->join('_Guild', '_SiegeFortress.GuildID', '=', '_Guild.ID')
+                ->get();
         });
-    }
-
-    public function getGuildName()
-    {
-        return $this->hasOne(Guild::class, 'ID', 'GuildID')->where('ID', '!=', 0);
     }
 }

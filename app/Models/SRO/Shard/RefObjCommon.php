@@ -41,6 +41,22 @@ class RefObjCommon extends Model
      */
     protected $guarded = ['*'];
 
+    // ---------------------------------------------------------------------
+    // Accessors
+    // ---------------------------------------------------------------------
+
+    /**
+     * The object code name.
+     */
+    public function getCodeNameAttribute(): ?string
+    {
+        return $this->CodeName128;
+    }
+
+    // ---------------------------------------------------------------------
+    // Scopes
+    // ---------------------------------------------------------------------
+
     /**
      * Load _RefObjCommon rows (with _RefObjItem data joined) for the given IDs.
      *
@@ -51,10 +67,5 @@ class RefObjCommon extends Model
         return $query->whereIn('dbo._RefObjCommon.ID', $ids)
             ->leftJoin('dbo._RefObjItem', '_RefObjItem.ID', '=', 'dbo._RefObjCommon.Link')
             ->select('dbo._RefObjCommon.*', '_RefObjItem.MaxStack AS MaxStack', '_RefObjItem.ItemClass AS ItemClass');
-    }
-
-    public function getCodeNameAttribute(): ?string
-    {
-        return $this->CodeName128;
     }
 }

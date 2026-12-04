@@ -45,11 +45,20 @@ class BuyCashItemListByWeb extends Model
 
     ];
 
+    // ---------------------------------------------------------------------
+    // Static write (create / update)
+    // ---------------------------------------------------------------------
+
+    /**
+     * Queue an item for delivery through the web cash item tables.
+     *
+     * @throws \InvalidArgumentException
+     */
     public static function addItemToChest(Char $char, int $itemID, int $quantity, string $itemCode): void
     {
         try {
             $jid = $char->JID;
-            if (!$jid) {
+            if (! $jid) {
                 throw new \InvalidArgumentException('Character not found in _User');
             }
 
@@ -82,25 +91,36 @@ class BuyCashItemListByWeb extends Model
         }
     }
 
+    // ---------------------------------------------------------------------
+    // Static read
+    // ---------------------------------------------------------------------
+
+    /**
+     * Paginated web chest items for an account, cached per account and page.
+     *
+     * @param  int|string  $JID
+     * @param  int|null  $page
+     * @return \Illuminate\Pagination\LengthAwarePaginator
+     */
     public static function getWebChest($JID, $page = null)
     {
         $page ??= request()->get('page', 1);
 
         return Cache::remember("character_info_web_chest_{$JID}_page_{$page}", config('global.cache.character_info', 86400), function () use ($JID, $page) {
-                return self::select(
-                    '_BuyCashItemList_By_Web.*',
-                    '_Rigid_ItemNameDesc.ENG as ItemName',
-                    DB::raw("REPLACE(REPLACE(_RefObjCommon.AssocFileIcon128, '\\\\', '/'), '.ddj', '') as IconPath")
-                )
+            return self::select(
+                '_BuyCashItemList_By_Web.*',
+                '_Rigid_ItemNameDesc.ENG as ItemName',
+                DB::raw("REPLACE(REPLACE(_RefObjCommon.AssocFileIcon128, '\\\\', '/'), '.ddj', '') as IconPath")
+            )
                 ->join('_RefObjCommon', '_BuyCashItemList_By_Web.RefItemID', '=', '_RefObjCommon.ID')
-                ->leftJoin(DB::raw(DB::connection('account')->getDatabaseName() .'.dbo._Rigid_ItemNameDesc'), '_Rigid_ItemNameDesc.StrID', '=', '_RefObjCommon.NameStrID128')
+                ->leftJoin(DB::raw(DB::connection('account')->getDatabaseName().'.dbo._Rigid_ItemNameDesc'), '_Rigid_ItemNameDesc.StrID', '=', '_RefObjCommon.NameStrID128')
                 ->join('_RefObjItem', '_RefObjCommon.Link', '=', '_RefObjItem.ID')
                 ->join('_User', '_BuyCashItemList_By_Web.JID', '=', '_User.UserJID')
                 ->join('_Char', '_User.CharID', '=', '_Char.CharID')
                 ->where('_BuyCashItemList_By_Web.JID', $JID)
                 ->where('_BuyCashItemList_By_Web.RefItemID', '!=', 0)
                 ->orderBy('_BuyCashItemList_By_Web.RegDate', 'desc')
-                ->paginate(10);
+                ->paginate(10, ['*'], 'page', $page);
         });
     }
 }

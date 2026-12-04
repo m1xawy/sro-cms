@@ -5,7 +5,6 @@ namespace App\Models\SRO\Shard;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\DB;
 
 class GuildMember extends Model
 {
@@ -47,12 +46,12 @@ class GuildMember extends Model
     protected $fillable = [];
 
     /**
-     * The attributes format for dates.
+     * The attributes that should be cast to native types.
      *
-     * @var array
+     * @var array<string, string>
      */
-    protected $dates = [
-        'JoinDate'
+    protected $casts = [
+        'JoinDate' => 'datetime',
     ];
 
     /**
@@ -62,6 +61,16 @@ class GuildMember extends Model
      */
     protected $dateFormat = 'Y-m-d H:i:s';
 
+    // ---------------------------------------------------------------------
+    // Static read
+    // ---------------------------------------------------------------------
+
+    /**
+     * Fortress war player ranking ordered by kills, cached by limit.
+     *
+     * @param  int  $limit
+     * @return \Illuminate\Database\Eloquent\Collection<int, static>
+     */
     public static function getFortressPlayerRanking($limit = 25)
     {
         return Cache::remember("ranking_fortress_player_{$limit}", config('global.cache.ranking_fortress_player', 3600), function () use ($limit) {
@@ -72,32 +81,38 @@ class GuildMember extends Model
                 '_GuildMember.GuildWarKill',
                 '_GuildMember.GuildWarKilled'
             )
-            ->join('_Char', '_Char.CharID', '=', '_GuildMember.CharID')
-            ->where('_Char.deleted', '=', 0)
-            ->where('_Char.CharID', '>', 0)
-            ->groupBy(
-                '_Char.CharID',
-                '_Char.CharName16',
-                '_Char.RefObjID',
-                '_GuildMember.GuildWarKill',
-                '_GuildMember.GuildWarKilled',
-            )
-            ->orderByDesc('_GuildMember.GuildWarKill')
-            ->limit($limit)
-            ->get();
+                ->join('_Char', '_Char.CharID', '=', '_GuildMember.CharID')
+                ->where('_Char.deleted', '=', 0)
+                ->where('_Char.CharID', '>', 0)
+                ->groupBy(
+                    '_Char.CharID',
+                    '_Char.CharName16',
+                    '_Char.RefObjID',
+                    '_GuildMember.GuildWarKill',
+                    '_GuildMember.GuildWarKilled',
+                )
+                ->orderByDesc('_GuildMember.GuildWarKill')
+                ->limit($limit)
+                ->get();
         });
     }
 
+    /**
+     * Guild members ordered by rank, contribution and war performance, cached per guild.
+     *
+     * @param  int|string  $GuildID
+     * @return \Illuminate\Database\Eloquent\Collection<int, static>
+     */
     public static function getGuildInfoMembers($GuildID)
     {
         return Cache::remember("guild_info_members_{$GuildID}", config('global.cache.guild_info', 86400), function () use ($GuildID) {
             return self::where('GuildID', $GuildID)
-            ->orderBy('MemberClass', 'asc')
-            ->orderBy('Contribution', 'desc')
-            ->orderBy('GuildWarKill', 'desc')
-            ->orderBy('CharLevel', 'desc')
-            ->orderBy('GP_Donation', 'desc')
-            ->get();
+                ->orderBy('MemberClass', 'asc')
+                ->orderBy('Contribution', 'desc')
+                ->orderBy('GuildWarKill', 'desc')
+                ->orderBy('CharLevel', 'desc')
+                ->orderBy('GP_Donation', 'desc')
+                ->get();
         });
     }
 }

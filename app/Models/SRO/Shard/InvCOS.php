@@ -44,9 +44,19 @@ class InvCOS extends Model
     protected $fillable = [
         'COSID',
         'slot',
-        'ItemID'
+        'ItemID',
     ];
 
+    // ---------------------------------------------------------------------
+    // Static read
+    // ---------------------------------------------------------------------
+
+    /**
+     * Names of the pets owned by a character, cached per character.
+     *
+     * @param  int|string  $CharID
+     * @return \Illuminate\Database\Eloquent\Collection<int, static>
+     */
     public static function getPetNames($CharID)
     {
         return Cache::remember("character_info_pet_names_{$CharID}", config('global.cache.character_info', 86400), static function () use ($CharID) {
@@ -78,6 +88,15 @@ class InvCOS extends Model
         });
     }
 
+    /**
+     * Items stored in a pet's inventory within the given slot range, cached per pet and range.
+     *
+     * @param  int|string  $CharID
+     * @param  int|string  $PetID
+     * @param  int  $max
+     * @param  int  $min
+     * @return \Illuminate\Database\Eloquent\Collection<int, static>
+     */
     public static function getPetItems($CharID, $PetID, $max, $min)
     {
         return Cache::remember("character_info_pet_items_{$CharID}_{$PetID}_{$min}_{$max}", config('global.cache.character_info', 86400), static function () use ($CharID, $PetID, $max, $min) {

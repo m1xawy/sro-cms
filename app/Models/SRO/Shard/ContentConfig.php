@@ -38,9 +38,18 @@ class ContentConfig extends Model
      */
     protected $guarded = ['*'];
 
+    // ---------------------------------------------------------------------
+    // Static read
+    // ---------------------------------------------------------------------
+
+    /**
+     * All content configuration rows, cached for one hour.
+     *
+     * @return \Illuminate\Database\Eloquent\Collection<int, static>
+     */
     public static function getContentConfig()
     {
-        return Cache::remember("content_config", 3600, function () {
+        return Cache::remember('content_config', 3600, function () {
             return self::all();
         });
     }
