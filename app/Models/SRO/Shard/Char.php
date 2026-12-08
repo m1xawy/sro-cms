@@ -264,6 +264,8 @@ class Char extends Model
     /**
      * Inventory set for the character within the given slot range.
      *
+     * @param  int  $max  Highest slot to include.
+     * @param  int  $min  Lowest slot to include.
      * @param  int  $not  Slot to exclude.
      * @return \Illuminate\Support\Collection<int, mixed>
      */
@@ -319,6 +321,7 @@ class Char extends Model
     /**
      * Items stored in the character's pet inventory.
      *
+     * @param  int|null  $petId  Pet to read; null uses the character's default pet.
      * @return \Illuminate\Support\Collection<int, mixed>
      */
     public function getCharPetItems(?int $petId = null)
@@ -349,7 +352,7 @@ class Char extends Model
     /**
      * PvP kill/death statistics for the character.
      *
-     * @return array<string, mixed>
+     * @return object
      */
     public function getPvpKDAttribute()
     {
@@ -359,7 +362,7 @@ class Char extends Model
     /**
      * Job kill/death statistics for the character.
      *
-     * @return array<string, mixed>
+     * @return object
      */
     public function getJobKDAttribute()
     {
@@ -384,14 +387,6 @@ class Char extends Model
     public function getJobKillAttribute()
     {
         return LogEventChar::getJobKill($this->CharID, 5);
-    }
-
-    /**
-     * Account ID owning the character, cached for one day.
-     */
-    public function getJIDAttribute(): ?int
-    {
-        return cache()->remember("char_jid_{$this->CharID}", 86400, fn () => $this->user?->UserJID);
     }
 
     /**
@@ -691,7 +686,6 @@ class Char extends Model
     /**
      * Deliver an item to the character using the active guard system.
      *
-     *
      * @throws \InvalidArgumentException
      */
     public function deliverItem(int $itemID, int $quantity): bool
@@ -732,7 +726,6 @@ class Char extends Model
 
     /**
      * Send an in-game notification using the active guard system.
-     *
      *
      * @throws \InvalidArgumentException
      */

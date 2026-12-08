@@ -7,10 +7,10 @@ import { loadCharacter } from './sro-character.js';
  *
  * Attributes on the canvas:
  *   data-model-url     required. The character API, e.g. /api/ranking/character/Faisca
- *   data-assets-url    where the extracted client files are served (default /sro-assets)
+ *   data-assets-url    where the extracted client files are served (default /sro/Data)
  *   data-base-bsr      base character .bsr, used only when the API has no model.base
  *   data-item-root     folder that item icon paths are resolved under when the API has no
- *                      model.equipment (default prim\mesh), see "Fallback" below
+ *                      model.equipment (default res), see "Fallback" below
  *   data-auto-rotate   "false" to stop the slow turntable
  *
  * The canvas gets data-state = loading | ready | error (style it from CSS) and
@@ -20,7 +20,9 @@ import { loadCharacter } from './sro-character.js';
  * API contract (preferred): the character JSON carries a "model" block
  *   "model": {
  *     "base": "<path of the base character .bsr>",
- *     "equipment": [ { "slot": 3, "bsr": "<path of the item .bsr>" }, ... ]
+ *     "equipment": [ { "slot": 3, "bsr": "<path of the item .bsr>" }, ... ],
+ *     "avatar": [ { "slot": 0, "bsr": "<path>" }, ... ],
+ *     "job": [ { "slot": 6, "bsr": "<path>" }, ... ]
  *   }
  * Paths use the client's own backslash form (prim\mesh\...).
  *
@@ -29,11 +31,24 @@ import { loadCharacter } from './sro-character.js';
  * "<item-root>\item\europe\woman_item\light_10_ca.bsr". That matches the
  * folder of the one item I have seen (clothes_09_aa), but it is a guess.
  *
- * Not shown yet: weapon (how it attaches to the hand is not decoded), accessories,
- * avatar and job items, and animation (the character stays in its T-pose).
+ * Equipment slots (SRO convention):
+ *   0: head, 1: chest, 2: shoulder, 3: hands, 4: legs, 5: foot
+ *   6: weapon (right hand), 7: shield (left hand)
+ *   8: pendant (not shown in 3D)
+ *   9-12: avatar slots (head, chest, shoulder, hands)
+ *   Job equipment: various slots depending on job type
  */
 
 const ARMOR_SLOTS = [0, 1, 2, 3, 4, 5]; // head, chest, shoulder, hands, legs, foot
+const WEAPON_SLOT = 6;
+const SHIELD_SLOT = 7;
+const AVATAR_SLOTS = [0, 1, 2, 3, 4]; // avatar head, chest, shoulder, hands, (foot?)
+
+// Map slot to hand attachment for weapons/shields
+const SLOT_HAND_MAP = {
+  [WEAPON_SLOT]: 'right',
+  [SHIELD_SLOT]: 'left',
+};
 
 async function mountViewer(canvas) {
   canvas.dataset.state = 'loading';
@@ -67,29 +82,69 @@ async function mountViewer(canvas) {
       throw new Error('Character API did not return status "success"');
     }
 
-    const baseBsr = json.model?.base ?? canvas.dataset.baseBsr;
+    const modelPath = (value) => {
+      if (typeof value !== 'string') return null;
+      const trimmed = value.trim();
+      return trimmed === '' || trimmed.toLowerCase() === 'xxx' ? null : trimmed;
+    };
+
+    const baseBsr = modelPath(json.model?.base) ?? modelPath(canvas.dataset.baseBsr);
     if (!baseBsr) {
       throw new Error('No base model: add model.base to the API or data-base-bsr to the canvas');
     }
 
     let equipment = [];
-    if (json.model?.equipment) {
-      equipment = json.model.equipment.map((entry) => ({ bsrPath: entry.bsr, replaces: entry.replaces }));
-    }
-    if (!json.model?.equipment) {
-      const itemRoot = canvas.dataset.itemRoot ?? 'prim\\mesh';
+    if (Array.isArray(json.model?.equipment)) {
+      equipment = json.model.equipment
+        .filter((entry) => modelPath(entry.bsr))
+        .map((entry) => {
+          const slot = entry.slot ?? 0;
+          const attachToHand = SLOT_HAND_MAP[slot];
+          return { bsrPath: entry.bsr, replaces: entry.replaces, slot, attachToHand };
+        });
+    } else {
+      const itemRoot = canvas.dataset.itemRoot ?? 'res';
       for (const slot of ARMOR_SLOTS) {
         const imgPath = json.inventory?.equipment?.[slot]?.ImgPath;
         if (!imgPath) continue;
-        equipment.push({ bsrPath: `${itemRoot}\\${imgPath.replace(/\.png$/i, '.bsr').replaceAll('/', '\\')}` });
+        equipment.push({ bsrPath: `${itemRoot}\\${imgPath.replace(/\.png$/i, '.bsr').replaceAll('/', '\\')}`, slot });
+      }
+      // Also try weapon and shield from inventory if available
+      for (const slot of [WEAPON_SLOT, SHIELD_SLOT]) {
+        const imgPath = json.inventory?.equipment?.[slot]?.ImgPath;
+        if (!imgPath) continue;
+        const attachToHand = SLOT_HAND_MAP[slot];
+        equipment.push({ bsrPath: `${itemRoot}\\${imgPath.replace(/\.png$/i, '.bsr').replaceAll('/', '\\')}`, slot, attachToHand });
+      }
+    }
+
+    // Add avatar equipment
+    if (Array.isArray(json.model?.avatar)) {
+      for (const entry of json.model.avatar) {
+        const bsr = modelPath(entry.bsr);
+        if (bsr) {
+          equipment.push({ bsrPath: bsr, slot: entry.slot, replaces: entry.replaces });
+        }
+      }
+    }
+
+    // Add job equipment
+    if (Array.isArray(json.model?.job)) {
+      for (const entry of json.model.job) {
+        const bsr = modelPath(entry.bsr);
+        if (bsr) {
+          // Job equipment typically replaces body parts like regular armor
+          equipment.push({ bsrPath: bsr, slot: entry.slot, replaces: entry.replaces });
+        }
       }
     }
 
     const character = await loadCharacter({
-      baseUrl: canvas.dataset.assetsUrl ?? '/sro-assets',
+      baseUrl: canvas.dataset.assetsUrl ?? '/sro/Data',
       bsrPath: baseBsr,
       equipment,
       flipHandedness: true,
+      loadAnimation: true,
     });
     for (const warning of character.warnings) {
       console.warn(`[char-viewer] ${warning}`);
@@ -146,7 +201,17 @@ async function mountViewer(canvas) {
     cleanups.push(() => resizeObserver.disconnect());
 
     // Only draw while the canvas is on screen
+    let lastTime = performance.now();
     const draw = () => {
+      const now = performance.now();
+      const delta = (now - lastTime) / 1000; // seconds
+      lastTime = now;
+
+      // Update animation mixer
+      if (character.animationMixer) {
+        character.animationMixer.update(delta);
+      }
+
       controls.update();
       renderer.render(scene, camera);
       frameId = requestAnimationFrame(draw);
@@ -166,6 +231,10 @@ async function mountViewer(canvas) {
         cancelAnimationFrame(frameId);
         cleanups.forEach((cleanup) => cleanup());
         controls.dispose();
+        // Dispose animation mixer
+        if (character.animationMixer) {
+          character.animationMixer.uncacheRoot(character.group);
+        }
         scene.traverse((object) => {
           if (!object.isMesh) return;
           object.geometry.dispose();
