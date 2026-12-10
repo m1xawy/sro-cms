@@ -174,6 +174,7 @@ class InventoryService
         $info->TypeID4 = $item->TypeID4;
 
         $info->ItemName = $this->itemNames[$item->NameStrID128] ?? $item->NameStrID128 ?? 'Unknown';
+        $info->AssocFileObj128 = $item->AssocFileObj128 != 'xxx' ? $item->AssocFileObj128 : null;
         $info->ItemDesc = config('itemdesc')[$item->DescStrID128] ?? null;
         $info->Amount = $item->MaxStack > 1 ? $item->Data : 0;
         $info->OptLevel = $item->OptLevel ?? 0;
