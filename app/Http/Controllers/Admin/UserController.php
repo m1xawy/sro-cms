@@ -39,15 +39,14 @@ class UserController extends Controller
             'amount' => 'required|numeric',
         ]);
 
-        $JID = config('global.server.version') === 'vSRO' ? $user->JID : $user->PortalJID;
-        DB::transaction(function () use ($JID, $validated, $user) {
-            TbUser::updateSilk($JID, $validated['type'], $validated['amount']);
+        DB::transaction(function () use ($validated, $user) {
+            TbUser::updateSilk($user->JID, $validated['type'], $validated['amount']);
 
             Donate::log([
                 'method' => 'AdminPanel',
                 'type' => $validated['type'],
                 'value' => $validated['amount'],
-                'jid' => $user->JID,
+                'jid' => $user->user?->jid,
             ]);
         });
 

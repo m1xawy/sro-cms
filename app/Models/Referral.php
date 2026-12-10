@@ -3,11 +3,15 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class Referral extends Model
 {
+    /**
+     * The attributes that are mass assignable.
+     *
+     * @var array<int, string>
+     */
     protected $fillable = [
         'code',
         'name',
@@ -18,36 +22,48 @@ class Referral extends Model
         'points',
     ];
 
-    public static function getReferralLogs(int $perPage = 20)
+    /**
+     * The attributes that should be cast.
+     *
+     * @var array<string, string>
+     */
+    protected $casts = [
+        'jid' => 'integer',
+        'invited_jid' => 'integer',
+        'points' => 'integer',
+    ];
+
+    // ---------------------------------------------------------------------
+    // Relations
+    // ---------------------------------------------------------------------
+
+    /**
+     * The user who owns the invite code.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
+     */
+    public function creator()
     {
-        $logs = self::select('jid', DB::raw('SUM(points) as total_points'))
-            ->groupBy('jid')
-            ->orderByDesc('total_points')
-            ->paginate($perPage);
-
-        $jids = $logs->pluck('jid')->all();
-
-        $latestReferrals = self::whereIn('jid', $jids)
-            ->latest('created_at')
-            ->get()
-            ->load('creator')
-            ->groupBy('jid');
-
-        $logs->getCollection()->transform(function ($ref) use ($latestReferrals) {
-            $referral = $latestReferrals[$ref->jid]->first();
-
-            return (object)[
-                'jid' => $ref->jid,
-                'total_points' => $ref->total_points,
-                'code' => $referral->code,
-                'ip' => $referral->ip,
-                'name' => optional($referral->creator)->username,
-            ];
-        });
-
-        return $logs;
+        return $this->belongsTo(User::class, 'jid', 'jid');
     }
 
+    /**
+     * The user who registered with the invite code.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
+     */
+    public function invitedUser()
+    {
+        return $this->belongsTo(User::class, 'invited_jid', 'jid');
+    }
+
+    // ---------------------------------------------------------------------
+    // Static write
+    // ---------------------------------------------------------------------
+
+    /**
+     * Return the user's existing invite, or create a new one.
+     */
     public static function createReferral(User $user, ?string $fingerprint = null, ?string $ip = null): self
     {
         $invite = $user->invitesCreated()->orderBy('id')->first();
@@ -72,6 +88,9 @@ class Referral extends Model
         return $invite;
     }
 
+    /**
+     * Record a registration made with the given invite code.
+     */
     public static function inviteReferral(User $user, string $inviteCode, ?string $fingerprint, string $ip): ?self
     {
         $inviteCode = Str::upper(trim($inviteCode));
@@ -79,7 +98,10 @@ class Referral extends Model
             return null;
         }
 
-        $inviter = self::where('code', $inviteCode)->first();
+        $inviter = self::where('code', $inviteCode)
+            ->whereNull('invited_jid')
+            ->first();
+
         if (! $inviter) {
             return null;
         }
@@ -87,6 +109,7 @@ class Referral extends Model
         if ((int) $inviter->jid === (int) $user->jid) {
             return null;
         }
+
         if (self::where('invited_jid', $user->jid)->exists()) {
             return null;
         }
@@ -94,7 +117,7 @@ class Referral extends Model
         $sameOrigin = $inviter->ip !== '0.0.0.0' && $inviter->ip === $ip && $fingerprint !== null && $inviter->fingerprint === $fingerprint;
         $points = $sameOrigin ? 0 : (int) config('global.referral.reward_points', 0);
 
-        return self::create([
+        $referral = self::create([
             'code' => $inviter->code,
             'name' => $inviter->name,
             'jid' => $inviter->jid,
@@ -103,15 +126,51 @@ class Referral extends Model
             'ip' => $points === 0 ? null : $ip,
             'fingerprint' => $fingerprint,
         ]);
+
+        $inviter->creator?->clearInvitesCache();
+
+        return $referral;
     }
 
-    public function creator()
-    {
-        return $this->belongsTo(User::class, 'jid', 'jid');
-    }
+    // ---------------------------------------------------------------------
+    // Static read
+    // ---------------------------------------------------------------------
 
-    public function invitedUser()
+    /**
+     * Paginated referral totals grouped by the inviter.
+     *
+     * @return \Illuminate\Contracts\Pagination\LengthAwarePaginator
+     */
+    public static function getReferralLogs(int $perPage = 20)
     {
-        return $this->belongsTo(User::class, 'invited_jid', 'jid');
+        $logs = self::query()
+            ->select('jid')
+            ->selectRaw('SUM(points) as total_points')
+            ->whereNotNull('jid')
+            ->groupBy('jid')
+            ->orderByDesc('total_points')
+            ->paginate($perPage);
+
+        $jids = $logs->pluck('jid')->all();
+
+        $invites = self::whereIn('jid', $jids)
+            ->whereNull('invited_jid')
+            ->with('creator')
+            ->get()
+            ->keyBy('jid');
+
+        $logs->getCollection()->transform(function ($ref) use ($invites) {
+            $invite = $invites->get($ref->jid);
+
+            return (object) [
+                'jid' => $ref->jid,
+                'total_points' => (int) $ref->total_points,
+                'code' => $invite?->code,
+                'ip' => $invite?->ip,
+                'name' => $invite?->creator?->username,
+            ];
+        });
+
+        return $logs;
     }
 }

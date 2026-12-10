@@ -7,6 +7,11 @@ use Illuminate\Support\Facades\Cache;
 
 class Error extends Model
 {
+    /**
+     * The attributes that are mass assignable.
+     *
+     * @var array<int, string>
+     */
     protected $fillable = [
         'subject',
         'message',
@@ -15,13 +20,38 @@ class Error extends Model
         'created_at',
     ];
 
+    /**
+     * The attributes that should be cast.
+     *
+     * @var array<string, string>
+     */
+    protected $casts = [
+        'jid' => 'integer',
+    ];
+
+    // ---------------------------------------------------------------------
+    // Lifecycle
+    // ---------------------------------------------------------------------
+
+    /**
+     * Clear the cached error count whenever an entry is written or removed.
+     */
     protected static function booted()
     {
         static::saved(fn () => Cache::forget('error_log_sum'));
         static::deleted(fn () => Cache::forget('error_log_sum'));
     }
 
-    public static function log(array $data = [])
+    // ---------------------------------------------------------------------
+    // Static write
+    // ---------------------------------------------------------------------
+
+    /**
+     * Persist an error entry, filling optional fields with safe defaults.
+     *
+     * @param  array{subject?: string|null, message?: string|null, jid?: int|null, ip?: string|null}  $data
+     */
+    public static function log(array $data = []): static
     {
         return self::create([
             'subject' => $data['subject'] ?? '',
@@ -30,5 +60,21 @@ class Error extends Model
             'ip' => $data['ip'] ?? null,
             'created_at' => now(),
         ]);
+    }
+
+    // ---------------------------------------------------------------------
+    // Static read
+    // ---------------------------------------------------------------------
+
+    /**
+     * Cached total number of recorded errors.
+     *
+     * @return int
+     */
+    public static function getErrorLogSum()
+    {
+        return Cache::remember('error_log_sum', 60, function () {
+            return self::count();
+        });
     }
 }

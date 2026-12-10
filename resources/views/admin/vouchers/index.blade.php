@@ -37,25 +37,25 @@
                     <tr>
                         <td>{{ $row->code }}</td>
                         <td>{{ $row->amount }}</td>
-                        <td>{{ $row->type == 0 ? 'Normal' : 'Premium' }}</td>
+                        <td>{{ $row->type_name }}</td>
                         <td>{{ $row->valid_date ? $row->valid_date->format('Y-m-d H:i:s') : 'No Expiration' }}</td>
                         <td>{{ $row->user->username ?? 'None' }}</td>
                         <td>
-                            @if($row->status == 'Used')
-                                <span class="text-success">Used<span>
-                            @elseif($row->status == 'Unused')
+                            @if($row->status === \App\Models\Voucher::STATUS_USED)
+                                <span class="text-success">Used</span>
+                            @elseif($row->status === \App\Models\Voucher::STATUS_UNUSED)
                                 <span class="text-warning">Unused</span>
                             @else
                                 <span class="text-danger">Disabled</span>
                             @endif
                         </td>
                         <td>
-                            @if($row->status == 'Unused')
+                            @if($row->status === \App\Models\Voucher::STATUS_UNUSED)
                                 <form method="POST" action="{{ route('admin.vouchers.toggle', $row->id) }}" onsubmit="return confirm('Are you sure you want to disable voucher?')">
                                     @csrf
                                     <button type="submit" class="btn btn-danger btn-sm">Disable</button>
                                 </form>
-                            @elseif($row->status == 'Disabled')
+                            @elseif($row->status === \App\Models\Voucher::STATUS_DISABLED)
                                 <form method="POST" action="{{ route('admin.vouchers.toggle', $row->id) }}" onsubmit="return confirm('Are you sure you want to enable voucher?')">
                                     @csrf
                                     <button type="submit" class="btn btn-success btn-sm">Enable</button>

@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Pages;
 use Illuminate\Http\Request;
-use Illuminate\Support\Str;
 use Mews\Purifier\Facades\Purifier;
 
 class PagesController extends Controller
@@ -27,9 +26,11 @@ class PagesController extends Controller
         $validated = $request->validate([
             'title' => 'required|string|max:255',
             'content' => 'required|string',
+            'active' => 'sometimes|boolean',
         ]);
 
-        $validated['slug'] = ($base = Str::slug($validated['title'])) . (Pages::where('slug', $base)->exists() ? '-' . (Pages::where('slug', 'like', $base . '-%')->count() + 1) : '');
+        $validated['active'] = $request->boolean('active');
+        $validated['slug'] = Pages::uniqueSlug($validated['title']);
         $validated['content'] = Purifier::clean($validated['content'], 'full');
 
         Pages::create($validated);
@@ -47,10 +48,13 @@ class PagesController extends Controller
         $validated = $request->validate([
             'title' => 'required|string|max:255',
             'content' => 'required|string',
+            'active' => 'sometimes|boolean',
         ]);
 
+        $validated['active'] = $request->boolean('active');
+
         if ($validated['title'] !== $pages->title) {
-            $validated['slug'] = ($base = Str::slug($validated['title'])) . (Pages::where('slug', $base)->where('id', '!=', $pages->id)->exists() ? '-' . (Pages::where('slug', 'like', $base . '-%')->where('id', '!=', $pages->id)->count() + 1) : '');
+            $validated['slug'] = Pages::uniqueSlug($validated['title'], $pages->id);
         }
 
         $validated['content'] = Purifier::clean($validated['content'], 'full');

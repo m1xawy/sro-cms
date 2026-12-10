@@ -172,7 +172,11 @@ class TbUser extends Model
      */
     public function donationLogs()
     {
-        return $this->hasMany(Donate::class, 'jid', 'JID');
+        if(config('global.server.version') === 'vSRO') {
+            return $this->hasMany(Donate::class, 'jid', 'JID');
+        }
+
+        return $this->hasMany(Donate::class, 'jid', 'PortalJID');
     }
 
     /**
@@ -234,9 +238,9 @@ class TbUser extends Model
     {
         if (config('global.server.version') === 'vSRO') {
             return $this->belongsTo(User::class, 'JID', 'jid');
-        } else {
-            return $this->belongsTo(User::class, 'PortalJID', 'jid');
         }
+
+        return $this->belongsTo(User::class, 'PortalJID', 'jid');
     }
 
     // ---------------------------------------------------------------------
@@ -335,20 +339,34 @@ class TbUser extends Model
     /**
      * Add or remove silk using the implementation for the active server version.
      *
-     * @param  int|string  $jid
+     * @param  int|string  $jid  TB_User.JID for both server versions.
      * @param  int  $type
      * @param  int  $amount
      * @return void
+     *
+     * @throws \InvalidArgumentException When the JID is empty or the portal JID cannot be resolved on iSRO.
      */
     public static function updateSilk($jid, $type, $amount)
     {
+        if (! $jid) {
+            throw new \InvalidArgumentException('A TB user JID is required to update silk.');
+        }
+
         if (config('global.server.version') === 'vSRO') {
             $type = in_array($type, [0, 1, 2]) ? $type : 0;
             SkSilk::updateSkSilk($jid, $type, $amount);
-        } else {
-            $type = in_array($type, [1, 3]) ? $type : 3;
-            AphChangedSilk::updateChangedSilk($jid, $type, $amount);
+
+            return;
         }
+
+        $type = in_array($type, [1, 3]) ? $type : 3;
+        $portalJID = self::where('JID', $jid)->value('PortalJID');
+
+        if (! $portalJID) {
+            throw new \InvalidArgumentException('Unable to resolve portal JID for account '.$jid);
+        }
+
+        AphChangedSilk::updateChangedSilk($portalJID, $type, $amount);
     }
 
     // ---------------------------------------------------------------------
@@ -379,7 +397,11 @@ class TbUser extends Model
         return DB::connection('account')->transaction(function () use ($reason, $durationHours, $customReason) {
             $finalReason = $reason === 'Custom' ? ($customReason ?: $reason) : $reason;
             $punishment = Punishment::setPunishment($this->JID, $finalReason, now(), now()->copy()->addHours($durationHours));
-            $blocked = BlockedUser::where('UserJID', $this->JID)->where('Type', 1)->first();
+            $blocked = BlockedUser::where('UserJID', $this->JID)
+                ->where('Type', 1)
+                ->where('timeEnd', '>', now())
+                ->orderByDesc('timeEnd')
+                ->first();
 
             if ($blocked) {
                 $blocked->update([
@@ -402,13 +424,22 @@ class TbUser extends Model
      */
     public function unblockAccount()
     {
-        $blocked = BlockedUser::where('UserJID', $this->JID)->where('Type', 1)->first();
-        if ($blocked) {
-            $blocked->update(['timeEnd' => now()]);
+        return DB::connection('account')->transaction(function () {
+            $serials = BlockedUser::where('UserJID', $this->JID)
+                ->where('Type', 1)
+                ->where('timeEnd', '>', now())
+                ->pluck('SerialNo')
+                ->filter()
+                ->all();
+
+            if (empty($serials)) {
+                return false;
+            }
+
+            BlockedUser::whereIn('SerialNo', $serials)->update(['timeEnd' => now()]);
+            Punishment::whereIn('SerialNo', $serials)->update(['Status' => 0]);
 
             return true;
-        }
-
-        return false;
+        });
     }
 }

@@ -4,12 +4,15 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 
 class News extends Model
 {
     use HasFactory;
+    use SoftDeletes;
 
     /**
      * The attributes that are mass assignable.
@@ -33,44 +36,106 @@ class News extends Model
      * @var array<string, string>
      */
     protected $casts = [
+        'author_id' => 'integer',
         'published_at' => 'datetime',
+        'active' => 'boolean',
     ];
 
+    // ---------------------------------------------------------------------
+    // Lifecycle
+    // ---------------------------------------------------------------------
+
+    /**
+     * Assign the current user as author and invalidate cached news pages.
+     */
     protected static function booted()
     {
-        static::creating(function ($post) {
-            if (!$post->author_id) {
-                $post->author_id = Auth::id();
+        static::creating(function (self $news) {
+            if (! $news->author_id) {
+                $news->author_id = Auth::id();
             }
         });
 
-        static::created(fn ($news) => self::clearCache($news));
-        static::updated(fn ($news) => self::clearCache($news));
-        static::deleted(fn ($news) => self::clearCache($news));
-    }
+        static::saved(function (self $news) {
+            Cache::forget('news');
+            Cache::forget('news_view_'.$news->slug);
 
-    public static function getPosts()
-    {
-        return Cache::rememberForever("news", function () {
-            return self::where('active', '=', 1)->where('published_at', '<=', now())->orderBy('created_at', 'DESC')->get();
+            if ($news->wasChanged('slug') && $news->getOriginal('slug')) {
+                Cache::forget('news_view_'.$news->getOriginal('slug'));
+            }
+        });
+
+        static::deleted(function (self $news) {
+            Cache::forget('news');
+            Cache::forget('news_view_'.$news->slug);
         });
     }
 
-    public static function getPost($slug)
-    {
-        return Cache::rememberForever("news_view_{$slug}", function () use ($slug) {
-            return self::where('active', 1)->where('published_at', '<=', now())->where('slug', $slug)->first();
-        });
-    }
+    // ---------------------------------------------------------------------
+    // Relations
+    // ---------------------------------------------------------------------
 
+    /**
+     * The user who wrote the post.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
+     */
     public function author()
     {
         return $this->belongsTo(User::class);
     }
 
-    protected static function clearCache(self $news): void
+    // ---------------------------------------------------------------------
+    // Static read
+    // ---------------------------------------------------------------------
+
+    /**
+     * Published, active posts ordered newest first.
+     *
+     * @return \Illuminate\Database\Eloquent\Collection<int, static>
+     */
+    public static function getPosts()
     {
-        Cache::forget('news');
-        Cache::forget("news_view_{$news->slug}");
+        return Cache::remember('news', 60, function () {
+            return self::where('active', true)
+                ->where('published_at', '<=', now())
+                ->latest('created_at')
+                ->get();
+        });
+    }
+
+    /**
+     * A single published, active post by slug.
+     *
+     * @return static|null
+     */
+    public static function getPost($slug)
+    {
+        return Cache::remember("news_view_{$slug}", 60, function () use ($slug) {
+            return self::where('active', true)
+                ->where('published_at', '<=', now())
+                ->where('slug', $slug)
+                ->first();
+        });
+    }
+
+    /**
+     * Build a unique slug for the title, including soft-deleted rows.
+     */
+    public static function uniqueSlug(string $title, ?int $ignoreId = null): string
+    {
+        $base = Str::slug($title) ?: 'news';
+        $slug = $base;
+        $suffix = 1;
+
+        while (self::withTrashed()
+            ->where('slug', $slug)
+            ->when($ignoreId, fn ($query) => $query->where('id', '!=', $ignoreId))
+            ->exists()
+        ) {
+            $slug = $base.'-'.(++$suffix);
+        }
+
+        return $slug;
     }
 }

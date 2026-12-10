@@ -37,7 +37,7 @@ class LogController extends Controller
             $q->where('transaction_id', 'like', "%{$request->transaction_id}%")
         );
         $query->when($request->filled('method_type'), fn($q) =>
-            $q->where('method', $request->method_type)
+            $q->where('method', 'like', "%{$request->method_type}%")
         );
         $query->when($request->filled('status'), fn($q) =>
             $q->where('status', $request->status)

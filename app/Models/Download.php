@@ -10,6 +10,11 @@ class Download extends Model
 {
     use HasFactory;
 
+    /**
+     * The attributes that are mass assignable.
+     *
+     * @var array<int, string>
+     */
     protected $fillable = [
         'name',
         'desc',
@@ -18,22 +23,38 @@ class Download extends Model
         'category',
     ];
 
+    // ---------------------------------------------------------------------
+    // Lifecycle
+    // ---------------------------------------------------------------------
+
+    /**
+     * Normalize the description and clear the cached list on changes.
+     */
     protected static function booted()
     {
-        static::created(fn () => self::clearCache());
-        static::updated(fn () => self::clearCache());
-        static::deleted(fn () => self::clearCache());
+        static::saving(function (self $download) {
+            if ($download->desc === null) {
+                $download->desc = '';
+            }
+        });
+
+        static::saved(fn () => Cache::forget('download'));
+        static::deleted(fn () => Cache::forget('download'));
     }
 
+    // ---------------------------------------------------------------------
+    // Static read
+    // ---------------------------------------------------------------------
+
+    /**
+     * All downloads, cached until the download list changes.
+     *
+     * @return \Illuminate\Database\Eloquent\Collection<int, static>
+     */
     public static function getDownloads()
     {
         return Cache::rememberForever('download', function () {
             return self::all();
         });
-    }
-
-    protected static function clearCache(): void
-    {
-        Cache::forget('download');
     }
 }

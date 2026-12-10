@@ -43,7 +43,7 @@ class InvCOS extends Model
      */
     protected $fillable = [
         'COSID',
-        'slot',
+        'Slot',
         'ItemID',
     ];
 

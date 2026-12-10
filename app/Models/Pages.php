@@ -4,11 +4,14 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 
 class Pages extends Model
 {
     use HasFactory;
+    use SoftDeletes;
 
     /**
      * The attributes that are mass assignable.
@@ -19,6 +22,7 @@ class Pages extends Model
         'title',
         'slug',
         'content',
+        'active',
     ];
 
     /**
@@ -26,32 +30,81 @@ class Pages extends Model
      *
      * @var array<string, string>
      */
-    protected $casts = [];
+    protected $casts = [
+        'active' => 'boolean',
+    ];
 
+    // ---------------------------------------------------------------------
+    // Lifecycle
+    // ---------------------------------------------------------------------
+
+    /**
+     * Invalidate cached page navigation and views on changes.
+     */
     protected static function booted()
     {
-        static::created(fn ($page) => self::clearCache($page));
-        static::updated(fn ($page) => self::clearCache($page));
-        static::deleted(fn ($page) => self::clearCache($page));
-    }
+        static::saved(function (self $page) {
+            Cache::forget('pages');
+            Cache::forget('pages_view_'.$page->slug);
 
-    public static function getPageNames()
-    {
-        return Cache::rememberForever("pages_names", function () {
-            return self::select('title', 'slug')->get();
+            if ($page->wasChanged('slug') && $page->getOriginal('slug')) {
+                Cache::forget('pages_view_'.$page->getOriginal('slug'));
+            }
+        });
+
+        static::deleted(function (self $page) {
+            Cache::forget('pages');
+            Cache::forget('pages_view_'.$page->slug);
         });
     }
 
+    // ---------------------------------------------------------------------
+    // Static read
+    // ---------------------------------------------------------------------
+
+    /**
+     * Cached active pages with all columns.
+     *
+     * @return \Illuminate\Database\Eloquent\Collection<int, static>
+     */
+    public static function getPages()
+    {
+        return Cache::rememberForever('pages', function () {
+            return self::where('active', true)->get();
+        });
+    }
+
+    /**
+     * Cached active page matching the given slug.
+     *
+     * @return static|null
+     */
     public static function getPage($slug)
     {
         return Cache::rememberForever("pages_view_{$slug}", function () use ($slug) {
-            return self::where('slug', $slug)->first();
+            return self::where('active', true)
+                ->where('slug', $slug)
+                ->first();
         });
     }
 
-    protected static function clearCache(self $page): void
+    /**
+     * Build a unique slug for the title, including soft-deleted rows.
+     */
+    public static function uniqueSlug(string $title, ?int $ignoreId = null): string
     {
-        Cache::forget('pages_names');
-        Cache::forget("pages_view_{$page->slug}");
+        $base = Str::slug($title) ?: 'page';
+        $slug = $base;
+        $suffix = 1;
+
+        while (self::withTrashed()
+            ->where('slug', $slug)
+            ->when($ignoreId, fn ($query) => $query->where('id', '!=', $ignoreId))
+            ->exists()
+        ) {
+            $slug = $base.'-'.(++$suffix);
+        }
+
+        return $slug;
     }
 }

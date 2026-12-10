@@ -42,7 +42,7 @@ class Inventory extends Model
      */
     protected $fillable = [
         'CharID',
-        'slot',
+        'Slot',
         'ItemID',
     ];
 

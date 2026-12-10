@@ -10,7 +10,8 @@ class VoucherController extends Controller
 {
     public function index()
     {
-        $data = Voucher::paginate(20);
+        $data = Voucher::with('user')->paginate(20);
+
         return view('admin.vouchers.index', compact('data'));
     }
 
@@ -21,7 +22,7 @@ class VoucherController extends Controller
 
     public function store(Request $request)
     {
-        $request->validate([
+        $validated = $request->validate([
             'amount' => 'required|integer|min:1',
             'type' => 'required|integer',
             'valid_date' => 'nullable|date',
@@ -33,10 +34,10 @@ class VoucherController extends Controller
 
         Voucher::create([
             'code' => $code,
-            'amount' => $request->amount,
-            'type' => $request->type,
-            'valid_date' => $request->valid_date,
-            'status' => 'Unused',
+            'amount' => $validated['amount'],
+            'type' => $validated['type'],
+            'valid_date' => $validated['valid_date'] ?? null,
+            'status' => Voucher::STATUS_UNUSED,
         ]);
 
         return redirect()->route('admin.vouchers.index')->with('success', 'Voucher created successfully!');
@@ -44,13 +45,17 @@ class VoucherController extends Controller
 
     public function toggle(Voucher $voucher)
     {
-        if ($voucher->status === 'Used') {
+        if ($voucher->status === Voucher::STATUS_USED) {
             return redirect()->back()->with('error', 'Cannot toggle a used voucher.');
         }
 
-        $voucher->update(['status' => $voucher->status === 'Unused' ? 'Disabled' : 'Unused']);
+        $voucher->update([
+            'status' => $voucher->status === Voucher::STATUS_UNUSED
+                ? Voucher::STATUS_DISABLED
+                : Voucher::STATUS_UNUSED,
+        ]);
 
-        $action = $voucher->status === 'Unused' ? 'enabled' : 'disabled';
+        $action = $voucher->status === Voucher::STATUS_UNUSED ? 'enabled' : 'disabled';
 
         return redirect()->back()->with('success', "Voucher {$action} successfully!");
     }

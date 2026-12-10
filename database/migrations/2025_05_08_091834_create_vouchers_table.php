@@ -17,7 +17,7 @@ return new class extends Migration
             $table->integer('amount');
             $table->integer('type')->default(0);
             $table->datetime('valid_date')->nullable();
-            $table->unsignedBigInteger('jid')->nullable();
+            $table->unsignedBigInteger('jid')->nullable()->index();
             $table->string('status')->default('Unused');
             $table->timestamps();
         });

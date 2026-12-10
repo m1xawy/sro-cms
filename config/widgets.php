@@ -127,19 +127,19 @@ return [
         'names' => [
             1 => [
                 'name' => 'Jangan',
-                'image' => 'images/sro/etc/fort_jangan.png',
+                'image' => 'images/fort_jangan.png',
             ],
             3 => [
                 'name' => 'Hotan',
-                'image' => 'images/sro/etc/fort_hotan.png',
+                'image' => 'images/fort_hotan.png',
             ],
             4 => [
                 'name' => 'Constantinople',
-                'image' => 'images/sro/etc/fort_constantinople.png',
+                'image' => 'images/fort_constantinople.png',
             ],
             6 => [
                 'name' => 'Bandit',
-                'image' => 'images/sro/etc/fort_bijeokdan.png',
+                'image' => 'images/fort_bijeokdan.png',
             ],
         ],
     ],

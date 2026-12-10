@@ -46,7 +46,9 @@ class CharUniqueKill extends Model
      * @var array
      */
     protected $casts = [
-        'Points' => 'integer',
+        'CharID' => 'integer',
+        'MobID' => 'integer',
+        'EventDate' => 'datetime',
     ];
 
     // ---------------------------------------------------------------------

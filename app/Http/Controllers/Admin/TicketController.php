@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Models\Ticket;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Cache;
 
 class TicketController extends Controller
 {
@@ -19,24 +18,29 @@ class TicketController extends Controller
 
     public function show(Ticket $ticket)
     {
+        abort_if($ticket->parent_id !== null, 404);
+
         $replies = Ticket::getReplies($ticket);
         $replies = collect([$ticket])->merge($replies);
 
         return view('admin.tickets.show', [
-            'ticket'  => $ticket,
-            'data'    => $replies,
+            'ticket' => $ticket,
+            'data' => $replies,
         ]);
     }
 
     public function reply(Request $request, Ticket $ticket)
     {
-        $request->validate([
+        abort_if($ticket->parent_id !== null, 404);
+        abort_if(! $ticket->status, 403, 'Ticket closed');
+
+        $validated = $request->validate([
             'message' => 'required|string',
         ]);
 
         Ticket::replyTo($ticket, [
-            'message'  => $request->message,
-            'type'     => 'admin',
+            'message' => $validated['message'],
+            'type' => 'admin',
             'admin_id' => Auth::id(),
         ]);
 
@@ -45,6 +49,8 @@ class TicketController extends Controller
 
     public function close(Ticket $ticket)
     {
+        abort_if($ticket->parent_id !== null, 404);
+
         Ticket::close($ticket);
 
         return back()->with('success', 'Ticket closed!');

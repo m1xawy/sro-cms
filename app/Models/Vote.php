@@ -27,58 +27,84 @@ class Vote extends Model
      * @var array<string, string>
      */
     protected $casts = [
+        'jid' => 'integer',
         'expire' => 'datetime',
     ];
 
+    // ---------------------------------------------------------------------
+    // Lifecycle
+    // ---------------------------------------------------------------------
+
+    /**
+     * Invalidate the cached vote total when a vote is saved or deleted.
+     */
     protected static function booted()
     {
-        static::created(fn () => Cache::forget('votes_count'));
+        static::saved(fn () => Cache::forget('votes_count'));
         static::deleted(fn () => Cache::forget('votes_count'));
     }
 
-    public static function getVotes(?string $ip, ?string $fingerprint): Collection
+    // ---------------------------------------------------------------------
+    // Static read
+    // ---------------------------------------------------------------------
+
+    /**
+     * Vote sites with the visitor's active cooldown for each site, if any.
+     *
+     * @return \Illuminate\Support\Collection<string, object>
+     */
+    public static function getVotes(?string $ip = null, ?string $fingerprint = null): Collection
     {
         $voteSites = collect(config('vote'));
 
-        if (!$ip || !$fingerprint) {
-            return $voteSites->map(fn($site) => (object) [
+        if (! $ip || ! $fingerprint) {
+            return $voteSites->map(fn (array $site) => (object) [
                 ...$site,
                 'expire' => null,
             ]);
         }
 
         $logs = self::whereIn('site', $voteSites->pluck('route'))
-            ->where(function ($q) use ($ip, $fingerprint) {
-                $q->where('ip', $ip)
-                    ->orWhere('fingerprint', $fingerprint);
-            })
-            ->get()
-            ->keyBy('site');
-
-        return $voteSites->map(function ($site) use ($logs) {
-            $log = $logs->get($site['route']);
-
-            return (object) [
-                ...$site,
-                'expire' => $log?->expire,
-            ];
-        });
-    }
-
-    public static function activeVote(string $site, string $ip, string $fingerprint): ?self
-    {
-        return self::where('site', $site)
-            ->where(function ($q) use ($ip, $fingerprint) {
-                $q->where('ip', $ip)
+            ->where(function ($query) use ($ip, $fingerprint) {
+                $query->where('ip', $ip)
                     ->orWhere('fingerprint', $fingerprint);
             })
             ->where('expire', '>', now())
+            ->orderBy('expire')
+            ->get()
+            ->keyBy('site');
+
+        return $voteSites->map(fn (array $site) => (object) [
+            ...$site,
+            'expire' => $logs->get($site['route'])?->expire,
+        ]);
+    }
+
+    /**
+     * The visitor's active cooldown for a vote site, if any.
+     */
+    public static function activeVote(string $site, ?string $ip, ?string $fingerprint): ?self
+    {
+        if (! $ip || ! $fingerprint) {
+            return null;
+        }
+
+        return self::where('site', $site)
+            ->where(function ($query) use ($ip, $fingerprint) {
+                $query->where('ip', $ip)
+                    ->orWhere('fingerprint', $fingerprint);
+            })
+            ->where('expire', '>', now())
+            ->orderByDesc('expire')
             ->first();
     }
 
-    public static function getVotesCount()
+    /**
+     * Total number of completed votes, cached for a short period.
+     */
+    public static function getVotesCount(): int
     {
-        return Cache::remember('votes_count', 60, function () {
+        return (int) Cache::remember('votes_count', 60, function () {
             return self::whereNotNull('expire')->count();
         });
     }

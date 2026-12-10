@@ -24,7 +24,7 @@ class ViewServiceProvider extends ServiceProvider
     {
         try {
             View::composer('layouts.header', function ($view) {
-                $view->with('pages', Pages::getPageNames());
+                $view->with('pages', Pages::getPages());
             });
 
             View::composer(['*'], function ($view) {
@@ -32,12 +32,12 @@ class ViewServiceProvider extends ServiceProvider
                     'onlineCounter' => (object) [
                         'onlinePlayer' => ShardCurrentUser::getOnlineCounter(),
                         'maxPlayer' => config('global.max_player', 1000),
-                        'fakePlayer' => config('global.fake_player', 0)
-                    ]
+                        'fakePlayer' => config('global.fake_player', 0),
+                    ],
                 ]);
             });
 
-            if(config('widgets.event_schedule.enabled', false)) {
+            if (config('widgets.event_schedule.enabled', false)) {
                 View::composer(['partials.event-schedule'], function ($view) {
                     $view->with([
                         'eventSchedule' => ScheduleService::getEventSchedules(),
@@ -45,7 +45,7 @@ class ViewServiceProvider extends ServiceProvider
                 });
             }
 
-            if(config('widgets.fortress_war.enabled', false)) {
+            if (config('widgets.fortress_war.enabled', false)) {
                 View::composer(['partials.fortress-war'], function ($view) {
                     $view->with([
                         'fortressWar' => SiegeFortress::getFortressWar(),
@@ -53,7 +53,7 @@ class ViewServiceProvider extends ServiceProvider
                 });
             }
 
-            if(config('widgets.global_history.enabled', false)) {
+            if (config('widgets.global_history.enabled', false)) {
                 View::composer(['partials.global-history'], function ($view) {
                     $view->with([
                         'globalsHistory' => LogChatMessage::getGlobalChat(null, config('widgets.global_history.limit', 5)),
@@ -61,15 +61,15 @@ class ViewServiceProvider extends ServiceProvider
                 });
             }
 
-            if(config('widgets.unique_history.enabled', false)) {
+            if (config('widgets.unique_history.enabled', false)) {
                 View::composer(['partials.unique-history'], function ($view) {
                     $view->with([
-                        'uniqueHistory' => LogInstanceWorldInfo::getUniqueKill(config('widgets.unique_history.limit', 5)),
+                        'uniqueHistory' => LogInstanceWorldInfo::getUniqueKill(null, config('widgets.unique_history.limit', 5)),
                     ]);
                 });
             }
 
-            if(config('widgets.top_player.enabled', false)) {
+            if (config('widgets.top_player.enabled', false)) {
                 View::composer(['partials.top-player'], function ($view) {
                     $view->with([
                         'topPlayer' => Char::getPlayerRanking(config('widgets.top_player.limit', 5)),
@@ -77,7 +77,7 @@ class ViewServiceProvider extends ServiceProvider
                 });
             }
 
-            if(config('widgets.top_guild.enabled', false)) {
+            if (config('widgets.top_guild.enabled', false)) {
                 View::composer(['partials.top-guild'], function ($view) {
                     $view->with([
                         'topGuild' => Guild::getGuildRanking(config('widgets.top_guild.limit', 5)),
@@ -85,7 +85,7 @@ class ViewServiceProvider extends ServiceProvider
                 });
             }
 
-            if(config('widgets.item_plus.enabled', false)) {
+            if (config('widgets.item_plus.enabled', false)) {
                 View::composer(['partials.item-plus'], function ($view) {
                     $view->with([
                         'soxPlus' => LogEventItem::getItemPlus(config('widgets.item_plus.limit', 5)),
@@ -93,7 +93,7 @@ class ViewServiceProvider extends ServiceProvider
                 });
             }
 
-            if(config('widgets.item_drop.enabled', false)) {
+            if (config('widgets.item_drop.enabled', false)) {
                 View::composer(['partials.item-drop'], function ($view) {
                     $view->with([
                         'soxDrop' => LogEventItem::getItemDrop(config('widgets.item_drop.limit', 5)),
@@ -101,7 +101,7 @@ class ViewServiceProvider extends ServiceProvider
                 });
             }
 
-            if(config('widgets.pvp_kill.enabled', false)) {
+            if (config('widgets.pvp_kill.enabled', false)) {
                 View::composer(['partials.pvp-kill'], function ($view) {
                     $view->with([
                         'pvpKills' => LogEventChar::getPvpKill(null, config('widgets.pvp_kill.limit', 5)),
@@ -109,7 +109,7 @@ class ViewServiceProvider extends ServiceProvider
                 });
             }
 
-            if(config('widgets.job_kill.enabled', false)) {
+            if (config('widgets.job_kill.enabled', false)) {
                 View::composer(['partials.job-kill'], function ($view) {
                     $view->with([
                         'jobKills' => LogEventChar::getJobKill(null, config('widgets.job_kill.limit', 5)),
@@ -119,7 +119,7 @@ class ViewServiceProvider extends ServiceProvider
 
             $widgetsConfig = config('widgets.custom', []);
             foreach ($widgetsConfig as $key => $widget) {
-                if (!($widget['enabled'] ?? false)) {
+                if (! ($widget['enabled'] ?? false)) {
                     continue;
                 }
 
@@ -133,7 +133,7 @@ class ViewServiceProvider extends ServiceProvider
                         $sqlParams[$param] = $params[$param] ?? null;
                     }
 
-                    $cacheKey = 'widget_' . $key . '_' . md5(json_encode($sqlParams));
+                    $cacheKey = 'widget_'.$key.'_'.md5(json_encode($sqlParams));
                     $data = Cache::remember($cacheKey, 600, function () use ($widget, $sqlParams) {
                         return collect(
                             DB::connection('shard')->select(

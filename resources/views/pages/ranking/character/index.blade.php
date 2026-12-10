@@ -140,12 +140,12 @@
                                 </div>
                             </div>
 
-                            <canvas id="character-3d" class="char-viewer-canvas position-absolute top-0 start-0 w-100 h-100" aria-label="3D view of {{ $data->CharName16 }}" data-engine="three.js r160" data-model-url="{{ url('/api/ranking/character/' . rawurlencode($data->CharName16)) }}" data-assets-url="{{ url('/sro/Data') }}" data-auto-rotate="false" style="touch-action: none;"></canvas>
+                            <canvas id="character-3d" class="char-viewer-canvas position-absolute top-0 start-0 w-100 h-100" aria-label="3D view" data-engine="three.js r160" data-auto-rotate="false" style="touch-action: none;"></canvas>
 
                             @if(config('global.server.version') === 'vSRO')
-                                <img id="character-3d-fallback" class="position-absolute top-0 start-0 w-100 h-100 object-fit-contain opacity-100 p-2" src="{{ asset('images/character/full/'.config('ranking.character_image_vsro')[$data->RefObjID]) }}" alt=""/>
+                                <img id="character-3d-fallback" class="position-absolute top-0 start-0 w-100 h-100 object-fit-contain opacity-100 p-2 d-none" src="{{ asset('images/character/full/'.config('ranking.character_image_vsro')[$data->RefObjID]) }}" alt=""/>
                             @else
-                                <img id="character-3d-fallback" class="position-absolute top-0 start-0 w-100 h-100 object-fit-contain opacity-100 p-2" src="{{ asset('images/character/full/'.config('ranking.character_image')[$data->RefObjID]) }}" alt=""/>
+                                <img id="character-3d-fallback" class="position-absolute top-0 start-0 w-100 h-100 object-fit-contain opacity-100 p-2 d-none" src="{{ asset('images/character/full/'.config('ranking.character_image')[$data->RefObjID]) }}" alt=""/>
                             @endif
 
                             <button id="display-inventory-switch" data-type="set" class="btn btn-secondary d-block mx-auto mt-auto position-relative z-1">{{ __('Switch') }}</button>
@@ -339,19 +339,47 @@
     });
 </script>
 
-<script type="importmap">
-    {
-        "imports": {
-            "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+@push('scripts')
+    <script>
+        @php
+            $charData = [
+                'assetsUrl' => '/SRO/Data',
+                'base' => $data->getChar3D(),
+                'refObjID' => (int) $data->RefObjID,
+                'equipment' => array_values(array_filter(array_map(function ($item) {
+                    return [
+                        'slot' => (int) ($item->Slot ?? 0),
+                        'bsr' => $item->ItemInfo->AssocFileObj128 ?? null,
+                        'code' => $item->ItemInfo->CodeName128 ?? null,
+                        'level' => $item->ItemInfo->OptLevel ?? 0,
+                    ];
+                }, (array) $data->getCharInventorySet()))),
+                'avatar' => array_values(array_filter(array_map(function ($item) {
+                    return [
+                        'slot' => (int) ($item->Slot ?? 0),
+                        'bsr' => $item->ItemInfo->AssocFileObj128 ?? null,
+                        'code' => $item->ItemInfo->CodeName128 ?? null,
+                        'level' => $item->ItemInfo->OptLevel ?? 0,
+                    ];
+                }, array_filter((array) $data->charInventoryAvatar)))),
+            ];
+        @endphp
+        window.CHAR_VIEWER_DATA = {!! json_encode($charData) !!};
+    </script>
+
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+            }
         }
-    }
-</script>
-<script type="module" src="{{ asset('js/char-viewer.js') }}"></script>
-<script>
-    document.addEventListener('charviewer:ready', () => {
-        document.getElementById('character-3d-fallback')?.classList.add('d-none');
-    });
-</script>
+    </script>
+    <script type="module" src="{{ asset('js/char-viewer.js') }}"></script>
+    <script>
+        document.addEventListener('charviewer:ready', () => {
+            document.getElementById('character-3d-fallback')?.classList.add('d-none');
+        });
+    </script>
 @endpush
 

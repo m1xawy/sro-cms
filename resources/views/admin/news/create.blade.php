@@ -84,7 +84,8 @@
 
                 <div class="col-lg-10">
                     <div class="form-check">
-                        <input class="form-check-input" type="checkbox" name="active" value="1" id="active" checked>
+                        <input type="hidden" name="active" value="0">
+                        <input class="form-check-input" type="checkbox" name="active" value="1" id="active" {{ old('active', 1) ? 'checked' : '' }}>
                         <label class="form-check-label" for="active">
                             Active
                         </label>
@@ -139,14 +140,6 @@
             tabsize: 2,
             height: 400,
             codeviewIframeFilter: true
-        });
-    </script>
-
-    <script>
-        const checkbox = document.getElementById('active');
-
-        checkbox.addEventListener('change', function () {
-            checkbox.value = this.checked ? '1' : '0';
         });
     </script>
 @endpush

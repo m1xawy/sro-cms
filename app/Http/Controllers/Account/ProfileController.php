@@ -207,10 +207,8 @@ class ProfileController extends Controller
                 continue;
             }
 
-            Setting::updateOrCreate(['key' => $key], ['value' => is_array($value) ? json_encode($value) : $value]);
+            Setting::set($key, $value);
         }
-
-        Setting::flushCache();
 
         return back()->with('success', 'Settings updated!');
     }

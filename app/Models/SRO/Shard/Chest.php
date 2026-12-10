@@ -42,7 +42,7 @@ class Chest extends Model
      */
     protected $fillable = [
         'UserJID',
-        'slot',
+        'Slot',
         'ItemID',
     ];
 

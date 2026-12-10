@@ -28,6 +28,20 @@ class BlockedUser extends Model
     protected $primaryKey = 'UserJID';
 
     /**
+     * Indicates if the primary key is auto-incrementing.
+     *
+     * @var bool
+     */
+    public $incrementing = false;
+
+    /**
+     * The primary key data type.
+     *
+     * @var string
+     */
+    protected $keyType = 'int';
+
+    /**
      * The table associated with the model.
      *
      * @var string

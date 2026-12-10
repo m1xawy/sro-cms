@@ -117,7 +117,7 @@ class LogInstanceWorldInfo extends Model
      */
     public static function getAdvancedUniqueKill($limit = 5)
     {
-        return Cache::remember('uniques_advanced_top'.$limit, config('global.cache.unique_history', 600), function () use ($limit) {
+        return Cache::remember('uniques_advanced_top_'.($limit ?? 'all'), config('global.cache.unique_history', 600), function () use ($limit) {
             return collect(config('ranking.uniques'))->map(function ($unique, $value) use ($limit) {
                 return self::select([
                     '_LogInstanceWorldInfo.CharID',

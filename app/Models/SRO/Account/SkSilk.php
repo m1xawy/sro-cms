@@ -111,18 +111,12 @@ class SkSilk extends Model
     {
         $result = DB::connection('account')->select('
             EXEC ['.DB::connection('account')->getDatabaseName().'].[CGI].[CGI_WebPurchaseSilk]
-                @OrderID = :orderID,
-                @UserID = :userID,
-                @PkgID = :pkgID,
-                @NumSilk = :numSilk,
-                @Price = :price
-        ', [
-            'orderID' => $orderId,
-            'userID' => $username,
-            'pkgID' => $pkgId,
-            'numSilk' => $amount,
-            'price' => $price,
-        ]);
+                @OrderID = ?,
+                @UserID = ?,
+                @PkgID = ?,
+                @NumSilk = ?,
+                @Price = ?
+        ', [$orderId, $username, $pkgId, $amount, $price]);
 
         $status = $result[0]->Result ?? null;
 
@@ -141,17 +135,16 @@ class SkSilk extends Model
     {
         return DB::connection('account')->transaction(function () use ($jid, $type, $amount) {
             $oldAmount = self::getSkSilk($jid, $type);
+            $newAmount = max(0, $oldAmount + $amount);
 
-            self::setSkSilk($jid, $type, $amount);
-
-            $newAmount = $oldAmount + $amount;
+            self::setSkSilk($jid, $type, $newAmount - $oldAmount);
 
             SkSilkBuyList::setSilkBuyList($jid, $amount, $newAmount, $type);
             SkSilkChangeByWeb::setSilkChange($jid, $newAmount, $amount, $type);
 
             Cache::forget("tb_user_silk_{$jid}");
 
-            return $oldAmount + $amount;
+            return $newAmount;
         });
     }
 

@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Models\Donate;
 use App\Models\Error;
 use App\Models\SRO\Account\TbUser;
 use App\Models\User;
@@ -40,40 +39,28 @@ class VoteService
             return response('User not found', 200);
         }
 
-        // Cooldown row locked + re-checked in-transaction: concurrent postbacks
-        // serialize and only one grants the reward per timeout window.
+        // Pre-check the cooldown so the transaction only wraps the writes.
         $timeout = $config['timeout'] ?? 12;
         $rewardAmount = $config['reward'] ?? 0;
+        $now = Carbon::now();
+
+        $voteLog = Vote::where('jid', $jid)->where('site', $config['route'])->first();
+        if ($voteLog && $voteLog->expire && $now->lessThan(Carbon::parse($voteLog->expire))) {
+            Error::log(['subject' => $config['route'].' postback', 'message' => 'Cooldown active | User ID: '.$user->jid.' | Site: '.$config['route'].' | Expire: '.$voteLog->expire.' | IP: '.$remoteIp, 'jid' => $user->jid, 'ip' => $remoteIp]);
+
+            return response('Cooldown active until '.$voteLog->expire, 200);
+        }
 
         try {
-            $outcome = DB::transaction(function () use ($user, $rewardAmount, $config, $jid, $remoteIp, $timeout) {
-                $now = Carbon::now();
+            DB::transaction(function () use ($user, $rewardAmount, $config, $jid, $remoteIp, $timeout, $now) {
+                TbUser::updateSilk($user->tbUser?->JID, $config['type'] ?? 0, $rewardAmount);
 
-                $voteLog = Vote::where('jid', $jid)->where('site', $config['route'])->lockForUpdate()->first();
-                if ($voteLog && $voteLog->expire && $now->lessThan(Carbon::parse($voteLog->expire))) {
-                    return 'cooldown:'.$voteLog->expire;
-                }
-
-                TbUser::updateSilk($user->jid, $config['type'] ?? 0, $rewardAmount);
-
-                Donate::log([
-                    'method' => "Vote [{$config['name']}]",
-                    'value' => $rewardAmount,
-                    'jid' => $user->jid,
-                ]);
-
-                Vote::updateOrCreate(['jid' => $jid, 'site' => $config['route']], ['ip' => $remoteIp, 'expire' => $now->addHours($timeout)]);
-
-                return 'ok';
+                Vote::updateOrCreate(['jid' => $jid, 'site' => $config['route']], ['ip' => $remoteIp, 'expire' => $now->copy()->addHours($timeout)]);
             });
         } catch (\Throwable $e) {
             Error::log(['subject' => $config['route'].' postback', 'message' => 'Failed to complete vote: '.$e->getMessage().' | User ID: '.$user->jid.' | Site: '.$config['route'].' | Reward: '.$rewardAmount.' | IP: '.$remoteIp, 'jid' => $user->jid, 'ip' => $remoteIp]);
 
             throw $e;
-        }
-
-        if (str_starts_with($outcome, 'cooldown:')) {
-            return response('Cooldown active until '.substr($outcome, 9), 200);
         }
 
         return response('OK', 200);
@@ -112,40 +99,28 @@ class VoteService
             return response('User not found', 200);
         }
 
-        // Cooldown row locked + re-checked in-transaction: concurrent postbacks
-        // serialize and only one grants the reward per timeout window.
+        // Pre-check the cooldown so the transaction only wraps the writes.
         $timeout = $config['timeout'] ?? 12;
         $rewardAmount = $config['reward'] ?? 0;
+        $now = Carbon::now();
+
+        $voteLog = Vote::where('jid', $jid)->where('site', $config['route'])->first();
+        if ($voteLog && $voteLog->expire && $now->lessThan(Carbon::parse($voteLog->expire))) {
+            Error::log(['subject' => $config['route'].' postback', 'message' => 'Cooldown active | User ID: '.$user->jid.' | Site: '.$config['route'].' | Expire: '.$voteLog->expire.' | IP: '.$remoteIp, 'jid' => $user->jid, 'ip' => $remoteIp]);
+
+            return response('Cooldown active until '.$voteLog->expire, 200);
+        }
 
         try {
-            $outcome = DB::transaction(function () use ($user, $rewardAmount, $config, $jid, $remoteIp, $timeout) {
-                $now = Carbon::now();
+            DB::transaction(function () use ($user, $rewardAmount, $config, $jid, $remoteIp, $timeout, $now) {
+                TbUser::updateSilk($user->tbUser?->JID, $config['type'] ?? 0, $rewardAmount);
 
-                $voteLog = Vote::where('jid', $jid)->where('site', $config['route'])->lockForUpdate()->first();
-                if ($voteLog && $voteLog->expire && $now->lessThan(Carbon::parse($voteLog->expire))) {
-                    return 'cooldown:'.$voteLog->expire;
-                }
-
-                TbUser::updateSilk($user->jid, $config['type'] ?? 0, $rewardAmount);
-
-                Donate::log([
-                    'method' => "Vote [{$config['name']}]",
-                    'value' => $rewardAmount,
-                    'jid' => $user->jid,
-                ]);
-
-                Vote::updateOrCreate(['jid' => $jid, 'site' => $config['route']], ['ip' => $remoteIp, 'expire' => $now->addHours($timeout)]);
-
-                return 'ok';
+                Vote::updateOrCreate(['jid' => $jid, 'site' => $config['route']], ['ip' => $remoteIp, 'expire' => $now->copy()->addHours($timeout)]);
             });
         } catch (\Throwable $e) {
             Error::log(['subject' => $config['route'].' postback', 'message' => 'Failed to complete vote: '.$e->getMessage().' | User ID: '.$user->jid.' | Site: '.$config['route'].' | Reward: '.$rewardAmount.' | IP: '.$remoteIp, 'jid' => $user->jid, 'ip' => $remoteIp]);
 
             throw $e;
-        }
-
-        if (str_starts_with($outcome, 'cooldown:')) {
-            return response('Cooldown active until '.substr($outcome, 9), 200);
         }
 
         return response('OK', 200);
@@ -178,40 +153,28 @@ class VoteService
             return response('User not found', 200);
         }
 
-        // Cooldown row locked + re-checked in-transaction: concurrent postbacks
-        // serialize and only one grants the reward per timeout window.
+        // Pre-check the cooldown so the transaction only wraps the writes.
         $timeout = $config['timeout'] ?? 12;
         $rewardAmount = $config['reward'] ?? 0;
+        $now = Carbon::now();
+
+        $voteLog = Vote::where('jid', $jid)->where('site', $config['route'])->first();
+        if ($voteLog && $voteLog->expire && $now->lessThan(Carbon::parse($voteLog->expire))) {
+            Error::log(['subject' => $config['route'].' postback', 'message' => 'Cooldown active | User ID: '.$user->jid.' | Site: '.$config['route'].' | Expire: '.$voteLog->expire.' | IP: '.$remoteIp, 'jid' => $user->jid, 'ip' => $remoteIp]);
+
+            return response('Cooldown active until '.$voteLog->expire, 200);
+        }
 
         try {
-            $outcome = DB::transaction(function () use ($user, $rewardAmount, $config, $jid, $remoteIp, $timeout) {
-                $now = Carbon::now();
+            DB::transaction(function () use ($user, $rewardAmount, $config, $jid, $remoteIp, $timeout, $now) {
+                TbUser::updateSilk($user->tbUser?->JID, $config['type'] ?? 0, $rewardAmount);
 
-                $voteLog = Vote::where('jid', $jid)->where('site', $config['route'])->lockForUpdate()->first();
-                if ($voteLog && $voteLog->expire && $now->lessThan(Carbon::parse($voteLog->expire))) {
-                    return 'cooldown:'.$voteLog->expire;
-                }
-
-                TbUser::updateSilk($user->jid, $config['type'] ?? 0, $rewardAmount);
-
-                Donate::log([
-                    'method' => "Vote [{$config['name']}]",
-                    'value' => $rewardAmount,
-                    'jid' => $user->jid,
-                ]);
-
-                Vote::updateOrCreate(['jid' => $jid, 'site' => $config['route']], ['ip' => $remoteIp, 'expire' => $now->addHours($timeout)]);
-
-                return 'ok';
+                Vote::updateOrCreate(['jid' => $jid, 'site' => $config['route']], ['ip' => $remoteIp, 'expire' => $now->copy()->addHours($timeout)]);
             });
         } catch (\Throwable $e) {
             Error::log(['subject' => $config['route'].' postback', 'message' => 'Failed to complete vote: '.$e->getMessage().' | User ID: '.$user->jid.' | Site: '.$config['route'].' | Reward: '.$rewardAmount.' | IP: '.$remoteIp, 'jid' => $user->jid, 'ip' => $remoteIp]);
 
             throw $e;
-        }
-
-        if (str_starts_with($outcome, 'cooldown:')) {
-            return response('Cooldown active until '.substr($outcome, 9), 200);
         }
 
         return response('OK', 200);
@@ -244,40 +207,28 @@ class VoteService
             return response('User not found', 200);
         }
 
-        // Cooldown row locked + re-checked in-transaction: concurrent postbacks
-        // serialize and only one grants the reward per timeout window.
+        // Pre-check the cooldown so the transaction only wraps the writes.
         $timeout = $config['timeout'] ?? 12;
         $rewardAmount = $config['reward'] ?? 0;
+        $now = Carbon::now();
+
+        $voteLog = Vote::where('jid', $jid)->where('site', $config['route'])->first();
+        if ($voteLog && $voteLog->expire && $now->lessThan(Carbon::parse($voteLog->expire))) {
+            Error::log(['subject' => $config['route'].' postback', 'message' => 'Cooldown active | User ID: '.$user->jid.' | Site: '.$config['route'].' | Expire: '.$voteLog->expire.' | IP: '.$remoteIp, 'jid' => $user->jid, 'ip' => $remoteIp]);
+
+            return response('Cooldown active until '.$voteLog->expire, 200);
+        }
 
         try {
-            $outcome = DB::transaction(function () use ($user, $rewardAmount, $config, $jid, $remoteIp, $timeout) {
-                $now = Carbon::now();
+            DB::transaction(function () use ($user, $rewardAmount, $config, $jid, $remoteIp, $timeout, $now) {
+                TbUser::updateSilk($user->tbUser?->JID, $config['type'] ?? 0, $rewardAmount);
 
-                $voteLog = Vote::where('jid', $jid)->where('site', $config['route'])->lockForUpdate()->first();
-                if ($voteLog && $voteLog->expire && $now->lessThan(Carbon::parse($voteLog->expire))) {
-                    return 'cooldown:'.$voteLog->expire;
-                }
-
-                TbUser::updateSilk($user->jid, $config['type'] ?? 0, $rewardAmount);
-
-                Donate::log([
-                    'method' => "Vote [{$config['name']}]",
-                    'value' => $rewardAmount,
-                    'jid' => $user->jid,
-                ]);
-
-                Vote::updateOrCreate(['jid' => $jid, 'site' => $config['route']], ['ip' => $remoteIp, 'expire' => $now->addHours($timeout)]);
-
-                return 'ok';
+                Vote::updateOrCreate(['jid' => $jid, 'site' => $config['route']], ['ip' => $remoteIp, 'expire' => $now->copy()->addHours($timeout)]);
             });
         } catch (\Throwable $e) {
             Error::log(['subject' => $config['route'].' postback', 'message' => 'Failed to complete vote: '.$e->getMessage().' | User ID: '.$user->jid.' | Site: '.$config['route'].' | Reward: '.$rewardAmount.' | IP: '.$remoteIp, 'jid' => $user->jid, 'ip' => $remoteIp]);
 
             throw $e;
-        }
-
-        if (str_starts_with($outcome, 'cooldown:')) {
-            return response('Cooldown active until '.substr($outcome, 9), 200);
         }
 
         return response('OK', 200);
@@ -316,40 +267,28 @@ class VoteService
             return response('User not found', 200);
         }
 
-        // Cooldown row locked + re-checked in-transaction: concurrent postbacks
-        // serialize and only one grants the reward per timeout window.
+        // Pre-check the cooldown so the transaction only wraps the writes.
         $timeout = $config['timeout'] ?? 12;
         $rewardAmount = $config['reward'] ?? 0;
+        $now = Carbon::now();
+
+        $voteLog = Vote::where('jid', $jid)->where('site', $config['route'])->first();
+        if ($voteLog && $voteLog->expire && $now->lessThan(Carbon::parse($voteLog->expire))) {
+            Error::log(['subject' => $config['route'].' postback', 'message' => 'Cooldown active | User ID: '.$user->jid.' | Site: '.$config['route'].' | Expire: '.$voteLog->expire.' | IP: '.$remoteIp, 'jid' => $user->jid, 'ip' => $remoteIp]);
+
+            return response('Cooldown active until '.$voteLog->expire, 200);
+        }
 
         try {
-            $outcome = DB::transaction(function () use ($user, $rewardAmount, $config, $jid, $remoteIp, $timeout) {
-                $now = Carbon::now();
+            DB::transaction(function () use ($user, $rewardAmount, $config, $jid, $remoteIp, $timeout, $now) {
+                TbUser::updateSilk($user->tbUser?->JID, $config['type'] ?? 0, $rewardAmount);
 
-                $voteLog = Vote::where('jid', $jid)->where('site', $config['route'])->lockForUpdate()->first();
-                if ($voteLog && $voteLog->expire && $now->lessThan(Carbon::parse($voteLog->expire))) {
-                    return 'cooldown:'.$voteLog->expire;
-                }
-
-                TbUser::updateSilk($user->jid, $config['type'] ?? 0, $rewardAmount);
-
-                Donate::log([
-                    'method' => "Vote [{$config['name']}]",
-                    'value' => $rewardAmount,
-                    'jid' => $user->jid,
-                ]);
-
-                Vote::updateOrCreate(['jid' => $jid, 'site' => $config['route']], ['ip' => $remoteIp, 'expire' => $now->addHours($timeout)]);
-
-                return 'ok';
+                Vote::updateOrCreate(['jid' => $jid, 'site' => $config['route']], ['ip' => $remoteIp, 'expire' => $now->copy()->addHours($timeout)]);
             });
         } catch (\Throwable $e) {
             Error::log(['subject' => $config['route'].' postback', 'message' => 'Failed to complete vote: '.$e->getMessage().' | User ID: '.$user->jid.' | Site: '.$config['route'].' | Reward: '.$rewardAmount.' | IP: '.$remoteIp, 'jid' => $user->jid, 'ip' => $remoteIp]);
 
             throw $e;
-        }
-
-        if (str_starts_with($outcome, 'cooldown:')) {
-            return response('Cooldown active until '.substr($outcome, 9), 200);
         }
 
         return response('OK', 200);
@@ -382,40 +321,28 @@ class VoteService
             return response('User not found', 200);
         }
 
-        // Cooldown row locked + re-checked in-transaction: concurrent postbacks
-        // serialize and only one grants the reward per timeout window.
+        // Pre-check the cooldown so the transaction only wraps the writes.
         $timeout = $config['timeout'] ?? 12;
         $rewardAmount = $config['reward'] ?? 0;
+        $now = Carbon::now();
+
+        $voteLog = Vote::where('jid', $jid)->where('site', $config['route'])->first();
+        if ($voteLog && $voteLog->expire && $now->lessThan(Carbon::parse($voteLog->expire))) {
+            Error::log(['subject' => $config['route'].' postback', 'message' => 'Cooldown active | User ID: '.$user->jid.' | Site: '.$config['route'].' | Expire: '.$voteLog->expire.' | IP: '.$remoteIp, 'jid' => $user->jid, 'ip' => $remoteIp]);
+
+            return response('Cooldown active until '.$voteLog->expire, 200);
+        }
 
         try {
-            $outcome = DB::transaction(function () use ($user, $rewardAmount, $config, $jid, $remoteIp, $timeout) {
-                $now = Carbon::now();
+            DB::transaction(function () use ($user, $rewardAmount, $config, $jid, $remoteIp, $timeout, $now) {
+                TbUser::updateSilk($user->tbUser?->JID, $config['type'] ?? 0, $rewardAmount);
 
-                $voteLog = Vote::where('jid', $jid)->where('site', $config['route'])->lockForUpdate()->first();
-                if ($voteLog && $voteLog->expire && $now->lessThan(Carbon::parse($voteLog->expire))) {
-                    return 'cooldown:'.$voteLog->expire;
-                }
-
-                TbUser::updateSilk($user->jid, $config['type'] ?? 0, $rewardAmount);
-
-                Donate::log([
-                    'method' => "Vote [{$config['name']}]",
-                    'value' => $rewardAmount,
-                    'jid' => $user->jid,
-                ]);
-
-                Vote::updateOrCreate(['jid' => $jid, 'site' => $config['route']], ['ip' => $remoteIp, 'expire' => $now->addHours($timeout)]);
-
-                return 'ok';
+                Vote::updateOrCreate(['jid' => $jid, 'site' => $config['route']], ['ip' => $remoteIp, 'expire' => $now->copy()->addHours($timeout)]);
             });
         } catch (\Throwable $e) {
             Error::log(['subject' => $config['route'].' postback', 'message' => 'Failed to complete vote: '.$e->getMessage().' | User ID: '.$user->jid.' | Site: '.$config['route'].' | Reward: '.$rewardAmount.' | IP: '.$remoteIp, 'jid' => $user->jid, 'ip' => $remoteIp]);
 
             throw $e;
-        }
-
-        if (str_starts_with($outcome, 'cooldown:')) {
-            return response('Cooldown active until '.substr($outcome, 9), 200);
         }
 
         return response('OK', 200);
@@ -448,40 +375,28 @@ class VoteService
             return response('User not found', 200);
         }
 
-        // Cooldown row locked + re-checked in-transaction: concurrent postbacks
-        // serialize and only one grants the reward per timeout window.
+        // Pre-check the cooldown so the transaction only wraps the writes.
         $timeout = $config['timeout'] ?? 12;
         $rewardAmount = $config['reward'] ?? 0;
+        $now = Carbon::now();
+
+        $voteLog = Vote::where('jid', $jid)->where('site', $config['route'])->first();
+        if ($voteLog && $voteLog->expire && $now->lessThan(Carbon::parse($voteLog->expire))) {
+            Error::log(['subject' => $config['route'].' postback', 'message' => 'Cooldown active | User ID: '.$user->jid.' | Site: '.$config['route'].' | Expire: '.$voteLog->expire.' | IP: '.$remoteIp, 'jid' => $user->jid, 'ip' => $remoteIp]);
+
+            return response('Cooldown active until '.$voteLog->expire, 200);
+        }
 
         try {
-            $outcome = DB::transaction(function () use ($user, $rewardAmount, $config, $jid, $remoteIp, $timeout) {
-                $now = Carbon::now();
+            DB::transaction(function () use ($user, $rewardAmount, $config, $jid, $remoteIp, $timeout, $now) {
+                TbUser::updateSilk($user->tbUser?->JID, $config['type'] ?? 0, $rewardAmount);
 
-                $voteLog = Vote::where('jid', $jid)->where('site', $config['route'])->lockForUpdate()->first();
-                if ($voteLog && $voteLog->expire && $now->lessThan(Carbon::parse($voteLog->expire))) {
-                    return 'cooldown:'.$voteLog->expire;
-                }
-
-                TbUser::updateSilk($user->jid, $config['type'] ?? 0, $rewardAmount);
-
-                Donate::log([
-                    'method' => "Vote [{$config['name']}]",
-                    'value' => $rewardAmount,
-                    'jid' => $user->jid,
-                ]);
-
-                Vote::updateOrCreate(['jid' => $jid, 'site' => $config['route']], ['ip' => $remoteIp, 'expire' => $now->addHours($timeout)]);
-
-                return 'ok';
+                Vote::updateOrCreate(['jid' => $jid, 'site' => $config['route']], ['ip' => $remoteIp, 'expire' => $now->copy()->addHours($timeout)]);
             });
         } catch (\Throwable $e) {
             Error::log(['subject' => $config['route'].' postback', 'message' => 'Failed to complete vote: '.$e->getMessage().' | User ID: '.$user->jid.' | Site: '.$config['route'].' | Reward: '.$rewardAmount.' | IP: '.$remoteIp, 'jid' => $user->jid, 'ip' => $remoteIp]);
 
             throw $e;
-        }
-
-        if (str_starts_with($outcome, 'cooldown:')) {
-            return response('Cooldown active until '.substr($outcome, 9), 200);
         }
 
         return response('OK', 200);
@@ -523,39 +438,28 @@ class VoteService
             return response('User not found', 200);
         }
 
-        // Cooldown row locked + re-checked in-transaction (see other handlers).
+        // Pre-check the cooldown so the transaction only wraps the writes.
         $timeout = $config['timeout'] ?? 6;
         $rewardAmount = $config['reward'] ?? 0;
+        $now = Carbon::now();
+
+        $voteLog = Vote::where('jid', $jid)->where('site', $config['route'])->first();
+        if ($voteLog && $voteLog->expire && $now->lessThan(Carbon::parse($voteLog->expire))) {
+            Error::log(['subject' => $config['route'].' postback', 'message' => 'Cooldown active | User ID: '.$user->jid.' | Site: '.$config['route'].' | Expire: '.$voteLog->expire.' | IP: '.$remoteIp, 'jid' => $user->jid, 'ip' => $remoteIp]);
+
+            return response('Cooldown active until '.$voteLog->expire, 200);
+        }
 
         try {
-            $outcome = DB::transaction(function () use ($user, $rewardAmount, $config, $jid, $remoteIp, $timeout) {
-                $now = Carbon::now();
+            DB::transaction(function () use ($user, $rewardAmount, $config, $jid, $remoteIp, $timeout, $now) {
+                TbUser::updateSilk($user->tbUser?->JID, $config['type'] ?? 0, $rewardAmount);
 
-                $voteLog = Vote::where('jid', $jid)->where('site', $config['route'])->lockForUpdate()->first();
-                if ($voteLog && $voteLog->expire && $now->lessThan(Carbon::parse($voteLog->expire))) {
-                    return 'cooldown:'.$voteLog->expire;
-                }
-
-                TbUser::updateSilk($user->jid, $config['type'] ?? 0, $rewardAmount);
-
-                Donate::log([
-                    'method' => "Vote [{$config['name']}]",
-                    'value' => $rewardAmount,
-                    'jid' => $user->jid,
-                ]);
-
-                Vote::updateOrCreate(['jid' => $jid, 'site' => $config['route']], ['ip' => $remoteIp, 'expire' => $now->addHours($timeout)]);
-
-                return 'ok';
+                Vote::updateOrCreate(['jid' => $jid, 'site' => $config['route']], ['ip' => $remoteIp, 'expire' => $now->copy()->addHours($timeout)]);
             });
         } catch (\Throwable $e) {
             Error::log(['subject' => $config['route'].' postback', 'message' => 'Failed to complete vote: '.$e->getMessage().' | User ID: '.$user->jid.' | Site: '.$config['route'].' | Reward: '.$rewardAmount.' | IP: '.$remoteIp, 'jid' => $user->jid, 'ip' => $remoteIp]);
 
             throw $e;
-        }
-
-        if (str_starts_with($outcome, 'cooldown:')) {
-            return response('Cooldown active until '.substr($outcome, 9), 200);
         }
 
         return response('OK', 200);

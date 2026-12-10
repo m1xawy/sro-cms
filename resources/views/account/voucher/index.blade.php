@@ -56,13 +56,13 @@
                                     <td>{{ $key + 1 }}</td>
                                     <td>{{ $row->code }}</td>
                                     <td>{{ $row->amount }}</td>
-                                    <td>{{ $row->type == 0 ? 'Normal' : 'Premium' }}</td>
+                                    <td>{{ $row->type_name }}</td>
                                     <td>{{ $row->updated_at ? $row->updated_at->format('Y-m-d H:i:s') : 'N/N' }}</td>
                                     <td>
-                                        @if($row->status)
-                                            <span class="text-success">Success<span>
+                                        @if($row->status === \App\Models\Voucher::STATUS_USED)
+                                            <span class="text-success">{{ $row->status }}</span>
                                         @else
-                                            <span class="text-danger">Failed</span>
+                                            <span class="text-muted">{{ $row->status }}</span>
                                         @endif
                                     </td>
                                 </tr>

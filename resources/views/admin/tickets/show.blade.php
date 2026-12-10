@@ -18,7 +18,7 @@
         @foreach($data as $row)
             <div class="card mb-2 {{ $row->type == 'player' ? 'text-end' : 'text-start' }}">
                 <div class="card-body">
-                    <strong>{{ $row->type == 'player' ? $row->user->username : 'Admin' }}:</strong>
+                    <strong>{{ $row->type == 'player' ? ($row->user?->username ?? 'Unknown') : 'Admin' }}:</strong>
                     <p>{{ $row->message }}</p>
                     <small class="text-muted">{{ $row->created_at->format('Y-m-d H:i') }}</small>
                 </div>

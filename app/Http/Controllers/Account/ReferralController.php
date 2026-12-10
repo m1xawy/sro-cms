@@ -82,12 +82,12 @@ class ReferralController extends Controller
                     $user->invitesCreated()->whereNotNull('invited_jid')->update(['points' => 0]);
 
                     Donate::log([
-                        'method' => 'Voucher',
+                        'method' => 'Referral',
                         'value' => $totalPoints,
                         'jid' => $user->jid,
                     ]);
 
-                    TbUser::updateSilk($user->jid, $rewardType, $totalPoints);
+                    TbUser::updateSilk($user->tbUser?->JID, $rewardType, $totalPoints);
 
                     return $totalPoints;
                 });

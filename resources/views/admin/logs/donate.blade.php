@@ -14,13 +14,13 @@
             <div class="col-lg-2">
                 <select name="method_type" class="form-select">
                     <option value="">All Methods</option>
-                    <option value="AdminPanel" {{ request('method') == 'AdminPanel' ? 'selected' : '' }}>AdminPanel</option>
-                    <option value="Voucher" {{ request('method') == 'Voucher' ? 'selected' : '' }}>Voucher</option>
-                    <option value="Referral" {{ request('method') == 'Referral' ? 'selected' : '' }}>Referral</option>
-                    <option value="Vote" {{ request('method') == 'Vote' ? 'selected' : '' }}>Vote</option>
+                    <option value="AdminPanel" {{ request('method_type') == 'AdminPanel' ? 'selected' : '' }}>AdminPanel</option>
+                    <option value="Voucher" {{ request('method_type') == 'Voucher' ? 'selected' : '' }}>Voucher</option>
+                    <option value="Referral" {{ request('method_type') == 'Referral' ? 'selected' : '' }}>Referral</option>
+                    <option value="Vote" {{ request('method_type') == 'Vote' ? 'selected' : '' }}>Vote</option>
 
                     @foreach(config('donate') as $key => $method)
-                        <option value="{{ $method['name'] }}" {{ request('method') == $method['name'] ? 'selected' : '' }}>{{ $method['name'] }}</option>
+                        <option value="{{ $method['name'] }}" {{ request('method_type') == $method['name'] ? 'selected' : '' }}>{{ $method['name'] }}</option>
                     @endforeach
                 </select>
             </div>
@@ -28,8 +28,8 @@
                 <select name="status" class="form-select">
                     <option value="">All Statuses</option>
                     <option value="pending" {{ request('status') == 'pending' ? 'selected' : '' }}>Pending</option>
-                    <option value="true" {{ request('status') == 'true' ? 'selected' : '' }}>Completed</option>
-                    <option value="false" {{ request('status') == 'false' ? 'selected' : '' }}>Failed</option>
+                    <option value="success" {{ request('status') == 'success' ? 'selected' : '' }}>Completed</option>
+                    <option value="failed" {{ request('status') == 'failed' ? 'selected' : '' }}>Failed</option>
                 </select>
             </div>
             <div class="col-lg-2">
@@ -66,7 +66,7 @@
                         <td>{{ $row->ip }}</td>
                         <td>{{ $row->amount }}</td>
                         <td>{{ $row->value }}</td>
-                        <td>{{ $row->updated_at->format('Y-m-d H:i:s') }}</td>
+                        <td>{{ $row->updated_at?->format('Y-m-d H:i:s') }}</td>
                         <td>{{ $row->status }}</td>
                     </tr>
                 @empty

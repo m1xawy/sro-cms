@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 class Setting extends Model
 {
@@ -13,7 +14,7 @@ class Setting extends Model
      *
      * @var bool
      */
-    public $timestamps  = false;
+    public $timestamps = false;
 
     /**
      * Indicates if the IDs are auto-incrementing.
@@ -34,7 +35,7 @@ class Setting extends Model
      *
      * @var string
      */
-    protected $keyType    = 'string';
+    protected $keyType = 'string';
 
     /**
      * The attributes that are mass assignable.
@@ -43,85 +44,101 @@ class Setting extends Model
      */
     protected $fillable = ['key', 'value'];
 
-    /*
-    |--------------------------------------------------------------------------
-    | Cache Keys
-    |--------------------------------------------------------------------------
-    */
+    // ---------------------------------------------------------------------
+    // Lifecycle
+    // ---------------------------------------------------------------------
 
-    protected static function itemCacheKey(string $key): string
+    /**
+     * Invalidate the item and aggregate caches whenever a setting changes.
+     */
+    protected static function booted()
     {
-        return "setting_{$key}";
+        static::saved(function (self $setting) {
+            Cache::forget("setting_{$setting->key}");
+            Cache::forget('settings_all');
+
+            if ($setting->wasChanged('key') && $setting->getOriginal('key')) {
+                Cache::forget("setting_{$setting->getOriginal('key')}");
+            }
+        });
+
+        static::deleted(function (self $setting) {
+            Cache::forget("setting_{$setting->key}");
+            Cache::forget('settings_all');
+        });
     }
 
-    protected static function allCacheKey(): string
-    {
-        return 'settings_all';
-    }
+    // ---------------------------------------------------------------------
+    // Static write
+    // ---------------------------------------------------------------------
 
-    /*
-    |--------------------------------------------------------------------------
-    | Getters
-    |--------------------------------------------------------------------------
-    */
-
-    public static function get(string $key, mixed $default = null): mixed
+    /**
+     * Store or update a single setting value.
+     */
+    public static function set(string $key, mixed $value): self
     {
-        return Cache::rememberForever(
-            static::itemCacheKey($key),
-            fn () => optional(static::where('key', $key)->first())->value ?? $default
+        return static::updateOrCreate(
+            ['key' => $key],
+            ['value' => is_array($value) ? json_encode($value) : $value]
         );
     }
 
+    /**
+     * Store or update multiple settings atomically.
+     *
+     * @param  array<string, mixed>  $items
+     */
+    public static function saveMany(array $items): void
+    {
+        DB::transaction(function () use ($items) {
+            foreach ($items as $key => $value) {
+                static::updateOrCreate(
+                    ['key' => $key],
+                    ['value' => is_array($value) ? json_encode($value) : $value]
+                );
+            }
+        });
+    }
+
+    // ---------------------------------------------------------------------
+    // Static read
+    // ---------------------------------------------------------------------
+
+    /**
+     * Retrieve a single setting value, falling back to the given default.
+     */
+    public static function get(string $key, mixed $default = null): mixed
+    {
+        return Cache::rememberForever(
+            "setting_{$key}",
+            fn () => static::where('key', $key)->value('value') ?? $default
+        );
+    }
+
+    /**
+     * Cached key/value map of every setting.
+     */
     public static function cached(): Collection
     {
         return Cache::rememberForever(
-            static::allCacheKey(),
+            'settings_all',
             fn () => static::pluck('value', 'key')
         );
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | Setters
-    |--------------------------------------------------------------------------
-    */
+    // ---------------------------------------------------------------------
+    // Cache helpers
+    // ---------------------------------------------------------------------
 
-    public static function set(string $key, mixed $value): self
-    {
-        $setting = static::updateOrCreate(
-            ['key' => $key],
-            ['value' => is_array($value) ? json_encode($value) : $value]
-        );
-
-        Cache::forget(static::itemCacheKey($key));
-        Cache::forget(static::allCacheKey());
-
-        return $setting;
-    }
-
-    public static function saveMany(array $items): void
-    {
-        foreach ($items as $key => $value) {
-            static::updateOrCreate(
-                ['key' => $key],
-                ['value' => is_array($value) ? json_encode($value) : $value]
-            );
-
-            Cache::forget(static::itemCacheKey($key));
-        }
-
-        Cache::forget(static::allCacheKey());
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | Cache Helpers
-    |--------------------------------------------------------------------------
-    */
-
+    /**
+     * Clear every cached setting value.
+     */
     public static function flushCache(): void
     {
-        Cache::forget(static::allCacheKey());
+        foreach (static::query()->pluck('key') as $key) {
+            Cache::forget("setting_{$key}");
+        }
+
+        Cache::forget('settings_all');
     }
 }

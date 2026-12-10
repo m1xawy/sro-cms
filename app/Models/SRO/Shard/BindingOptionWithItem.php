@@ -48,7 +48,7 @@ class BindingOptionWithItem extends Model
      * Binding options attached to an item, cached per item DB ID.
      *
      * @param  int|string  $ItemDBID
-     * @return array<int, array<string, mixed>>
+     * @return \Illuminate\Database\Eloquent\Collection<int, static>
      */
     public static function getBindingOption($ItemDBID)
     {

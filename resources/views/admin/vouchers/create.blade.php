@@ -37,7 +37,7 @@
                 <label for="type" class="col-lg-2 col-form-label text-md-end">{{ __('Type') }}</label>
 
                 <div class="col-lg-10">
-                    <select class="form-select @error('amount') is-invalid @enderror" name="type" aria-label="Default select example">
+                    <select class="form-select @error('type') is-invalid @enderror" name="type" aria-label="Default select example">
                         @if(config('global.server.version') === 'vSRO')
                             <option value="0">Normal</option>
                             <option value="1">Gift</option>
@@ -60,7 +60,7 @@
                 <label for="valid_date" class="col-lg-2 col-form-label text-md-end">{{ __('Valid Date At') }}</label>
 
                 <div class="col-lg-10">
-                    <input id="valid_date" type="datetime-local" class="form-control @error('valid_date') is-invalid @enderror" name="valid_date" value="{{ old('valid_date', now()->format('Y-m-d')) }}" required>
+                    <input id="valid_date" type="datetime-local" class="form-control @error('valid_date') is-invalid @enderror" name="valid_date" value="{{ old('valid_date', now()->format('Y-m-d\TH:i')) }}" required>
 
                     @error('valid_date')
                     <span class="invalid-feedback" role="alert">

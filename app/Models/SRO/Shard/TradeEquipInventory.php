@@ -42,7 +42,7 @@ class TradeEquipInventory extends Model
      */
     protected $fillable = [
         'CharID',
-        'slot',
+        'Slot',
         'ItemID',
     ];
 

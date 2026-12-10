@@ -3,9 +3,8 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
 use App\Models\News;
-use Illuminate\Support\Str;
+use Illuminate\Http\Request;
 use Mews\Purifier\Facades\Purifier;
 
 class NewsController extends Controller
@@ -30,10 +29,12 @@ class NewsController extends Controller
             'image' => 'nullable|string|max:2048',
             'published_at' => 'required|date',
             'content' => 'required|string',
+            'active' => 'sometimes|boolean',
         ]);
 
         $validated['author_id'] = auth()->id();
-        $validated['slug'] = ($base = Str::slug($validated['title'])) . (News::where('slug', $base)->exists() ? '-' . (News::where('slug', 'like', $base . '-%')->count() + 1) : '');
+        $validated['active'] = $request->boolean('active');
+        $validated['slug'] = News::uniqueSlug($validated['title']);
         $validated['content'] = Purifier::clean($validated['content'], 'full');
 
         News::create($validated);
@@ -54,10 +55,13 @@ class NewsController extends Controller
             'image' => 'nullable|string|max:2048',
             'published_at' => 'required|date',
             'content' => 'required|string',
+            'active' => 'sometimes|boolean',
         ]);
 
+        $validated['active'] = $request->boolean('active');
+
         if ($validated['title'] !== $news->title) {
-            $validated['slug'] = ($base = Str::slug($validated['title'])) . (News::where('slug', $base)->where('id', '!=', $news->id)->exists() ? '-' . (News::where('slug', 'like', $base . '-%')->where('id', '!=', $news->id)->count() + 1) : '');
+            $validated['slug'] = News::uniqueSlug($validated['title'], $news->id);
         }
 
         $validated['content'] = Purifier::clean($validated['content'], 'full');

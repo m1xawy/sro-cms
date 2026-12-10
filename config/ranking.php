@@ -215,59 +215,59 @@ return [
     'skill_mastery' => [
         257 => [
             "name" => "Blade",
-            "image" => "images/sro/skillmastery/china/mastery_sword.png"
+            "image" => "images/skillmastery/china/mastery_sword.png"
         ],
         258 => [
             "name" => "Glavie",
-            "image" => "images/sro/skillmastery/china/mastery_spear.png"
+            "image" => "images/skillmastery/china/mastery_spear.png"
         ],
         259 => [
             "name" => "Bow",
-            "image" => "images/sro/skillmastery/china/mastery_bow.png"
+            "image" => "images/skillmastery/china/mastery_bow.png"
         ],
         273 => [
             "name" => "Cold",
-            "image" => "images/sro/skillmastery/china/mastery_cold.png"
+            "image" => "images/skillmastery/china/mastery_cold.png"
         ],
         274 => [
             "name" => "Lightning",
-            "image" => "images/sro/skillmastery/china/mastery_lightning.png"
+            "image" => "images/skillmastery/china/mastery_lightning.png"
         ],
         275 => [
             "name" => "Fire",
-            "image" => "images/sro/skillmastery/china/mastery_fire.png"
+            "image" => "images/skillmastery/china/mastery_fire.png"
         ],
         276 => [
             "name" => "Force",
-            "image" => "images/sro/skillmastery/china/mastery_gigong.png"
+            "image" => "images/skillmastery/china/mastery_gigong.png"
         ],
         277 => [
             "name" => "Recovery",
-            "image" => "images/sro/skillmastery/china/mastery_water.png"
+            "image" => "images/skillmastery/china/mastery_water.png"
         ],
         513 => [
             "name" => "Warrior",
-            "image" => "images/sro/skillmastery/europe/eu_warrior.png"
+            "image" => "images/skillmastery/europe/eu_warrior.png"
         ],
         514 => [
             "name" => "Wizard",
-            "image" => "images/sro/skillmastery/europe/eu_wizard.png"
+            "image" => "images/skillmastery/europe/eu_wizard.png"
         ],
         515 => [
             "name" => "Rogue",
-            "image" => "images/sro/skillmastery/europe/eu_rog.png"
+            "image" => "images/skillmastery/europe/eu_rog.png"
         ],
         516 => [
             "name" => "Warlock",
-            "image" => "images/sro/skillmastery/europe/eu_warlock.png"
+            "image" => "images/skillmastery/europe/eu_warlock.png"
         ],
         517 => [
             "name" => "Bard",
-            "image" => "images/sro/skillmastery/europe/eu_bard.png"
+            "image" => "images/skillmastery/europe/eu_bard.png"
         ],
         518 => [
             "name" => "Cleric",
-            "image" => "images/sro/skillmastery/europe/eu_cleric.png"
+            "image" => "images/skillmastery/europe/eu_cleric.png"
         ],
     ],
     'top_image' => [

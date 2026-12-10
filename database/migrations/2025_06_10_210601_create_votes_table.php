@@ -14,6 +14,7 @@ return new class extends Migration
         Schema::create('votes', function (Blueprint $table) {
             $table->id();
             $table->integer('jid');
+            $table->unique(['jid', 'site']);
             $table->string('site')->nullable();
             $table->string('ip')->nullable();
             $table->string('fingerprint')->nullable();

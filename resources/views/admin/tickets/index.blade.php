@@ -29,7 +29,7 @@
                     <tr>
                         <td>#{{ $row->id }}</td>
                         <td>{{ $row->subject }}</td>
-                        <td>{{ $row->user->username }}</td>
+                        <td>{{ $row->user?->username ?? 'Unknown' }}</td>
                         <td>{{ config('global.tickets.categories')[$row->category] ?? $row->category }}</td>
                         <td>
                             @if(!$row->status)

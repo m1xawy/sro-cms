@@ -162,7 +162,7 @@ class DonateService
 
         try {
             DB::transaction(function () use ($user, $package, $order) {
-                TbUser::updateSilk($user->jid, $package['type'], $package['value']);
+                TbUser::updateSilk($user->tbUser?->JID, $package['type'], $package['value']);
                 Donate::log(['method' => 'PayPal', 'transaction_id' => $order['id'], 'status' => 'success', 'amount' => $package['price'], 'type' => $package['type'], 'value' => $package['value'], 'jid' => $user->jid]);
             });
         } catch (\Throwable $e) {
@@ -313,7 +313,7 @@ class DonateService
 
         try {
             DB::transaction(function () use ($user, $package, $donate) {
-                TbUser::updateSilk($user->jid, $package['type'], $package['value']);
+                TbUser::updateSilk($user->tbUser?->JID, $package['type'], $package['value']);
                 $donate->update(['status' => 'success']);
             });
         } catch (\Throwable $e) {
@@ -446,7 +446,7 @@ class DonateService
 
         try {
             DB::transaction(function () use ($user, $package, $donate) {
-                TbUser::updateSilk($user->jid, $package['type'], $package['value']);
+                TbUser::updateSilk($user->tbUser?->JID, $package['type'], $package['value']);
                 $donate->update(['status' => 'success']);
             });
         } catch (\Throwable $e) {
@@ -612,7 +612,7 @@ class DonateService
 
         try {
             DB::transaction(function () use ($user, $package, $donate) {
-                TbUser::updateSilk($user->jid, $package['type'], $package['value']);
+                TbUser::updateSilk($user->tbUser?->JID, $package['type'], $package['value']);
                 $donate->update(['status' => 'success']);
             });
         } catch (\Throwable $e) {
@@ -684,7 +684,7 @@ class DonateService
 
         try {
             DB::transaction(function () use ($user, $package, $providerOrderId) {
-                TbUser::updateSilk($user->jid, $package['type'], $package['value']);
+                TbUser::updateSilk($user->tbUser?->JID, $package['type'], $package['value']);
                 Donate::log(['method' => 'MaxiCard', 'transaction_id' => $providerOrderId, 'status' => 'success', 'amount' => $package['price'], 'type' => $package['type'], 'value' => $package['value'], 'jid' => $user->jid]);
             });
         } catch (\Illuminate\Database\QueryException $e) {
@@ -743,7 +743,7 @@ class DonateService
 
         try {
             DB::transaction(function () use ($user, $package, $transactionId) {
-                TbUser::updateSilk($user->jid, $package['type'], $package['value']);
+                TbUser::updateSilk($user->tbUser?->JID, $package['type'], $package['value']);
                 Donate::log(['method' => 'HipoCard', 'transaction_id' => $transactionId, 'status' => 'success', 'amount' => $package['price'], 'type' => $package['type'], 'value' => $package['value'], 'jid' => $user->jid]);
             });
         } catch (\Illuminate\Database\QueryException $e) {
@@ -872,7 +872,7 @@ class DonateService
 
         try {
             DB::transaction(function () use ($user, $package, $donate, $data) {
-                TbUser::updateSilk($user->jid, $package['type'], $package['value']);
+                TbUser::updateSilk($user->tbUser?->JID, $package['type'], $package['value']);
                 $donate->update(['status' => 'success', 'transaction_id' => (string) ($data['transaction_id'] ?? ''),]);
             });
         } catch (\Throwable $e) {

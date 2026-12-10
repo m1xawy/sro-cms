@@ -6,9 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Donate;
 use App\Models\SRO\Account\TbUser;
 use App\Models\Voucher;
-use Carbon\Carbon;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class VoucherController extends Controller
@@ -37,7 +35,7 @@ class VoucherController extends Controller
             DB::transaction(function () use ($code, $user) {
                 $voucher = Voucher::where('code', $code)->lockForUpdate()->first();
 
-                if (!$voucher) {
+                if (! $voucher) {
                     throw new \RuntimeException('Invalid voucher code.');
                 }
 
@@ -45,19 +43,19 @@ class VoucherController extends Controller
                     throw new \RuntimeException('You have already redeemed this voucher.');
                 }
 
-                if ($voucher->status == 'Disabled') {
+                if ($voucher->status === Voucher::STATUS_DISABLED) {
                     throw new \RuntimeException('Invalid voucher code.');
                 }
 
-                if ($voucher->status == 'Used') {
+                if ($voucher->status === Voucher::STATUS_USED) {
                     throw new \RuntimeException('This voucher has already been used.');
                 }
 
-                if ($voucher->valid_date && Carbon::now()->greaterThan($voucher->valid_date)) {
+                if ($voucher->valid_date?->isPast()) {
                     throw new \RuntimeException('This voucher has expired.');
                 }
 
-                TbUser::updateSilk($user->jid, $voucher->type, $voucher->amount);
+                TbUser::updateSilk($user->tbUser?->JID, $voucher->type, $voucher->amount);
 
                 Donate::log([
                     'method' => 'Voucher',
@@ -65,13 +63,11 @@ class VoucherController extends Controller
                     'jid' => $user->jid,
                 ]);
 
-                $voucher->update(['jid' => $user->jid, 'status' => 'Used']);
+                $voucher->update(['jid' => $user->jid, 'status' => Voucher::STATUS_USED]);
             });
         } catch (\RuntimeException $e) {
             return redirect()->back()->with('error', $e->getMessage());
         }
-
-        Cache::forget("vouchers_user_{$user->jid}");
 
         return redirect()->back()->with('success', 'Voucher redeemed successfully!');
     }

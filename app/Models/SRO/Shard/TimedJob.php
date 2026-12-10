@@ -69,7 +69,7 @@ class TimedJob extends Model
                     }
                     $iconPath = str_replace('\\', '/', trim($row->UI_IconFile));
                     $iconPath = preg_replace('/\.ddj$/i', '', $iconPath);
-                    $iconPath = strtolower($iconPath.'.png');
+                    $iconPath = strtolower($iconPath.'.ddj');
 
                     $row->UI_IconFile_PNG = $iconPath;
 

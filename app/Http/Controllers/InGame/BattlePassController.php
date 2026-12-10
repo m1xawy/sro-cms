@@ -59,10 +59,10 @@ class BattlePassController extends Controller
                 $vipInfo = $itemsInfo[$tier['vipItem']['itemID']] ?? null;
 
                 $tier['freeItem']['tooltipHtml'] = $freeInfo
-                    ? $this->renderItemTooltip($freeInfo, (int) $char->JID, $tier['freeItem']['quantity'])
+                    ? $this->renderItemTooltip($freeInfo, (int) $char->user?->UserJID, $tier['freeItem']['quantity'])
                     : null;
                 $tier['vipItem']['tooltipHtml'] = $vipInfo
-                    ? $this->renderItemTooltip($vipInfo, (int) $char->JID, $tier['vipItem']['quantity'])
+                    ? $this->renderItemTooltip($vipInfo, (int) $char->user?->UserJID, $tier['vipItem']['quantity'])
                     : null;
             }
             unset($tier);
@@ -73,7 +73,7 @@ class BattlePassController extends Controller
                 'character' => [
                     'charID' => $charID,
                     'charname' => $charname,
-                    'jid' => $char->JID,
+                    'jid' => $char->user?->UserJID,
                 ],
                 'record' => [
                     'id' => $record->ID,
@@ -126,13 +126,7 @@ class BattlePassController extends Controller
 
             $charID = $this->resolveCharID($request);
 
-            $record = BattlePass::getForChar($charID);
-            $currentLevel = 0;
-            if ($record) {
-                $currentLevel = BattlePass::getProgress($record->Points, BattlePass::getAllTiers())['currentLevel'];
-            }
-
-            BattlePass::claimReward($charID, $tierID, $claimType, $currentLevel);
+            BattlePass::claimReward($charID, $tierID, $claimType);
 
             return response()->json([
                 'success' => true,
@@ -256,7 +250,7 @@ class BattlePassController extends Controller
 
         try {
             $charID = $this->resolveCharID($request);
-            $jid = Char::find($charID)?->JID;
+            $jid = Char::find($charID)?->user?->UserJID;
 
             if (! $jid) {
                 return response()->json(['success' => false, 'message' => 'Unable to get JID for this character'], 422);
@@ -287,7 +281,7 @@ class BattlePassController extends Controller
             throw new \InvalidArgumentException('Character not found: '.$charname);
         }
 
-        if (auth()->check() && (int) $char->JID !== (int) auth()->user()->jid) {
+        if (auth()->check() && (int) $char->user?->UserJID !== (int) auth()->user()->tbUser?->JID) {
             throw new \InvalidArgumentException('Forbidden.');
         }
 
