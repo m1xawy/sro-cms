@@ -207,15 +207,7 @@ class InventoryService
 
     private function getItemIcon(?string $assocFile): string
     {
-        $iconPath = str_replace('\\', '/', trim($assocFile));
-        $iconPath = preg_replace('/\.ddj$/i', '', $iconPath);
-        $iconPath = strtolower($iconPath . '.png');
-
-        if (!file_exists(public_path('images/sro/'.$iconPath))) {
-            return 'icon_default.png';
-        }
-
-        return $iconPath;
+        return app(DDJService::class)->getItemIconPath((string) $assocFile);
     }
 
     private function getSoxType(object $item): ?string
