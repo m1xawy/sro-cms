@@ -4,7 +4,7 @@ import {
     parseBsr, parseBms, parseBmt, parseDdj, parseBsk, parseBan,
     createSkeleton, createSkinnedMesh, createAnimationClip,
 } from './SROLoader.js';
-import { createWeaponEffect } from './SROEffect.js';
+import { createWeaponEffect, parseResinfoTables } from './SROEffect.js';
 
 /*
  * char-viewer.js = the character assembler (loadCharacter) and the 3D viewer in one file.
@@ -483,7 +483,12 @@ export async function loadCharacter({
             const texture = textureCache.get(url);
             if (texture) {
                 materialOptions.map = texture;
-                materialOptions.alphaTest = (flags & 1) !== 0 ? 0.5 : 0;
+                // The client draws characters in two passes and the alpha-test pass uses
+                // ALPHAREF 0 with D3DCMP_GREATER, so only fully transparent texels are
+                // dropped (ActorInstanceRender.cpp: BeginOpacityRender). A 0.5 threshold
+                // erases most avatar cloth: those atlases store a low alpha (17/255) over
+                // the whole garment and use 0 only for the actual cut-outs.
+                materialOptions.alphaTest = (flags & 1) !== 0 ? 1 / 255 : 0;
             }
         }
 
@@ -633,15 +638,16 @@ export async function loadCharacter({
  * Data comes only from window.CHAR_VIEWER_DATA, set by an inline Blade @push('scripts') block before
  * this module (there is no API fallback):
  *   {
- *     assetsUrl: '/SRO/Data',                          // where the extracted client files are served
+ *     clientUrl: '/SRO',                               // root of the extracted client folders
  *     base: '<base character .bsr path>',
  *     refObjID: 1928,                                  // selects Chinese vs European animation groups
  *     equipment: [ { slot: 3, bsr: '<item .bsr path>', code: 'ITEM_EU_...', level: 8 }, ... ],
- *     particlesUrl: '/SRO/Particles',                  // effects: system/*.efp, textures/*.ddj
- *     weaponEffect: 'system_enchant_b_01.efp',         // optional override of the itemdata .efp row
+ *     weaponEffect: 'system_enchant_b_01.efp',         // optional override of the +N .efp row
  *     avatar:    [ { slot: 0, bsr: '<item .bsr path>' }, ... ],
  *     aniGroup: 'twohand_sword'                        // optional override, see below
  *   }
+ * clientUrl covers every asset folder: <clientUrl>/Data (meshes, textures), <clientUrl>/Particles
+ * (system/*.efp, textures/*.ddj) and <clientUrl>/Media/resinfo (the item effect tables).
  * Paths are the database values (AssocFileObj128). They are tried as given, then under
  * res\ and prim\mesh\, and may use backslashes. Slots 0-7 of `equipment` are used (head, chest,
  * shoulder, hands, legs, foot, weapon, shield); anything else is ignored. Avatar items take the
@@ -652,8 +658,8 @@ export async function loadCharacter({
  *   data-animate       "false" to skip animation and show the bind pose
  *   data-effects       "false" to turn all weapon effects off
  *   data-glow          "false" to turn off only the table glow
- *   data-particles     "false" to turn off only the .efp particle effect
- *   data-glow-type     item type row of the glow table to use (default 1)
+ *   data-particles     "false" to turn off only the .efp particle effects
+ *   data-glow-type     item type row of the glow table, overriding the item's itemoption.txt row
  *   data-pose          only without an animation: "relaxed" (default, arms lowered) or "t"
  *
  * The canvas gets data-state = loading | ready | error (style it from CSS) and fires
@@ -670,6 +676,36 @@ export async function loadCharacter({
 const VISIBLE_SLOTS = [0, 1, 2, 3, 4, 5, 6, 7]; // head, chest, shoulder, hands, legs, foot, weapon, shield
 const WEAPON_SLOT = 6;
 const SHIELD_SLOT = 7;
+
+// The client's item resinfo tables (glow table, glow type, +N effect, rare layers), fetched once
+// per URL and shared by every canvas. A failure is not fatal: the items simply get no glow or
+// particle effect, and the +N layer falls back to SROEffect's kind/degree table.
+const RESINFO_CACHE = new Map();
+function loadResinfoTables(url) {
+    if (!RESINFO_CACHE.has(url)) {
+        const request = (async () => {
+            const read = async (name) => {
+                const response = await fetch(`${url}/${name}`);
+                return response.ok ? response.text() : '';
+            };
+            const [itemtypenumber, itemoption, itemoptionefp, itemrare] = await Promise.all([
+                read('itemtypenumber.txt'),
+                read('itemoption.txt'),
+                read('itemoptionefp.txt'),
+                read('itemrare.txt'),
+            ]);
+            const tables = parseResinfoTables({ itemtypenumber, itemoption, itemoptionefp, itemrare });
+            return tables.glowRows.length > 0 || tables.optionEfp.size > 0 || tables.rareEfp.size > 0
+                ? tables
+                : null;
+        })().catch((error) => {
+            console.warn(`[char-viewer] item effect tables are not available: ${error.message}`);
+            return null;
+        });
+        RESINFO_CACHE.set(url, request);
+    }
+    return RESINFO_CACHE.get(url);
+}
 
 // The character race decides which animation groups exist in the base .bsr: Chinese files
 // only have "spear"/"sword"/"bow" (plus "default"), while European files have
@@ -760,6 +796,7 @@ async function mountViewer(canvas) {
     let renderer = null;
     let frameId = 0;
     const cleanups = [];
+    const itemEffects = [];
 
     try {
         renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
@@ -787,6 +824,12 @@ async function mountViewer(canvas) {
             throw new Error('No base model: the character data has no "base" path');
         }
 
+        // One client root for every folder: Data, Particles and Media/resinfo.
+        const clientUrl = String(source.clientUrl ?? '/SRO').replace(/\/+$/, '');
+        const assetsUrl = source.assetsUrl ?? `${clientUrl}/Data`;
+        const particlesUrl = source.particlesUrl ?? `${clientUrl}/Particles`;
+        const resinfoUrl = source.resinfoUrl ?? `${clientUrl}/Media/resinfo`;
+
         // Prepare equipment items (slots 0-7) - do not pass job items to 3D viewer
         const equipmentItems = (source.equipment ?? []).filter((entry) => entry.bsr && String(entry.bsr).toLowerCase() !== 'xxx' && VISIBLE_SLOTS.includes(Number(entry.slot)));
         const avatarItems = (source.avatar ?? []).filter((entry) => entry.bsr && String(entry.bsr).toLowerCase() !== 'xxx');
@@ -805,7 +848,7 @@ async function mountViewer(canvas) {
         }
 
         const character = await loadCharacter({
-            baseUrl: source.assetsUrl ?? '/SRO/Data',
+            baseUrl: assetsUrl,
             bsrPath: baseBsr,
             equipment,
             flipHandedness: true,
@@ -817,37 +860,41 @@ async function mountViewer(canvas) {
             console.warn(`[char-viewer] ${warning}`);
         }
 
-        // Weapon effects from the +N level, all from the game's own data (see SROEffect.js):
-        // the glow from the glow table, and the particle effect from /SRO/Particles/system/*.efp
-        // with its flare textures from /SRO/Particles/textures/*.ddj
-        let weaponEffect = null;
-        const weaponItem = equipmentItems.find((entry) => Number(entry.slot) === WEAPON_SLOT)
-            ?? avatarItems.find((entry) => Number(entry.slot) === WEAPON_SLOT);
-        const weaponLevel = Number(weaponItem?.level) || 0;
-        const weaponPart = character.parts.find((part) => part.slot === WEAPON_SLOT && part.attachedTo);
-        if (weaponPart && weaponLevel > 0 && canvas.dataset.effects !== 'false') {
-            const particlesUrl = source.particlesUrl ?? '/SRO/Particles';
-            weaponEffect = await createWeaponEffect(weaponPart.mesh, weaponLevel, {
-                itemType: Number(canvas.dataset.glowType ?? 1),
-                itemCode: weaponItem?.code ?? null,
-                weaponSkeleton: weaponPart.itemSkeleton ?? null,
-                glow: canvas.dataset.glow !== 'false',
-                particles: canvas.dataset.particles !== 'false',
-                particleFile: source.weaponEffect ?? null,
-                loadTexture: async (path) => {
-                    const response = await fetchAsset(source.assetsUrl ?? '/SRO/Data', path);
-                    return response.ok ? parseDdj(await response.arrayBuffer()) : null;
-                },
-                loadParticleFile: async (file) => {
-                    const response = await fetch(`${particlesUrl}/system/${file}`);
-                    return response.ok ? response.arrayBuffer() : null;
-                },
-                loadParticleTexture: async (path) => {
-                    const response = await fetch(`${particlesUrl}/${path.replaceAll('\\', '/')}`);
-                    return response.ok ? parseDdj(await response.arrayBuffer()) : null;
-                },
-                onWarning: (message) => console.warn(`[char-viewer] ${message}`),
-            });
+        // Item effects from the game's own data (see SROEffect.js): the glow from itemtypenumber,
+        // the +N layer from itemoptionefp and every rarity layer from itemrare. Weapons (slot 6)
+        // and shields (slot 7) both carry effects, and a rare item can stack several layers.
+        if (canvas.dataset.effects !== 'false') {
+            const tables = await loadResinfoTables(resinfoUrl);
+            for (const slot of [WEAPON_SLOT, SHIELD_SLOT]) {
+                const item = equipmentItems.find((entry) => Number(entry.slot) === slot)
+                    ?? avatarItems.find((entry) => Number(entry.slot) === slot);
+                const level = Number(item?.level) || 0;
+                const part = character.parts.find((entry) => entry.slot === slot && entry.attachedTo);
+                if (!part || (!item?.code && level <= 0)) continue;
+                const effect = await createWeaponEffect(part.mesh, level, {
+                    itemType: canvas.dataset.glowType ? Number(canvas.dataset.glowType) : null,
+                    itemCode: item?.code ?? null,
+                    weaponSkeleton: part.itemSkeleton ?? null,
+                    tables,
+                    glow: canvas.dataset.glow !== 'false',
+                    particles: canvas.dataset.particles !== 'false',
+                    particleFile: slot === WEAPON_SLOT ? (source.weaponEffect ?? null) : null,
+                    loadTexture: async (path) => {
+                        const response = await fetchAsset(assetsUrl, path);
+                        return response.ok ? parseDdj(await response.arrayBuffer()) : null;
+                    },
+                    loadParticleFile: async (file) => {
+                        const response = await fetch(`${particlesUrl}/system/${file}`);
+                        return response.ok ? response.arrayBuffer() : null;
+                    },
+                    loadParticleTexture: async (path) => {
+                        const response = await fetch(`${particlesUrl}/${path.replaceAll('\\', '/')}`);
+                        return response.ok ? parseDdj(await response.arrayBuffer()) : null;
+                    },
+                    onWarning: (message) => console.warn(`[char-viewer] ${message}`),
+                });
+                if (effect) itemEffects.push(effect);
+            }
         }
 
         // Scene
@@ -937,7 +984,7 @@ async function mountViewer(canvas) {
             seconds += delta;
             character.update(delta);
             controls.update();
-            weaponEffect?.update(seconds, camera);
+            for (const effect of itemEffects) effect.update(seconds, camera);
             renderer.render(scene, camera);
             frameId = requestAnimationFrame(draw);
         };
@@ -956,11 +1003,10 @@ async function mountViewer(canvas) {
             character,
             camera,
             controls,
+            effects: itemEffects,
             dispose() {
                 cancelAnimationFrame(frameId);
-                if (weaponEffect) {
-                    weaponEffect.dispose();
-                }
+                for (const effect of itemEffects) effect.dispose();
                 cleanups.forEach((cleanup) => cleanup());
                 controls.dispose();
 
@@ -977,11 +1023,19 @@ async function mountViewer(canvas) {
 
         canvas.dataset.state = 'ready';
         canvas.setAttribute('aria-busy', 'false');
-        canvas.dispatchEvent(new CustomEvent('charviewer:ready', { bubbles: true, detail: { parts: character.parts.map((part) => part.name), animation: character.animation, aniGroup, glow: weaponEffect?.row ?? null, warnings: character.warnings } }));
+        canvas.dispatchEvent(new CustomEvent('charviewer:ready', { bubbles: true, detail: {
+            parts: character.parts.map((part) => part.name),
+            animation: character.animation,
+            aniGroup,
+            glow: itemEffects.find((effect) => effect.row)?.row ?? null,
+            effects: itemEffects.map((effect) => ({ row: effect.row, files: effect.particleFiles })),
+            warnings: character.warnings,
+        } }));
 
     } catch (error) {
         console.error('[char-viewer]', error);
         cancelAnimationFrame(frameId);
+        for (const effect of itemEffects) effect.dispose();
         cleanups.forEach((cleanup) => cleanup());
         if (renderer) {
             renderer.dispose();

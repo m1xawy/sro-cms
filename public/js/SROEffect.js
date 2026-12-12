@@ -2,10 +2,12 @@
  * SROEffect.js - everything about weapon effects.
  *
  *   1. The .efp reader ("JMXVEFF 0011"), the game's particle effect files.
- *   2. The glow table (itemtypenumber.txt) and the additive weapon glow overlay.
+ *   2. The resinfo tables (itemtypenumber, itemoption, itemoptionefp, itemrare) under
+ *      /SRO/Media/resinfo that map an item code to its glow row, its +N effect and every
+ *      rarity layer, plus the additive weapon glow overlay.
  *   3. The .efp particle runtime (the client's CEFEffect simulation, 20 Hz).
  *   4. The .efp renderer (billboards, plates and linked ribbons, D3D9 blend state).
- *   5. createWeaponEffect(), which combines the above for a +N weapon.
+ *   5. createWeaponEffect(), which combines the above for weapons and shields.
  *
  * The file only reads game data; nothing here is baked art. It is loaded next to
  * SROLoader.js (file format parsers) and char-viewer.js (canvas + init).
@@ -281,8 +283,9 @@ export function effectTexturePaths(effect) {
 // =====================================================================================
 
 /**
- * One table row = one glow:
+ * One row of the client's Media/resinfo/itemtypenumber.txt = one glow:
  *   itemType  minPlus  offX,offY  texture  duration  (7)  colorMax  colorMin  (1000)  flag
+ *   - itemType    the glow type (itemoption.txt maps an item code to it)
  *   - minPlus     the glow shows from this plus level up; a level between two rows uses the lower row
  *   - offX,offY   how the glow texture scrolls over the item (UV units per frame, assumed 60 fps)
  *   - texture     the glow texture, a .ddj under prim\mtrl\itemoption
@@ -290,57 +293,6 @@ export function effectTexturePaths(effect) {
  *   - colorMax / colorMin   RGB as 0..1 fractions
  * The two columns I can't explain (the 7 and the 1000) are ignored.
  */
-// String.raw keeps the backslashes of the texture paths (a plain template string would eat them)
-export const GLOW_TABLE_TEXT = String.raw`
-1	3	0.005000,-0.005000	prim\mtrl\itemoption\option_texture13.ddj	4	7	1.000,1.000,1.000	0.988,1.000,0.690	1000	0
-1	5	0.005000,-0.005000	prim\mtrl\itemoption\option_texture13.ddj	5	7	0.996,0.173,0.510	0.902,0.122,0.761	1000	0
-1	6	0.005000,-0.005000	prim\mtrl\itemoption\option_texture13.ddj	5	7	0.992,0.996,0.510	0.831,0.231,0.000	1000	0
-1	7	0.005000,-0.005000	prim\mtrl\itemoption\option_texture14.ddj	5	7	0.388,0.502,0.890	0.094,0.580,0.380	1000	0
-1	8	0.005000,-0.005000	prim\mtrl\itemoption\option_texture14.ddj	5	7	0.996,0.173,0.510	0.902,0.122,0.761	1000	0
-1	9	0.005000,-0.005000	prim\mtrl\itemoption\option_texture14.ddj	5	7	0.992,0.996,0.510	0.831,0.231,0.000	1000	0
-1	10	0.005000,-0.005000	prim\mtrl\itemoption\option_texture14.ddj	5	7	0.996,0.392,0.000	0.996,0.392,0.000	1000	0
-1	11	0.005000,-0.005000	prim\mtrl\itemoption\option_texture20.ddj	5	7	0.000,0.400,0.000	0.000,0.400,0.000	1000	0
-1	12	0.005000,-0.005000	prim\mtrl\itemoption\option_texture20.ddj	5	7	0.800,0.000,0.000	0.800,0.000,0.000	1000	0
-1	13	0.005000,-0.005000	prim\mtrl\itemoption\option_texture20.ddj	5	7	0.039,0.039,0.902	0.039,0.039,0.902	1000	0
-1	14	0.005000,-0.005000	prim\mtrl\itemoption\option_texture25.ddj	5	7	0.313,0.996,0.294	0.313,0.996,0.294	1000	0
-1	15	0.005000,-0.005000	prim\mtrl\itemoption\option_texture26.ddj	5	7	0.000,0.380,1.000	0.000,0.380,1.000	1000	0
-2	3	0.005000,-0.005000	prim\mtrl\itemoption\option_texture13.ddj	4	7	1.000,1.000,1.000	0.988,1.000,0.690	1000	1
-2	5	0.005000,-0.005000	prim\mtrl\itemoption\option_texture13.ddj	5	7	0.996,0.173,0.510	0.902,0.122,0.761	1000	1
-2	6	0.005000,-0.005000	prim\mtrl\itemoption\option_texture13.ddj	5	7	0.992,0.996,0.510	0.831,0.231,0.000	1000	1
-2	7	0.005000,-0.005000	prim\mtrl\itemoption\option_texture14.ddj	5	7	0.388,0.502,0.890	0.094,0.580,0.380	1000	1
-2	8	0.005000,-0.005000	prim\mtrl\itemoption\option_texture14.ddj	5	7	0.996,0.173,0.510	0.902,0.122,0.761	1000	1
-2	9	0.005000,-0.005000	prim\mtrl\itemoption\option_texture14.ddj	5	7	0.992,0.996,0.510	0.831,0.231,0.000	1000	1
-2	10	0.005000,-0.005000	prim\mtrl\itemoption\option_texture14.ddj	5	7	0.996,0.392,0.000	0.996,0.392,0.000	1000	1
-2	11	0.005000,-0.005000	prim\mtrl\itemoption\option_texture20.ddj	5	7	0.000,0.400,0.000	0.000,0.400,0.000	1000	1
-2	12	0.005000,-0.005000	prim\mtrl\itemoption\option_texture20.ddj	5	7	0.800,0.000,0.000	0.800,0.000,0.000	1000	1
-2	13	0.005000,-0.005000	prim\mtrl\itemoption\option_texture20.ddj	5	7	0.039,0.039,0.902	0.039,0.039,0.902	1000	1
-2	14	0.005000,-0.005000	prim\mtrl\itemoption\option_texture25.ddj	5	7	0.313,0.996,0.294	0.313,0.996,0.294	1000	1
-2	15	0.005000,-0.005000	prim\mtrl\itemoption\option_texture26.ddj	5	7	0.000,0.380,1.000	0.000,0.380,1.000	1000	1
-3	3	0.000000,0.005000	prim\mtrl\itemoption\option_texture13.ddj	4	7	1.000,1.000,1.000	0.988,1.000,0.690	1000	0
-3	5	0.000000,0.005000	prim\mtrl\itemoption\option_texture13.ddj	5	7	0.996,0.173,0.510	0.902,0.122,0.761	1000	0
-3	6	0.000000,0.005000	prim\mtrl\itemoption\option_texture13.ddj	5	7	0.992,0.996,0.510	0.831,0.231,0.000	1000	0
-3	7	0.000000,0.005000	prim\mtrl\itemoption\option_texture14.ddj	5	7	0.388,0.502,0.890	0.094,0.580,0.380	1000	0
-3	8	0.000000,0.005000	prim\mtrl\itemoption\option_texture14.ddj	5	7	0.996,0.173,0.510	0.902,0.122,0.761	1000	0
-3	9	0.000000,0.005000	prim\mtrl\itemoption\option_texture14.ddj	5	7	0.992,0.996,0.510	0.831,0.231,0.000	1000	0
-3	10	0.000000,0.005000	prim\mtrl\itemoption\option_texture14.ddj	5	7	0.996,0.392,0.000	0.996,0.392,0.000	1000	0
-3	11	0.005000,-0.005000	prim\mtrl\itemoption\option_texture20.ddj	5	7	0.000,0.400,0.000	0.000,0.400,0.000	1000	0
-3	12	0.005000,-0.005000	prim\mtrl\itemoption\option_texture20.ddj	5	7	0.800,0.000,0.000	0.800,0.000,0.000	1000	0
-3	13	0.005000,-0.005000	prim\mtrl\itemoption\option_texture20.ddj	5	7	0.039,0.039,0.902	0.039,0.039,0.902	1000	0
-3	14	0.005000,-0.005000	prim\mtrl\itemoption\option_texture25.ddj	5	7	0.313,0.996,0.294	0.313,0.996,0.294	1000	0
-3	15	0.005000,-0.005000	prim\mtrl\itemoption\option_texture26.ddj	5	7	0.000,0.380,1.000	0.000,0.380,1.000	1000	0
-4	3	0.000000,0.005000	prim\mtrl\itemoption\option_texture13.ddj	4	7	1.000,1.000,1.000	0.988,1.000,0.690	1000	1
-4	5	0.000000,0.005000	prim\mtrl\itemoption\option_texture13.ddj	5	7	0.996,0.173,0.510	0.902,0.122,0.761	1000	1
-4	6	0.000000,0.005000	prim\mtrl\itemoption\option_texture13.ddj	5	7	0.992,0.996,0.510	0.831,0.231,0.000	1000	1
-4	7	0.000000,0.005000	prim\mtrl\itemoption\option_texture14.ddj	5	7	0.388,0.502,0.890	0.094,0.580,0.380	1000	1
-4	8	0.000000,0.005000	prim\mtrl\itemoption\option_texture14.ddj	5	7	0.996,0.173,0.510	0.902,0.122,0.761	1000	1
-4	9	0.000000,0.005000	prim\mtrl\itemoption\option_texture14.ddj	5	7	0.992,0.996,0.510	0.831,0.231,0.000	1000	1
-4	10	0.000000,0.005000	prim\mtrl\itemoption\option_texture14.ddj	5	7	0.996,0.392,0.000	0.996,0.392,0.000	1000	1
-4	11	0.005000,-0.005000	prim\mtrl\itemoption\option_texture20.ddj	5	7	0.000,0.400,0.000	0.000,0.400,0.000	1000	1
-4	12	0.005000,-0.005000	prim\mtrl\itemoption\option_texture20.ddj	5	7	0.800,0.000,0.000	0.800,0.000,0.000	1000	1
-4	13	0.005000,-0.005000	prim\mtrl\itemoption\option_texture20.ddj	5	7	0.039,0.039,0.902	0.039,0.039,0.902	1000	1
-4	14	0.005000,-0.005000	prim\mtrl\itemoption\option_texture25.ddj	5	7	0.313,0.996,0.294	0.313,0.996,0.294	1000	1
-4	15	0.005000,-0.005000	prim\mtrl\itemoption\option_texture26.ddj	5	7	0.000,0.380,1.000	0.000,0.380,1.000	1000	1
-`;
 
 // Additive light that leaves the canvas alpha alone. Plain AdditiveBlending also writes alpha, which on a
 // transparent canvas turns every drawn pixel (even black ones) into an opaque dark mark.
@@ -355,7 +307,10 @@ const ADDITIVE_KEEP_ALPHA = {
 
 export const UV_SCROLL_FPS = 60;
 
-/** Parse the table text into rows. Lines that don't start with a number (comments) are skipped. */
+/**
+ * Parse itemtypenumber.txt into rows. Lines that don't start with a number (comments) are
+ * skipped, so an empty or missing file simply gives no glow.
+ */
 export function parseGlowTable(text) {
   const rows = [];
   for (const line of text.split(/\r?\n/)) {
@@ -376,10 +331,9 @@ export function parseGlowTable(text) {
   return rows;
 }
 
-export const GLOW_ROWS = parseGlowTable(GLOW_TABLE_TEXT);
 
 /** The row for an item type and plus level, or null when the level is below the first row. */
-export function findGlow(itemType, level, rows = GLOW_ROWS) {
+export function findGlow(itemType, level, rows = []) {
   const candidates = rows.filter((row) => row.itemType === itemType && row.minPlus <= level);
   if (candidates.length === 0) return null;
   return candidates.reduce((best, row) => (row.minPlus > best.minPlus ? row : best));
@@ -406,6 +360,66 @@ export function findGlow(itemType, level, rows = GLOW_ROWS) {
  * appear on a +8 weapon or better.
  */
 export const WEAPON_EFFECT_MIN_PLUS = 8;
+
+// ---- the client's item resinfo tables --------------------------------------------------------
+// /SRO/Media/resinfo holds the same rows the client reads:
+//   itemtypenumber.txt  the glow table (item type, min plus, texture, tint; see parseGlowTable)
+//   itemoption.txt      item code -> glow item type (the first column of the glow table)
+//   itemoptionefp.txt   item code -> the +N effect (file, scale_pct, socket, min_plus)
+//   itemrare.txt        item code -> one or more rarity layers (file, scale_pct, socket)
+// An item can stack several rare layers on different sockets (a light beam on one, the
+// sparkle/fire on another), which is why the client shows more than one effect. The tables
+// are optional: without them the item simply has no glow, +N or rarity effect.
+
+const tabCells = (line) => line.split('\t');
+const effectFile = (path) => path.replaceAll('\\', '/').split('/').pop();
+
+/** Parse the four resinfo text files into lookup tables. Empty or missing input is allowed. */
+export function parseResinfoTables({ itemtypenumber = '', itemoption = '', itemoptionefp = '', itemrare = '' } = {}) {
+  const glowType = new Map();
+  for (const line of itemoption.split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    const cells = tabCells(line);
+    const type = Number(cells[1]);
+    if (cells[0].trim() && Number.isFinite(type)) glowType.set(cells[0].trim(), type);
+  }
+
+  const optionEfp = new Map();
+  for (const line of itemoptionefp.split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    const cells = tabCells(line);
+    if (cells.length < 7) continue;
+    const scale = Number(cells[2]);
+    const bone = cells[3].trim();
+    optionEfp.set(cells[0].trim(), {
+      file: effectFile(cells[1].trim()),
+      scale: Number.isFinite(scale) && scale > 0 ? scale / 100 : 1,
+      bone: !bone || bone.toLowerCase() === 'none' ? null : bone,
+      minPlus: Number(cells[5]) || WEAPON_EFFECT_MIN_PLUS,
+    });
+  }
+
+  const rareEfp = new Map();
+  for (const line of itemrare.split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    const cells = tabCells(line);
+    if (cells.length < 4) continue;
+    const code = cells[0].trim();
+    if (!code) continue;
+    const scale = Number(cells[2]);
+    const bone = cells[3].trim();
+    const layer = {
+      file: effectFile(cells[1].trim()),
+      scale: Number.isFinite(scale) && scale > 0 ? scale / 100 : 1,
+      bone: !bone || bone.toLowerCase() === 'none' ? null : bone,
+    };
+    const list = rareEfp.get(code);
+    if (list) list.push(layer);
+    else rareEfp.set(code, [layer]);
+  }
+
+  return { glowRows: parseGlowTable(itemtypenumber), glowType, optionEfp, rareEfp };
+}
 
 /**
  * The effect of each weapon kind, exactly as the original itemdata (optionefp) describes it:
@@ -456,19 +470,36 @@ const WEAPON_EFFECT_FAMILIES = {
 
 const DEFAULT_EFFECT = { file: EFP.b, bone: null, scale: 1 };
 
-/** Item code + plus level -> the effect to play, or null when the weapon is below +8. */
-function resolveWeaponEffect(code, level) {
-  if (!(level >= WEAPON_EFFECT_MIN_PLUS)) return null;
-  const parts = (code ?? '').split('_');
-  const family = WEAPON_EFFECT_FAMILIES[parts.slice(0, 3).join('_')];
-  if (!family) return DEFAULT_EFFECT;
-  const degree = Math.max(1, Math.min(10, Number(parts[3]) || 1));
-  const at = (value) => (Array.isArray(value) ? value[degree - 1] : value);
-  return {
-    file: at(family.file ?? family.files),
-    bone: at(family.bone ?? family.bones),
-    scale: family.scales[degree - 1] / 100,
-  };
+/**
+ * Item code + plus level -> the layers to play.
+ *   option  the +N effect from itemoptionefp (exact row when the tables are loaded, otherwise
+ *           the kind/degree fallback), null below its min_plus
+ *   rare    every itemrare row for the exact item code; these do not depend on the plus level
+ */
+function resolveWeaponEffect(code, level, tables) {
+  if (!code) return { option: null, rare: [] };
+
+  const exact = tables?.optionEfp?.get(code) ?? null;
+  let option = null;
+  if (exact) {
+    if (level >= (exact.minPlus ?? WEAPON_EFFECT_MIN_PLUS)) option = exact;
+  } else if (level >= WEAPON_EFFECT_MIN_PLUS) {
+    const parts = code.split('_');
+    const family = WEAPON_EFFECT_FAMILIES[parts.slice(0, 3).join('_')];
+    if (!family) {
+      option = DEFAULT_EFFECT;
+    } else {
+      const degree = Math.max(1, Math.min(10, Number(parts[3]) || 1));
+      const at = (value) => (Array.isArray(value) ? value[degree - 1] : value);
+      option = {
+        file: at(family.file ?? family.files),
+        bone: at(family.bone ?? family.bones),
+        scale: family.scales[degree - 1] / 100,
+      };
+    }
+  }
+
+  return { option, rare: tables?.rareEfp?.get(code) ?? [] };
 }
 
 /** The item-skeleton bone with this name, case-insensitively. */
@@ -1331,8 +1362,9 @@ export class EfpView {
    * @param effect EfpEffect
    * @param assets { texture(path) -> THREE.Texture | null, mesh(path) -> {pos, uv, idx} | null }
    * @param baseUrl prefix handed to the asset callbacks ('' when they take the file's own paths)
+   * @param renderOrderBase first batch render order; stack layers by adding 1000 per layer
    */
-  constructor(effect, assets, baseUrl = '') {
+  constructor(effect, assets, baseUrl = '', renderOrderBase = 10) {
     this.effect = effect;
     this.group = new THREE.Group();
     this.group.name = 'weapon-effect';
@@ -1372,7 +1404,7 @@ export class EfpView {
         side: state[0] === 1 || node.render !== 'Mesh' ? THREE.DoubleSide : THREE.FrontSide,
       });
       const batch = new NodeBatch(material);
-      batch.mesh.renderOrder = 10 + node.index;
+      batch.mesh.renderOrder = renderOrderBase + node.index;
       this.batches.set(node.index, batch);
       this.group.add(batch.mesh);
     }
@@ -1639,26 +1671,32 @@ export class EffectClock {
  * weaponMesh   the plain THREE.Mesh of the weapon (children inherit its place in the hand)
  * level        the weapon's plus level (OptLevel)
  * options
- *   itemType             glow table item type (default 1)
+ *   itemType             glow table item type override; null (default) reads itemoption.txt
  *   glow, particles      false turns that part off
- *   itemCode             the weapon's item code (ITEM_CH_SWORD_..., ITEM_EU_TSWORD_...), which
- *                        picks the effect file, socket and scale of the game's itemdata
- *                        (see WEAPON_EFFECT_FAMILIES)
- *   weaponSkeleton       the weapon's own item skeleton ({ boneByName } from createSkeleton),
- *                        which supplies the exact socket transform the client uses
+ *   itemCode             the item's code (ITEM_CH_SWORD_..., ITEM_EU_TSWORD_...), which picks
+ *                        the effect file, socket and scale of the game's itemdata
+ *   weaponSkeleton       the item's own skeleton ({ boneByName } from createSkeleton), which
+ *                        supplies the exact socket transform the client uses
+ *   tables               parseResinfoTables() result (itemtypenumber, itemoption, itemoptionefp,
+ *                        itemrare); when present its glow rows, exact +N row and every rare layer
+ *                        are used
  *   loadTexture(path)    glow texture loader -> Promise<THREE.Texture | null>
- *   particleFile         effect file name to use instead of the itemdata family (at the grip)
+ *   particleFile         effect file name to use instead of the +N row (at the grip)
  *   loadParticleFile(name)      -> Promise<ArrayBuffer | null>   (the .efp)
  *   loadParticleTexture(path)   -> Promise<THREE.Texture | null> (path as in the effect, e.g. textures\oura_18.ddj)
  *   loadParticleMesh(path)      -> { pos, uv, idx } | null      (optional; RenderMesh nodes)
- *   onWarning(message), rows
- * Returns null when there is nothing to show, otherwise { row, particleFile, update(seconds, camera), dispose() }.
+ *   onWarning(message)
+ *   rows                 glow rows to use instead of tables.glowRows (parseGlowTable output)
+ * Returns null when there is nothing to show, otherwise
+ * { row, particleFile, particleFiles, update(seconds, camera), dispose() }.
+ * The +N layer and every rare layer play together, each on its own item-skeleton socket.
  * Call update every frame with the elapsed time in seconds and the scene camera (billboards need it).
  */
 export async function createWeaponEffect(weaponMesh, level, {
-  itemType = 1,
+  itemType = null,
   itemCode = null,
   weaponSkeleton = null,
+  tables = null,
   glow = true,
   particles = true,
   loadTexture = null,
@@ -1667,12 +1705,13 @@ export async function createWeaponEffect(weaponMesh, level, {
   loadParticleTexture = null,
   loadParticleMesh = null,
   onWarning = () => {},
-  rows = GLOW_ROWS,
+  rows = null,
 } = {}) {
   const parts = [];
-  const row = glow ? findGlow(itemType, level, rows) : null;
-  let usedFile = null;
-  let particleShown = false;
+  const glowType = itemType ?? tables?.glowType?.get(itemCode) ?? 1;
+  const glowRows = rows ?? tables?.glowRows ?? [];
+  const row = glow ? findGlow(glowType, level, glowRows) : null;
+  const particleFiles = [];
 
   // ---- 1. glow from the table ----------------------------------------------------------------
   if (row) {
@@ -1766,43 +1805,21 @@ export async function createWeaponEffect(weaponMesh, level, {
     });
   }
 
-  // ---- 2. the game's particle effect (.efp) ------------------------------------------------------
-  // An explicit particleFile is drawn from the grip; otherwise the itemdata row chooses the file
-  // and the item-skeleton socket (ai_start, ai_end, Bone01/Bone03) the client attaches it to.
-  const family = level > 0
-    ? (particleFile ? { ...DEFAULT_EFFECT, file: particleFile, bone: null } : resolveWeaponEffect(itemCode, level))
-    : null;
-  usedFile = family?.file ?? null;
-  if (particles && family && loadParticleFile && loadParticleTexture) {
-    let model = null;
-    try {
-      const buffer = await loadParticleFile(usedFile);
-      if (buffer) model = prepareEffect(parseEffect(buffer));
-      else onWarning(`Effect file ${usedFile} is not available`);
-    } catch (error) {
-      onWarning(`Effect file ${usedFile} could not be read: ${error.message}`);
-    }
+  // ---- 2. the game's particle effects (.efp) ----------------------------------------------------
+  // The client plays the +N layer from itemoptionefp and every rarity layer from itemrare. Each
+  // layer has its own file and item-skeleton socket (ai_start, ai_end, Bone01/Bone03), so the
+  // sparkle, light beam, stars and fire sit on different parts of the same item.
+  const resolved = resolveWeaponEffect(itemCode, level, tables);
+  const layers = [];
+  if (particleFile) layers.push({ ...DEFAULT_EFFECT, file: particleFile, bone: null });
+  else if (resolved.option) layers.push(resolved.option);
+  layers.push(...resolved.rare);
 
-    // The client hangs the effect on the item-data socket, and the socket's own frame is the
-    // effect frame. A missing socket is explicit: skip the effect instead of relocating it.
-    // The weapon skeleton is kept detached (see char-viewer), so its world matrix is the socket
-    // transform relative to the weapon mesh.
-    const socket = family?.bone ? findBone(weaponSkeleton, family.bone) : null;
-    if (model && family.bone && !socket) {
-      onWarning(`Effect socket ${family.bone} is not in the weapon skeleton, ${usedFile} is skipped`);
-    }
-
-    if (model && (!family.bone || socket)) {
-      model.scale = family.scale;
-      // one texture per distinct path used by the effect
-      const textures = new Map();
-      const paths = new Set();
-      const walk = (node) => {
-        if (node.texture) paths.add(node.texture);
-        node.children.forEach(walk);
-      };
-      walk(model.root);
-      for (const path of paths) {
+  if (particles && layers.length > 0 && loadParticleFile && loadParticleTexture) {
+    // one texture per distinct path, shared by every layer
+    const textures = new Map();
+    const textureFor = async (path) => {
+      if (!textures.has(path)) {
         let texture = null;
         try {
           texture = await loadParticleTexture(path);
@@ -1818,6 +1835,40 @@ export async function createWeaponEffect(weaponMesh, level, {
         }
         textures.set(path, texture);
       }
+      return textures.get(path);
+    };
+
+    for (const [layerIndex, layer] of layers.entries()) {
+      if (!layer?.file) continue;
+
+      let model = null;
+      try {
+        const buffer = await loadParticleFile(layer.file);
+        if (buffer) model = prepareEffect(parseEffect(buffer));
+        else onWarning(`Effect file ${layer.file} is not available`);
+      } catch (error) {
+        onWarning(`Effect file ${layer.file} could not be read: ${error.message}`);
+      }
+      if (!model) continue;
+
+      // The client hangs each layer on the item-data socket, and the socket's own frame is the
+      // effect frame. A missing socket is explicit: skip the layer instead of relocating it.
+      // The item skeleton is kept detached (see char-viewer), so its world matrix is the socket
+      // transform relative to the item mesh.
+      const socket = layer.bone ? findBone(weaponSkeleton, layer.bone) : null;
+      if (layer.bone && !socket) {
+        onWarning(`Effect socket ${layer.bone} is not in the item skeleton, ${layer.file} is skipped`);
+        continue;
+      }
+
+      model.scale = layer.scale;
+      const paths = new Set();
+      const walk = (node) => {
+        if (node.texture) paths.add(node.texture);
+        node.children.forEach(walk);
+      };
+      walk(model.root);
+      for (const path of paths) await textureFor(path);
 
       const makeEffect = () => {
         const effect = new EfpEffect(model, ((Math.random() * 0xffffffff) >>> 0) || 1);
@@ -1829,15 +1880,15 @@ export async function createWeaponEffect(weaponMesh, level, {
       const view = new EfpView(effect, {
         texture: (path) => textures.get(path) ?? null,
         mesh: (path) => (loadParticleMesh ? loadParticleMesh(path) : null),
-      });
+      }, '', 10 + layerIndex * 1000);
 
       // The vertices the view writes are in world units: keep the group at the root of the scene.
       let host = weaponMesh;
       while (host.parent) host = host.parent;
       host.add(view.group);
 
-      // Copy the socket's bind transform onto an anchor under the weapon mesh. The anchor's
-      // world matrix then follows the weapon's animation, and place() turns it into the effect
+      // Copy the socket's bind transform onto an anchor under the item mesh. The anchor's
+      // world matrix then follows the item's animation, and place() turns it into the effect
       // matrix (game space -> three.js space is the Z mirror).
       const anchor = new THREE.Group();
       anchor.name = 'weapon-effect-anchor';
@@ -1880,10 +1931,18 @@ export async function createWeaponEffect(weaponMesh, level, {
         dispose() {
           view.dispose();
           weaponMesh.remove(anchor);
+        },
+      });
+      particleFiles.push(layer.file);
+    }
+
+    if (textures.size > 0) {
+      parts.push({
+        update() {},
+        dispose() {
           textures.forEach((texture) => texture?.dispose());
         },
       });
-      particleShown = true;
     }
   }
 
@@ -1891,7 +1950,9 @@ export async function createWeaponEffect(weaponMesh, level, {
 
   return {
     row,
-    particleFile: particleShown ? usedFile : null,
+    particleFile: particleFiles[0] ?? null,
+    particleFiles,
+    particleCount: particleFiles.length,
     update(seconds, camera) {
       parts.forEach((part) => part.update(seconds, camera));
     },

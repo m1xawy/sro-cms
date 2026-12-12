@@ -343,7 +343,7 @@
     <script>
         @php
             $charData = [
-                'assetsUrl' => '/SRO/Data',
+                'clientUrl' => '/SRO',
                 'base' => $data->getChar3D(),
                 'refObjID' => (int) $data->RefObjID,
                 'equipment' => array_values(array_filter(array_map(function ($item) {

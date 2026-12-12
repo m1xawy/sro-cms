@@ -404,8 +404,9 @@ export function parseBms(buffer, { flipHandedness = false, flipV = false } = {})
  *     u32 len + texture file name
  *     u32             unknown (0)
  *
- * flags: bit 0 looks like "use the texture's alpha" for the diffuse map
- * (hair textures rely on it); bit 0x2000 marks a normal-map layer.
+ * flags: bit 0 selects the client's alpha-test pass, which drops only fully transparent
+ * texels (ALPHAREF 0, D3DCMP_GREATER; hair cut-outs and avatar cloth rely on it);
+ * bit 0x100 marks a diffuse map, bit 0x200 an alpha channel, 0x2000 a normal-map layer.
  */
 export function parseBmt(buffer) {
     const view = new DataView(buffer);
