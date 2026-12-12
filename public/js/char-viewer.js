@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import {
-  parseBsr, parseBms, parseBmt, parseDdj, parseBsk, parseBan,
-  createSkeleton, createSkinnedMesh, createAnimationClip,
+    parseBsr, parseBms, parseBmt, parseDdj, parseBsk, parseBan,
+    createSkeleton, createSkinnedMesh, createAnimationClip,
 } from './SROLoader.js';
-import { createWeaponEffect } from './sro-effects.js';
+import { createWeaponEffect } from './SROEffect.js';
 
 /*
  * char-viewer.js = the character assembler (loadCharacter) and the 3D viewer in one file.
@@ -12,9 +12,9 @@ import { createWeaponEffect } from './sro-effects.js';
  *   1. Asset helpers and loadCharacter(): loads the base .bsr, skeleton, equipment, materials and
  *      the animation, and builds the skinned character.
  *   2. The viewer: reads window.CHAR_VIEWER_DATA, picks the animation group, adds the weapon glow
- *      and renders on every <canvas class="char-viewer-canvas">.
+ *      and the +N .efp particles, and renders on every <canvas class="char-viewer-canvas">.
  *
- * Needs SROLoader.js (the file format parsers) and sro-effects.js (weapon glow) next to it.
+ * Needs SROLoader.js (the file format parsers) and SROEffect.js (weapon effects) next to it.
  */
 
 // ====================================================================================
@@ -22,24 +22,21 @@ import { createWeaponEffect } from './sro-effects.js';
 // ====================================================================================
 
 // AVATAR: when an avatar is worn, its items are shown instead of the equipment, and without one only the
-// equipment is shown. Which equipment an avatar hides is decided from the avatar's own .bsr (its attach
-// block), using the body slot ids:
-//   - an avatar item that covers a body slot (torso, arms, pelvis, thigh, calf) is a dress: it hides all
-//     armor equipment except the head item
-//   - an avatar item of attach kind 0 or covering hair/face is a hat: it hides the head item
-//   - an avatar item that only adds something (wings, flags: slot 14 and the like) hides nothing
+// equipment is shown.
+//   - an avatar that only adds something (wings, flags: attach kind 16, or only slot 14) hides nothing
+//   - an avatar hat (attach kind 0, or only the hair/face slots) hides the head equipment only
+//   - any other avatar (a dress, or one whose attach block says nothing useful) hides ALL armor
+//     equipment, the helmet included
 //   - held items (weapon, shield) stay, unless an avatar item is held in the same hand
-// If every avatar item fails to load, the equipment stays visible. The rule is my reading of how avatars
-// behave in the game; the .bsr files do not say it outright.
-const BODY_SLOT_IDS = [2, 3, 5, 6, 11, 12, 13]; // torso_upper, torso_lower, arm_upper, arm_lower, pelvis, thigh, calf
+// If every avatar item fails to load, the equipment stays visible.
 const HEAD_SLOT_IDS = [0, 1]; // hair, face
 
 // Hand mount bones of the character skeleton, by the .bsr attach kind (first one that exists is used).
 // Kind 7 = right hand is confirmed by how the sword sits. For kind 6 (left hand) 'L HandMid2' is at the
 // palm and 'L HandMid' on the forearm; shields are assumed to use the forearm one. Both unverified.
 const HAND_BONES = {
-  7: ['Bip01 R HandMid', 'Bip01 R Hand'],
-  6: ['Bip01 L HandMid2', 'Bip01 L Hand'],
+    7: ['Bip01 R HandMid', 'Bip01 R Hand'],
+    6: ['Bip01 L HandMid2', 'Bip01 L Hand'],
 };
 const SHIELD_BONES = ['Bip01 L HandMid', 'Bip01 L Hand'];
 
@@ -50,10 +47,10 @@ const SHIELD_BONES = ['Bip01 L HandMid', 'Bip01 L Hand'];
 const ASSET_ROOT_FOLDERS = new Set(['prim', 'res', 'shader', 'shader_maptool', 'water', 'dungeon', 'navmesh', 'compound']);
 
 function assetPath(path) {
-  const normalized = String(path).replaceAll('\\', '/').replace(/^\/+/, '');
-  const slash = normalized.indexOf('/');
-  const first = (slash === -1 ? normalized : normalized.slice(0, slash)).toLowerCase();
-  return ASSET_ROOT_FOLDERS.has(first) ? normalized : `res/${normalized}`;
+    const normalized = String(path).replaceAll('\\', '/').replace(/^\/+/, '');
+    const slash = normalized.indexOf('/');
+    const first = (slash === -1 ? normalized : normalized.slice(0, slash)).toLowerCase();
+    return ASSET_ROOT_FOLDERS.has(first) ? normalized : `res/${normalized}`;
 }
 
 /**
@@ -62,17 +59,17 @@ function assetPath(path) {
  * Returns the response (which may be a non-ok 404) so callers can report status.
  */
 async function fetchAsset(baseUrl, path) {
-  const resolved = assetPath(path);
-  let response = await fetch(`${baseUrl}/${resolved}`);
-  if (response.ok) return response;
+    const resolved = assetPath(path);
+    let response = await fetch(`${baseUrl}/${resolved}`);
+    if (response.ok) return response;
 
-  const normalized = String(path).replaceAll('\\', '/').replace(/^\/+/, '');
-  const fallbackUrl = `${baseUrl}/prim/mesh/${normalized}`;
-  if (fallbackUrl !== `${baseUrl}/${resolved}`) {
-    const fallback = await fetch(fallbackUrl);
-    if (fallback.ok) return fallback;
-  }
-  return response;
+    const normalized = String(path).replaceAll('\\', '/').replace(/^\/+/, '');
+    const fallbackUrl = `${baseUrl}/prim/mesh/${normalized}`;
+    if (fallbackUrl !== `${baseUrl}/${resolved}`) {
+        const fallback = await fetch(fallbackUrl);
+        if (fallback.ok) return fallback;
+    }
+    return response;
 }
 
 /**
@@ -80,12 +77,12 @@ async function fetchAsset(baseUrl, path) {
  * One odd mesh should not stop the whole character from rendering.
  */
 function safeParseBms(buffer, options, path, warnings) {
-  try {
-    return parseBms(buffer, options);
-  } catch (e) {
-    warnings.push(`Failed to parse mesh ${path}: ${e.message}`);
-    return null;
-  }
+    try {
+        return parseBms(buffer, options);
+    } catch (e) {
+        warnings.push(`Failed to parse mesh ${path}: ${e.message}`);
+        return null;
+    }
 }
 
 
@@ -130,491 +127,499 @@ function safeParseBms(buffer, options, path, warnings) {
  * Call update() every frame.
  */
 export async function loadCharacter({
-  baseUrl,
-  bsrPath,
-  equipment = [],
-  extraMaterialPaths = [],
-  flipHandedness = true,
-  textureUrl = null,
-  aniGroup = 'default',
-  stance = 'auto',
-  animate = true,
-}) {
-  const warnings = [];
-  const group = new THREE.Group();
+                                        baseUrl,
+                                        bsrPath,
+                                        equipment = [],
+                                        extraMaterialPaths = [],
+                                        flipHandedness = true,
+                                        textureUrl = null,
+                                        aniGroup = 'default',
+                                        stance = 'auto',
+                                        animate = true,
+                                    }) {
+    const warnings = [];
+    const group = new THREE.Group();
 
-  let baseResponse = await fetchAsset(baseUrl, bsrPath);
-  if (!baseResponse.ok) {
-    throw new Error(`Cannot load ${bsrPath}: HTTP ${baseResponse.status}`);
-  }
-  const baseBsr = parseBsr(await baseResponse.arrayBuffer());
-  if (baseBsr.skeletons.length === 0) {
-    throw new Error(`${bsrPath} lists no skeleton`);
-  }
-
-  const skeletonResponse = await fetchAsset(baseUrl, baseBsr.skeletons[0]);
-  if (!skeletonResponse.ok) {
-    throw new Error(`Cannot load ${baseBsr.skeletons[0]}: HTTP ${skeletonResponse.status}`);
-  }
-  const skeletonData = createSkeleton(parseBsk(await skeletonResponse.arrayBuffer(), { flipHandedness }));
-  group.add(skeletonData.rootBones[0]);
-
-  // Update world matrices after adding the root bone to the group.
-  group.updateMatrixWorld(true);
-
-  // World-space bind rotations of the body bones, captured before any animation runs.
-  // Rigid items (weapons, shields, shoulder pieces, wings) are authored in their own model
-  // space. The game client attaches them through the attach bone's bind-relative delta, which
-  // cancels the attach bone's bind rotation:
-  //   world = attachDelta * (vertex + attachBindWorld.position)
-  // At bind that is just `vertex + attachBindWorld.position` (no rotation). A holder parented to
-  // the attach bone with the inverse of the bone's bind world rotation reproduces exactly that.
-  const bindRotations = new Map();
-  for (const bone of skeletonData.skeleton.bones) {
-    bindRotations.set(bone.name, bone.getWorldQuaternion(new THREE.Quaternion()));
-  }
-
-  // Item .bsr files
-  const items = [];
-  for (const entry of equipment) {
-    const bsrPath = entry.bsr ?? entry.bsrPath;
-    if (!bsrPath) {
-      warnings.push(`Equipment missing BSR path, skipped`);
-      continue;
+    let baseResponse = await fetchAsset(baseUrl, bsrPath);
+    if (!baseResponse.ok) {
+        throw new Error(`Cannot load ${bsrPath}: HTTP ${baseResponse.status}`);
     }
-    const response = await fetchAsset(baseUrl, bsrPath);
-    if (!response.ok) {
-      warnings.push(`Equipment ${bsrPath} not found (HTTP ${response.status}), skipped`);
-      continue;
+    const baseBsr = parseBsr(await baseResponse.arrayBuffer());
+    if (baseBsr.skeletons.length === 0) {
+        throw new Error(`${bsrPath} lists no skeleton`);
     }
-    try {
-      const bsr = parseBsr(await response.arrayBuffer());
-      const attachKind = bsr.attach?.kind ?? null;
-      let itemSkeleton = null;
-      // Items that are not held in a hand but have their own skeleton (shoulder capes, avatar
-      // wings, ...) are modelled in that skeleton's space and skin to it. Clear hand-held items
-      // are modelled in the hand bone's space, so their skeleton is not needed.
-      if (!HAND_BONES[attachKind] && bsr.skeletons.length > 0) {
-        const skelResponse = await fetchAsset(baseUrl, bsr.skeletons[0]);
-        if (!skelResponse.ok) {
-          warnings.push(`Item skeleton ${bsr.skeletons[0]} not found (HTTP ${skelResponse.status}), ${bsrPath} will be mounted instead`);
-        } else {
-          try {
-            itemSkeleton = createSkeleton(parseBsk(await skelResponse.arrayBuffer(), { flipHandedness }));
-          } catch (e) {
-            warnings.push(`Failed to parse item skeleton ${bsr.skeletons[0]} for ${bsrPath}: ${e.message}`);
-          }
+
+    const skeletonResponse = await fetchAsset(baseUrl, baseBsr.skeletons[0]);
+    if (!skeletonResponse.ok) {
+        throw new Error(`Cannot load ${baseBsr.skeletons[0]}: HTTP ${skeletonResponse.status}`);
+    }
+    const skeletonData = createSkeleton(parseBsk(await skeletonResponse.arrayBuffer(), { flipHandedness }));
+    group.add(skeletonData.rootBones[0]);
+
+    // Update world matrices after adding the root bone to the group.
+    group.updateMatrixWorld(true);
+
+    // World-space bind rotations of the body bones, captured before any animation runs.
+    // Rigid items (weapons, shields, shoulder pieces, wings) are authored in their own model
+    // space. The game client attaches them through the attach bone's bind-relative delta, which
+    // cancels the attach bone's bind rotation:
+    //   world = attachDelta * (vertex + attachBindWorld.position)
+    // At bind that is just `vertex + attachBindWorld.position` (no rotation). A holder parented to
+    // the attach bone with the inverse of the bone's bind world rotation reproduces exactly that.
+    const bindRotations = new Map();
+    for (const bone of skeletonData.skeleton.bones) {
+        bindRotations.set(bone.name, bone.getWorldQuaternion(new THREE.Quaternion()));
+    }
+
+    // Item .bsr files
+    const items = [];
+    for (const entry of equipment) {
+        const bsrPath = entry.bsr ?? entry.bsrPath;
+        if (!bsrPath) {
+            warnings.push(`Equipment missing BSR path, skipped`);
+            continue;
         }
-      }
-      // Items that are not held in a hand but have their own skeleton (shoulder capes, avatar
-      // wings, ...) are modelled in that skeleton's space and skin to it. Hang the item skeleton
-      // on its attach bone through a holder that cancels the bone's bind rotation (see above).
-      let itemSkeletonHolder = null;
-      let itemSkeletonAttachBone = null;
-      if (itemSkeleton) {
-        const wantedBone = bsr.attachmentBones?.[0] ?? null;
-        const attachBone = wantedBone ? skeletonData.boneByName.get(wantedBone) : null;
-        itemSkeletonHolder = new THREE.Group();
-        itemSkeletonHolder.name = `${entry.bsrPath}:holder`;
-        const bindRotation = wantedBone ? bindRotations.get(wantedBone) : null;
-        if (bindRotation) {
-          itemSkeletonHolder.quaternion.copy(bindRotation).invert();
-        }
-        (attachBone ?? group).add(itemSkeletonHolder);
-        itemSkeletonHolder.add(itemSkeleton.rootBones[0]);
-        if (attachBone) {
-          itemSkeletonAttachBone = wantedBone;
-        }
-      }
-      items.push({
-        ...entry,
-        layer: entry.layer ?? 'equipment',
-        bsrPath,  // the path string that was actually requested (entry.bsr or entry.bsrPath)
-        bsr,  // Parsed BSR object
-        itemSkeleton,
-        itemSkeletonHolder,
-        itemSkeletonAttachBone,
-        attachmentBone: bsr.attachmentBones?.[0] ?? null,
-      });
-    } catch (e) {
-      warnings.push(`Failed to parse equipment ${bsrPath}: ${e.message}`);
-    }
-  }
-
-  // Materials by name, from every .bmt we know about (missing files are not fatal)
-  const materialsByName = new Map();
-  const bmtPaths = [
-    ...baseBsr.materials.map((material) => material.path),
-    ...items.flatMap((item) => item.bsr.materials.map((material) => material.path)),
-    ...extraMaterialPaths,
-  ];
-  for (const bmtPath of new Set(bmtPaths)) {
-    const response = await fetchAsset(baseUrl, bmtPath);
-    if (!response.ok) {
-      warnings.push(`Material file ${bmtPath} not found (HTTP ${response.status})`);
-      continue;
-    }
-    try {
-      for (const material of parseBmt(await response.arrayBuffer()).materials) {
-        materialsByName.set(material.name.toLowerCase(), { ...material, bmtPath });
-      }
-    } catch (e) {
-      warnings.push(`Failed to parse material file ${bmtPath}: ${e.message}`);
-    }
-  }
-
-  // Base meshes, with the body slot each one fills
-  const baseParts = [];
-  for (const [meshIndex, meshPath] of baseBsr.meshes.entries()) {
-    const response = await fetchAsset(baseUrl, meshPath);
-    if (!response.ok) {
-      warnings.push(`Mesh ${meshPath} not found (HTTP ${response.status}), skipped`);
-      continue;
-    }
-    const geometry = safeParseBms(await response.arrayBuffer(), { flipHandedness }, meshPath, warnings);
-    if (!geometry) continue;
-    baseParts.push({
-      name: meshPath.split('\\').pop().replace(/\.bms$/i, ''),
-      geometry,
-      origin: 'base',
-      slotIds: (baseBsr.attach?.slots ?? []).filter((slot) => slot.meshIndex === meshIndex).map((slot) => slot.slotId),
-      fallbackDirectory: null,
-      attachKind: null,
-      attachBone: null,
-      boneSpace: false,
-    });
-  }
-
-  // Item meshes
-  let itemParts = [];
-  for (const item of items) {
-    const fallbackDirectory = item.bsr.materials.length > 0
-      ? item.bsr.materials[0].path.split('\\').slice(0, -1).join('\\')
-      : null;
-    const attach = item.bsr.attach;
-
-    for (const [meshIndex, meshPath] of item.bsr.meshes.entries()) {
-      const response = await fetchAsset(baseUrl, meshPath);
-      if (!response.ok) {
-        warnings.push(`Mesh ${meshPath} not found (HTTP ${response.status}), skipped`);
-        continue;
-      }
-      const slotIds = (attach?.slots ?? []).filter((slot) => slot.meshIndex === meshIndex).map((slot) => slot.slotId);
-      const geometry = safeParseBms(await response.arrayBuffer(), { flipHandedness }, meshPath, warnings);
-      if (!geometry) continue;
-      itemParts.push({
-        name: meshPath.split('\\').pop().replace(/\.bms$/i, ''),
-        geometry,
-        origin: item.bsrPath,
-        layer: item.layer,
-        replaces: item.replaces,
-        slotIds,
-        slot: item.slot,  // Store the equipment slot for effect attachment identification
-        method: attach?.method ?? null,
-        fallbackDirectory,
-        attachKind: attach?.kind ?? null,
-        mountBone: item.attachmentBone ?? null,
-        itemSkeleton: item.itemSkeleton,
-        itemSkeletonHolder: item.itemSkeletonHolder,
-        itemAttachmentBone: item.itemSkeletonAttachBone,
-        attachBone: null,
-        boneSpace: false,
-      });
-    }
-  }
-
-  // A worn avatar hides the equipment (see AVATAR above); without an avatar only the equipment shows
-  const avatarParts = itemParts.filter((part) => part.layer === 'avatar');
-  const avatarHeldKinds = new Set(avatarParts.filter((part) => HAND_BONES[part.attachKind]).map((part) => part.attachKind));
-  const avatarDressesBody = avatarParts.some((part) => !HAND_BONES[part.attachKind] && part.slotIds.some((slotId) => BODY_SLOT_IDS.includes(slotId)));
-  const avatarCoversHead = avatarParts.some((part) => !HAND_BONES[part.attachKind] && (part.attachKind === 0 || part.slotIds.some((slotId) => HEAD_SLOT_IDS.includes(slotId))));
-  const hiddenByAvatar = itemParts.filter((part) => {
-    if (part.layer !== 'equipment') return false;
-    if (HAND_BONES[part.attachKind]) return avatarHeldKinds.has(part.attachKind);
-    if (part.attachKind === 0) return avatarCoversHead;
-    return avatarDressesBody;
-  });
-  itemParts = itemParts.filter((part) => !hiddenByAvatar.includes(part));
-
-  // Which base meshes does each item part cover?
-  const replacedNames = new Set();
-  const replacements = hiddenByAvatar.map((part) => ({ item: part.name, rule: 'hidden: an avatar is worn', replaces: [] }));
-  for (const itemPart of itemParts) {
-    let targets = [];
-    let rule = 'none';
-
-    if (itemPart.replaces) {
-      targets = baseParts.filter((part) => itemPart.replaces.includes(part.name));
-      rule = 'replaces option';
-    }
-    if (!itemPart.replaces && itemPart.method === 'replace' && !HAND_BONES[itemPart.attachKind]) {
-      targets = baseParts.filter((part) => part.slotIds.some((slotId) => itemPart.slotIds.includes(slotId)));
-      rule = 'attach slots';
-    }
-    if (!itemPart.replaces && itemPart.method === 'add' && !HAND_BONES[itemPart.attachKind]) {
-      rule = 'add (layered over the body)';
-    }
-    if (HAND_BONES[itemPart.attachKind]) {
-      rule = `held in the hand (attach kind ${itemPart.attachKind})`;
-    }
-    if (!itemPart.replaces && itemPart.method === null && !HAND_BONES[itemPart.attachKind]) {
-      const itemBones = itemPart.geometry.userData.boneNames;
-      const candidates = baseParts.filter((part) => itemBones.every((bone) => part.geometry.userData.boneNames.includes(bone)));
-      candidates.sort((a, b) => a.geometry.userData.boneNames.length - b.geometry.userData.boneNames.length);
-      targets = candidates.slice(0, 1);
-      rule = 'fewest-bones guess (no attach block)';
-    }
-
-    for (const target of targets) {
-      replacedNames.add(target.name);
-    }
-    replacements.push({ item: itemPart.name, rule, replaces: targets.map((target) => target.name) });
-  }
-
-  // Animation: pick the .ban for the weapon group and stance.
-  // aniGroup may be one name or a list of candidate names: the same weapon is called
-  // "spear"/"sword"/"bow" in Chinese character .bsr files but "onehand_sword"/"twohand_sword"/
-  // "onehand_staff"/... in European ones, so the first candidate the loaded .bsr has wins.
-  let mixer = null;
-  let animation = null;
-  if (animate) {
-    const groups = new Map(baseBsr.aniGroups.map((entry) => [entry.name, entry]));
-    const requestedGroups = (Array.isArray(aniGroup) ? aniGroup : [aniGroup]).filter(Boolean);
-    const matchedName = requestedGroups.find((name) => groups.has(name));
-    if (requestedGroups.length > 0 && !matchedName) {
-      warnings.push(`None of the animation groups [${requestedGroups.join(', ')}] are in ${bsrPath}, using "default"`);
-    }
-    const resolvedName = matchedName ?? 'default';
-    const weaponGroup = groups.get(resolvedName);
-    const defaultGroup = groups.get('default');
-
-    const hasOwnStand = weaponGroup?.animations.some((entry) => entry.type === 0 && entry.fileIndex < baseBsr.animations.length) ?? false;
-    let wantedTypes = [6, 0];
-    if (stance === 'idle') wantedTypes = [0];
-    if (stance === 'auto' && hasOwnStand) wantedTypes = [0];
-
-    let choice = null;
-    for (const type of wantedTypes) {
-      for (const source of [weaponGroup, defaultGroup]) {
-        const entry = source?.animations.find((candidate) => candidate.type === type && candidate.fileIndex < baseBsr.animations.length);
-        if (entry) {
-          choice = { group: source.name, type, file: baseBsr.animations[entry.fileIndex] };
-          break;
-        }
-      }
-      if (choice) break;
-    }
-
-    if (!choice) {
-      warnings.push('No animation found for this weapon group and stance');
-    }
-    if (choice) {
-      const response = await fetchAsset(baseUrl, choice.file);
-      if (!response.ok) {
-        warnings.push(`Animation ${choice.file} not found (HTTP ${response.status}), character stays in its bind pose`);
-      }
-      if (response.ok) {
-        const ban = parseBan(await response.arrayBuffer(), { flipHandedness });
-        const clip = createAnimationClip(ban, skeletonData.skeleton.bones.map((bone) => bone.name));
-        // Weapon/mount bones (Bone001, Bone002, ...) are not part of the body skeleton. Their
-        // tracks are intentionally ignored, so only warn about missing body bones.
-        const missingBodyBones = clip.userData.missing.filter((name) => !/^Bone\d+$/i.test(name));
-        if (missingBodyBones.length > 0) {
-          warnings.push(`Animation ${ban.name} has tracks for bones the skeleton does not have: ${missingBodyBones.join(', ')}`);
-        }
-
-        mixer = new THREE.AnimationMixer(skeletonData.rootBones[0]);
-        const action = mixer.clipAction(clip);
-        action.setLoop(ban.cyclic ? THREE.LoopRepeat : THREE.LoopOnce, Infinity);
-        action.clampWhenFinished = true;
-        action.play();
-        animation = { group: choice.group, type: choice.type, file: choice.file, name: ban.name, duration: ban.duration / 1000, cyclic: ban.cyclic, animatedBones: ban.bones.map((bone) => bone.name) };
-      }
-    }
-  }
-
-  // Materials and skinned meshes
-  const textureCache = new Map();
-  const parts = [];
-  for (const part of [...baseParts.filter((p) => !replacedNames.has(p.name)), ...itemParts]) {
-    const materialName = part.geometry.userData.materialName;
-    const known = materialsByName.get(materialName.toLowerCase());
-
-    let textureName = null;
-    let textureDirectory = null;
-    let flags = 0;
-    if (known) {
-      textureName = known.texture;
-      flags = known.flags;
-      textureDirectory = known.bmtPath.split('\\').slice(0, -1).join('\\');
-    }
-    if (!known && part.fallbackDirectory !== null) {
-      textureName = `${materialName}.ddj`; // guess: texture named after the material
-      textureDirectory = part.fallbackDirectory;
-      warnings.push(`Material "${materialName}" not found in any .bmt, guessing texture ${textureName}`);
-    }
-    if (!known && part.fallbackDirectory === null) {
-      warnings.push(`Material "${materialName}" (${part.name}) not found in any .bmt, left untextured`);
-    }
-
-    const materialOptions = { side: THREE.DoubleSide, roughness: 0.7, metalness: 0 };
-    if (textureName) {
-      // The .bmt may store a bare file name ("shield_05.ddj") or a full path
-      // ("prim\mtrl\item\...\sword.ddj"). Only prepend the material folder when it is bare.
-      const texturePath = /[\\/]/.test(textureName) ? textureName : `${textureDirectory}/${textureName}`;
-      const url = textureUrl
-        ? textureUrl(textureName, known?.bmtPath)
-        : `${baseUrl}/${assetPath(texturePath)}`;
-      if (!textureCache.has(url)) {
-        const response = await fetch(url);
+        const response = await fetchAsset(baseUrl, bsrPath);
         if (!response.ok) {
-          warnings.push(`Texture ${textureName} not found at ${url} (HTTP ${response.status})`);
-          textureCache.set(url, null);
-        }
-        if (response.ok) {
-          textureCache.set(url, parseDdj(await response.arrayBuffer()));
-        }
-      }
-      const texture = textureCache.get(url);
-      if (texture) {
-        materialOptions.map = texture;
-        materialOptions.alphaTest = (flags & 1) !== 0 ? 0.5 : 0;
-      }
-    }
-
-    const material = new THREE.MeshStandardMaterial(materialOptions);
-
-    // Items held in a hand: a plain mesh on the hand mount bone. The mesh is authored in its
-    // own model orientation, so it sits in a holder that cancels the hand bone's bind rotation
-    // (native: attachDelta * vertex, no bind rotation).
-    if (HAND_BONES[part.attachKind]) {
-      const candidates = part.attachKind === 6 && /shield/i.test(part.origin + part.name) ? SHIELD_BONES : HAND_BONES[part.attachKind];
-      const boneName = candidates.find((name) => skeletonData.boneByName.has(name));
-      if (!boneName) {
-        warnings.push(`${part.name}: no hand bone found for attach kind ${part.attachKind}, skipped`);
-        continue;
-      }
-      const heldMesh = new THREE.Mesh(part.geometry, material);
-      heldMesh.name = part.name;
-      const holder = new THREE.Group();
-      holder.name = `${part.name}:holder`;
-      const bindRotation = bindRotations.get(boneName);
-      if (bindRotation) {
-        holder.quaternion.copy(bindRotation).invert();
-      }
-      holder.add(heldMesh);
-      skeletonData.boneByName.get(boneName).add(holder);
-      parts.push({ name: part.name, origin: part.origin, material: materialName, attachedTo: boneName, mesh: heldMesh, holder, layer: 'equipment', attachKind: part.attachKind, slot: part.slot });
-      continue;
-    }
-
-    const mesh = (() => {
-      const boneNames = part.geometry.userData.boneNames;
-      const fitsBody = boneNames.every((name) => skeletonData.boneByName.has(name));
-      const fitsItem = !!part.itemSkeleton && boneNames.every((name) => part.itemSkeleton.boneByName.has(name));
-
-      // Items such as shoulder capes and avatar wings are modelled in the space of their own small
-      // skeleton, not the body skeleton. Skin them to that skeleton; its root is already hung on
-      // the body attach bone through a holder (see item loading) so the item stays in its authored
-      // model orientation while following the bone.
-      const skinToItemSkeleton = () => {
-        if (!fitsItem) {
-          return null;
+            warnings.push(`Equipment ${bsrPath} not found (HTTP ${response.status}), skipped`);
+            continue;
         }
         try {
-          const skinned = createSkinnedMesh(part.geometry, material, part.itemSkeleton);
-          part.attachedTo = part.itemAttachmentBone ?? null;
-          return skinned;
-        } catch (itemError) {
-          warnings.push(`Failed to skin ${part.name} to its own skeleton: ${itemError.message}`);
-          return null;
-        }
-      };
-
-      if (fitsBody) {
-        try {
-          return createSkinnedMesh(part.geometry, material, skeletonData);
+            const bsr = parseBsr(await response.arrayBuffer());
+            const attachKind = bsr.attach?.kind ?? null;
+            const heldInHand = !!HAND_BONES[attachKind];
+            let itemSkeleton = null;
+            // The item's own skeleton is needed in two cases: a worn item (shoulder capes, avatar
+            // wings, ...) is modelled in that skeleton's space and skins to it, and a hand-held
+            // weapon exposes the effect sockets (ai_start, ai_end, Bone01/Bone03) the client hangs
+            // its +N particles on. A held item's skeleton is kept detached: only its bind
+            // transforms are used.
+            if (bsr.skeletons.length > 0) {
+                const skelResponse = await fetchAsset(baseUrl, bsr.skeletons[0]);
+                if (!skelResponse.ok) {
+                    warnings.push(`Item skeleton ${bsr.skeletons[0]} not found (HTTP ${skelResponse.status}), ${bsrPath} will be mounted instead`);
+                } else {
+                    try {
+                        itemSkeleton = createSkeleton(parseBsk(await skelResponse.arrayBuffer(), { flipHandedness }));
+                    } catch (e) {
+                        warnings.push(`Failed to parse item skeleton ${bsr.skeletons[0]} for ${bsrPath}: ${e.message}`);
+                    }
+                }
+            }
+            // Items that are not held in a hand but have their own skeleton (shoulder capes, avatar
+            // wings, ...) are modelled in that skeleton's space and skin to it. Hang the item skeleton
+            // on its attach bone through a holder that cancels the bone's bind rotation (see above).
+            let itemSkeletonHolder = null;
+            let itemSkeletonAttachBone = null;
+            if (itemSkeleton && !heldInHand) {
+                const wantedBone = bsr.attachmentBones?.[0] ?? null;
+                const attachBone = wantedBone ? skeletonData.boneByName.get(wantedBone) : null;
+                itemSkeletonHolder = new THREE.Group();
+                itemSkeletonHolder.name = `${entry.bsrPath}:holder`;
+                const bindRotation = wantedBone ? bindRotations.get(wantedBone) : null;
+                if (bindRotation) {
+                    itemSkeletonHolder.quaternion.copy(bindRotation).invert();
+                }
+                (attachBone ?? group).add(itemSkeletonHolder);
+                itemSkeletonHolder.add(itemSkeleton.rootBones[0]);
+                if (attachBone) {
+                    itemSkeletonAttachBone = wantedBone;
+                }
+            }
+            items.push({
+                ...entry,
+                layer: entry.layer ?? 'equipment',
+                bsrPath,  // the path string that was actually requested (entry.bsr or entry.bsrPath)
+                bsr,  // Parsed BSR object
+                itemSkeleton,
+                itemSkeletonHolder,
+                itemSkeletonAttachBone,
+                attachmentBone: bsr.attachmentBones?.[0] ?? null,
+            });
         } catch (e) {
-          if (part.mountBone && skeletonData.boneByName.has(part.mountBone)) {
+            warnings.push(`Failed to parse equipment ${bsrPath}: ${e.message}`);
+        }
+    }
+
+    // Materials by name, from every .bmt we know about (missing files are not fatal)
+    const materialsByName = new Map();
+    const bmtPaths = [
+        ...baseBsr.materials.map((material) => material.path),
+        ...items.flatMap((item) => item.bsr.materials.map((material) => material.path)),
+        ...extraMaterialPaths,
+    ];
+    for (const bmtPath of new Set(bmtPaths)) {
+        const response = await fetchAsset(baseUrl, bmtPath);
+        if (!response.ok) {
+            warnings.push(`Material file ${bmtPath} not found (HTTP ${response.status})`);
+            continue;
+        }
+        try {
+            for (const material of parseBmt(await response.arrayBuffer()).materials) {
+                materialsByName.set(material.name.toLowerCase(), { ...material, bmtPath });
+            }
+        } catch (e) {
+            warnings.push(`Failed to parse material file ${bmtPath}: ${e.message}`);
+        }
+    }
+
+    // Base meshes, with the body slot each one fills
+    const baseParts = [];
+    for (const [meshIndex, meshPath] of baseBsr.meshes.entries()) {
+        const response = await fetchAsset(baseUrl, meshPath);
+        if (!response.ok) {
+            warnings.push(`Mesh ${meshPath} not found (HTTP ${response.status}), skipped`);
+            continue;
+        }
+        const geometry = safeParseBms(await response.arrayBuffer(), { flipHandedness }, meshPath, warnings);
+        if (!geometry) continue;
+        baseParts.push({
+            name: meshPath.split('\\').pop().replace(/\.bms$/i, ''),
+            geometry,
+            origin: 'base',
+            slotIds: (baseBsr.attach?.slots ?? []).filter((slot) => slot.meshIndex === meshIndex).map((slot) => slot.slotId),
+            fallbackDirectory: null,
+            attachKind: null,
+            attachBone: null,
+            boneSpace: false,
+        });
+    }
+
+    // Item meshes
+    let itemParts = [];
+    for (const item of items) {
+        const fallbackDirectory = item.bsr.materials.length > 0
+            ? item.bsr.materials[0].path.split('\\').slice(0, -1).join('\\')
+            : null;
+        const attach = item.bsr.attach;
+
+        for (const [meshIndex, meshPath] of item.bsr.meshes.entries()) {
+            const response = await fetchAsset(baseUrl, meshPath);
+            if (!response.ok) {
+                warnings.push(`Mesh ${meshPath} not found (HTTP ${response.status}), skipped`);
+                continue;
+            }
+            const slotIds = (attach?.slots ?? []).filter((slot) => slot.meshIndex === meshIndex).map((slot) => slot.slotId);
+            const geometry = safeParseBms(await response.arrayBuffer(), { flipHandedness }, meshPath, warnings);
+            if (!geometry) continue;
+            itemParts.push({
+                name: meshPath.split('\\').pop().replace(/\.bms$/i, ''),
+                geometry,
+                origin: item.bsrPath,
+                layer: item.layer,
+                replaces: item.replaces,
+                slotIds,
+                slot: item.slot,  // Store the equipment slot for effect attachment identification
+                method: attach?.method ?? null,
+                fallbackDirectory,
+                attachKind: attach?.kind ?? null,
+                mountBone: item.attachmentBone ?? null,
+                itemSkeleton: item.itemSkeleton,
+                itemSkeletonHolder: item.itemSkeletonHolder,
+                itemAttachmentBone: item.itemSkeletonAttachBone,
+                attachBone: null,
+                boneSpace: false,
+            });
+        }
+    }
+
+    // A worn avatar hides the equipment (see AVATAR above); without an avatar only the equipment shows
+    const avatarParts = itemParts.filter((part) => part.layer === 'avatar');
+    const avatarHeldKinds = new Set(avatarParts.filter((part) => HAND_BONES[part.attachKind]).map((part) => part.attachKind));
+    const bodyAvatarParts = avatarParts.filter((part) => {
+        if (HAND_BONES[part.attachKind]) return false;
+        const addsOnly = part.attachKind === 16 || (part.slotIds.length > 0 && part.slotIds.every((slotId) => slotId === 14));
+        return !addsOnly;
+    });
+    const avatarHatsOnly = bodyAvatarParts.length > 0 && bodyAvatarParts.every((part) => part.attachKind === 0 || (part.slotIds.length > 0 && part.slotIds.every((slotId) => HEAD_SLOT_IDS.includes(slotId))));
+    const hiddenByAvatar = itemParts.filter((part) => {
+        if (part.layer !== 'equipment') return false;
+        if (HAND_BONES[part.attachKind]) return avatarHeldKinds.has(part.attachKind);
+        if (bodyAvatarParts.length === 0) return false;
+        if (avatarHatsOnly) return part.attachKind === 0;
+        return true;
+    });
+    itemParts = itemParts.filter((part) => !hiddenByAvatar.includes(part));
+
+    // Which base meshes does each item part cover?
+    const replacedNames = new Set();
+    const replacements = hiddenByAvatar.map((part) => ({ item: part.name, rule: 'hidden: an avatar is worn', replaces: [] }));
+    for (const itemPart of itemParts) {
+        let targets = [];
+        let rule = 'none';
+
+        if (itemPart.replaces) {
+            targets = baseParts.filter((part) => itemPart.replaces.includes(part.name));
+            rule = 'replaces option';
+        }
+        if (!itemPart.replaces && itemPart.method === 'replace' && !HAND_BONES[itemPart.attachKind]) {
+            targets = baseParts.filter((part) => part.slotIds.some((slotId) => itemPart.slotIds.includes(slotId)));
+            rule = 'attach slots';
+        }
+        if (!itemPart.replaces && itemPart.method === 'add' && !HAND_BONES[itemPart.attachKind]) {
+            rule = 'add (layered over the body)';
+        }
+        if (HAND_BONES[itemPart.attachKind]) {
+            rule = `held in the hand (attach kind ${itemPart.attachKind})`;
+        }
+        if (!itemPart.replaces && itemPart.method === null && !HAND_BONES[itemPart.attachKind]) {
+            const itemBones = itemPart.geometry.userData.boneNames;
+            const candidates = baseParts.filter((part) => itemBones.every((bone) => part.geometry.userData.boneNames.includes(bone)));
+            candidates.sort((a, b) => a.geometry.userData.boneNames.length - b.geometry.userData.boneNames.length);
+            targets = candidates.slice(0, 1);
+            rule = 'fewest-bones guess (no attach block)';
+        }
+
+        for (const target of targets) {
+            replacedNames.add(target.name);
+        }
+        replacements.push({ item: itemPart.name, rule, replaces: targets.map((target) => target.name) });
+    }
+
+    // Animation: pick the .ban for the weapon group and stance.
+    // aniGroup may be one name or a list of candidate names: the same weapon is called
+    // "spear"/"sword"/"bow" in Chinese character .bsr files but "onehand_sword"/"twohand_sword"/
+    // "onehand_staff"/... in European ones, so the first candidate the loaded .bsr has wins.
+    let mixer = null;
+    let animation = null;
+    if (animate) {
+        const groups = new Map(baseBsr.aniGroups.map((entry) => [entry.name, entry]));
+        const requestedGroups = (Array.isArray(aniGroup) ? aniGroup : [aniGroup]).filter(Boolean);
+        const matchedName = requestedGroups.find((name) => groups.has(name));
+        if (requestedGroups.length > 0 && !matchedName) {
+            warnings.push(`None of the animation groups [${requestedGroups.join(', ')}] are in ${bsrPath}, using "default"`);
+        }
+        const resolvedName = matchedName ?? 'default';
+        const weaponGroup = groups.get(resolvedName);
+        const defaultGroup = groups.get('default');
+
+        const hasOwnStand = weaponGroup?.animations.some((entry) => entry.type === 0 && entry.fileIndex < baseBsr.animations.length) ?? false;
+        let wantedTypes = [6, 0];
+        if (stance === 'idle') wantedTypes = [0];
+        if (stance === 'auto' && hasOwnStand) wantedTypes = [0];
+
+        let choice = null;
+        for (const type of wantedTypes) {
+            for (const source of [weaponGroup, defaultGroup]) {
+                const entry = source?.animations.find((candidate) => candidate.type === type && candidate.fileIndex < baseBsr.animations.length);
+                if (entry) {
+                    choice = { group: source.name, type, file: baseBsr.animations[entry.fileIndex] };
+                    break;
+                }
+            }
+            if (choice) break;
+        }
+
+        if (!choice) {
+            warnings.push('No animation found for this weapon group and stance');
+        }
+        if (choice) {
+            const response = await fetchAsset(baseUrl, choice.file);
+            if (!response.ok) {
+                warnings.push(`Animation ${choice.file} not found (HTTP ${response.status}), character stays in its bind pose`);
+            }
+            if (response.ok) {
+                const ban = parseBan(await response.arrayBuffer(), { flipHandedness });
+                const clip = createAnimationClip(ban, skeletonData.skeleton.bones.map((bone) => bone.name));
+                // Weapon/mount bones (Bone001, Bone002, ...) are not part of the body skeleton. Their
+                // tracks are intentionally ignored, so only warn about missing body bones.
+                const missingBodyBones = clip.userData.missing.filter((name) => !/^Bone\d+$/i.test(name));
+                if (missingBodyBones.length > 0) {
+                    warnings.push(`Animation ${ban.name} has tracks for bones the skeleton does not have: ${missingBodyBones.join(', ')}`);
+                }
+
+                mixer = new THREE.AnimationMixer(skeletonData.rootBones[0]);
+                const action = mixer.clipAction(clip);
+                action.setLoop(ban.cyclic ? THREE.LoopRepeat : THREE.LoopOnce, Infinity);
+                action.clampWhenFinished = true;
+                action.play();
+                animation = { group: choice.group, type: choice.type, file: choice.file, name: ban.name, duration: ban.duration / 1000, cyclic: ban.cyclic, animatedBones: ban.bones.map((bone) => bone.name) };
+            }
+        }
+    }
+
+    // Materials and skinned meshes
+    const textureCache = new Map();
+    const parts = [];
+    for (const part of [...baseParts.filter((p) => !replacedNames.has(p.name)), ...itemParts]) {
+        const materialName = part.geometry.userData.materialName;
+        const known = materialsByName.get(materialName.toLowerCase());
+
+        let textureName = null;
+        let textureDirectory = null;
+        let flags = 0;
+        if (known) {
+            textureName = known.texture;
+            flags = known.flags;
+            textureDirectory = known.bmtPath.split('\\').slice(0, -1).join('\\');
+        }
+        if (!known && part.fallbackDirectory !== null) {
+            textureName = `${materialName}.ddj`; // guess: texture named after the material
+            textureDirectory = part.fallbackDirectory;
+            warnings.push(`Material "${materialName}" not found in any .bmt, guessing texture ${textureName}`);
+        }
+        if (!known && part.fallbackDirectory === null) {
+            warnings.push(`Material "${materialName}" (${part.name}) not found in any .bmt, left untextured`);
+        }
+
+        const materialOptions = { side: THREE.DoubleSide, roughness: 0.7, metalness: 0 };
+        if (textureName) {
+            // The .bmt may store a bare file name ("shield_05.ddj") or a full path
+            // ("prim\mtrl\item\...\sword.ddj"). Only prepend the material folder when it is bare.
+            const texturePath = /[\\/]/.test(textureName) ? textureName : `${textureDirectory}/${textureName}`;
+            const url = textureUrl
+                ? textureUrl(textureName, known?.bmtPath)
+                : `${baseUrl}/${assetPath(texturePath)}`;
+            if (!textureCache.has(url)) {
+                const response = await fetch(url);
+                if (!response.ok) {
+                    warnings.push(`Texture ${textureName} not found at ${url} (HTTP ${response.status})`);
+                    textureCache.set(url, null);
+                }
+                if (response.ok) {
+                    textureCache.set(url, parseDdj(await response.arrayBuffer()));
+                }
+            }
+            const texture = textureCache.get(url);
+            if (texture) {
+                materialOptions.map = texture;
+                materialOptions.alphaTest = (flags & 1) !== 0 ? 0.5 : 0;
+            }
+        }
+
+        const material = new THREE.MeshStandardMaterial(materialOptions);
+
+        // Items held in a hand: a plain mesh on the hand mount bone. The mesh is authored in its
+        // own model orientation, so it sits in a holder that cancels the hand bone's bind rotation
+        // (native: attachDelta * vertex, no bind rotation).
+        if (HAND_BONES[part.attachKind]) {
+            const candidates = part.attachKind === 6 && /shield/i.test(part.origin + part.name) ? SHIELD_BONES : HAND_BONES[part.attachKind];
+            const boneName = candidates.find((name) => skeletonData.boneByName.has(name));
+            if (!boneName) {
+                warnings.push(`${part.name}: no hand bone found for attach kind ${part.attachKind}, skipped`);
+                continue;
+            }
+            const heldMesh = new THREE.Mesh(part.geometry, material);
+            heldMesh.name = part.name;
+            const holder = new THREE.Group();
+            holder.name = `${part.name}:holder`;
+            const bindRotation = bindRotations.get(boneName);
+            if (bindRotation) {
+                holder.quaternion.copy(bindRotation).invert();
+            }
+            holder.add(heldMesh);
+            skeletonData.boneByName.get(boneName).add(holder);
+            parts.push({ name: part.name, origin: part.origin, material: materialName, attachedTo: boneName, mesh: heldMesh, holder, layer: 'equipment', attachKind: part.attachKind, slot: part.slot, itemSkeleton: part.itemSkeleton });
+            continue;
+        }
+
+        const mesh = (() => {
+            const boneNames = part.geometry.userData.boneNames;
+            const fitsBody = boneNames.every((name) => skeletonData.boneByName.has(name));
+            const fitsItem = !!part.itemSkeleton && boneNames.every((name) => part.itemSkeleton.boneByName.has(name));
+
+            // Items such as shoulder capes and avatar wings are modelled in the space of their own small
+            // skeleton, not the body skeleton. Skin them to that skeleton; its root is already hung on
+            // the body attach bone through a holder (see item loading) so the item stays in its authored
+            // model orientation while following the bone.
+            const skinToItemSkeleton = () => {
+                if (!fitsItem) {
+                    return null;
+                }
+                try {
+                    const skinned = createSkinnedMesh(part.geometry, material, part.itemSkeleton);
+                    part.attachedTo = part.itemAttachmentBone ?? null;
+                    return skinned;
+                } catch (itemError) {
+                    warnings.push(`Failed to skin ${part.name} to its own skeleton: ${itemError.message}`);
+                    return null;
+                }
+            };
+
+            if (fitsBody) {
+                try {
+                    return createSkinnedMesh(part.geometry, material, skeletonData);
+                } catch (e) {
+                    if (part.mountBone && skeletonData.boneByName.has(part.mountBone)) {
+                        const mounted = new THREE.Mesh(part.geometry, material);
+                        mounted.name = part.name;
+                        const holder = new THREE.Group();
+                        const bindRotation = bindRotations.get(part.mountBone);
+                        if (bindRotation) {
+                            holder.quaternion.copy(bindRotation).invert();
+                        }
+                        holder.add(mounted);
+                        skeletonData.boneByName.get(part.mountBone).add(holder);
+                        part.attachedTo = part.mountBone;
+                        warnings.push(`Mounted body mesh ${part.name} on ${part.mountBone}`);
+                        return mounted;
+                    }
+                    warnings.push(`Failed to skin body mesh ${part.name}: ${e.message}`);
+                    return null;
+                }
+            }
+
+            const skinned = skinToItemSkeleton();
+            if (skinned) {
+                return skinned;
+            }
+
+            // Last resort: mount the unskinned mesh on the body bone the .bsr names, again without
+            // letting the bone's bind rotation twist the model. This handles meshes that don't fit
+            // either the body skeleton (different bone naming conventions) or an item skeleton.
+            if (part.mountBone && skeletonData.boneByName.has(part.mountBone)) {
+                const mounted = new THREE.Mesh(part.geometry, material);
+                mounted.name = part.name;
+                const holder = new THREE.Group();
+                const bindRotation = bindRotations.get(part.mountBone);
+                if (bindRotation) {
+                    holder.quaternion.copy(bindRotation).invert();
+                }
+                holder.add(mounted);
+                skeletonData.boneByName.get(part.mountBone).add(holder);
+                parts.push({ name: part.name, origin: part.origin, material: materialName, attachedTo: part.mountBone, mesh: mounted, holder, layer: part.layer, attachKind: part.attachKind, slot: part.slot });
+                warnings.push(`Mounted ${part.name} on ${part.mountBone} (its own skeleton is not the body skeleton)`);
+                return mounted;
+            }
+
+            // For base body meshes that don't fit the skeleton (bone name mismatch, e.g., Chinese
+            // character bone names differ from European/Bip01 naming), mount directly to the group
+            // as an unskinned mesh as a last resort.
             const mounted = new THREE.Mesh(part.geometry, material);
             mounted.name = part.name;
-            const holder = new THREE.Group();
-            const bindRotation = bindRotations.get(part.mountBone);
-            if (bindRotation) {
-              holder.quaternion.copy(bindRotation).invert();
-            }
-            holder.add(mounted);
-            skeletonData.boneByName.get(part.mountBone).add(holder);
-            part.attachedTo = part.mountBone;
-            warnings.push(`Mounted body mesh ${part.name} on ${part.mountBone}`);
+            group.add(mounted);
+            warnings.push(`Mounted body mesh ${part.name} directly to root (skeleton bone mismatch)`);
             return mounted;
-          }
-          warnings.push(`Failed to skin body mesh ${part.name}: ${e.message}`);
-          return null;
+        })();
+        if (!mesh) continue;
+        mesh.name = part.name;
+
+        // Store holder reference for avatar items with their own skeleton or mounted meshes
+        const holder = part.itemSkeletonHolder ?? null;
+
+        // For hand-held items, add mesh to holder (which is on the hand bone)
+        // For avatar items with own skeleton, add SkinnedMesh to the holder (itemSkeletonHolder)
+        // For body armor meshes, add directly to group
+        if (holder) {
+            holder.add(mesh);
+        } else {
+            group.add(mesh);
         }
-      }
 
-      const skinned = skinToItemSkeleton();
-      if (skinned) {
-        return skinned;
-      }
-
-      // Last resort: mount the unskinned mesh on the body bone the .bsr names, again without
-      // letting the bone's bind rotation twist the model. This handles meshes that don't fit
-      // either the body skeleton (different bone naming conventions) or an item skeleton.
-      if (part.mountBone && skeletonData.boneByName.has(part.mountBone)) {
-        const mounted = new THREE.Mesh(part.geometry, material);
-        mounted.name = part.name;
-        const holder = new THREE.Group();
-        const bindRotation = bindRotations.get(part.mountBone);
-        if (bindRotation) {
-          holder.quaternion.copy(bindRotation).invert();
-        }
-        holder.add(mounted);
-        skeletonData.boneByName.get(part.mountBone).add(holder);
-        parts.push({ name: part.name, origin: part.origin, material: materialName, attachedTo: part.mountBone, mesh: mounted, holder, layer: part.layer, attachKind: part.attachKind, slot: part.slot });
-        warnings.push(`Mounted ${part.name} on ${part.mountBone} (its own skeleton is not the body skeleton)`);
-        return mounted;
-      }
-
-      // For base body meshes that don't fit the skeleton (bone name mismatch, e.g., Chinese
-      // character bone names differ from European/Bip01 naming), mount directly to the group
-      // as an unskinned mesh as a last resort.
-      const mounted = new THREE.Mesh(part.geometry, material);
-      mounted.name = part.name;
-      group.add(mounted);
-      warnings.push(`Mounted body mesh ${part.name} directly to root (skeleton bone mismatch)`);
-      return mounted;
-    })();
-    if (!mesh) continue;
-    mesh.name = part.name;
-    
-    // Store holder reference for avatar items with their own skeleton or mounted meshes
-    const holder = part.itemSkeletonHolder ?? null;
-    
-    // For hand-held items, add mesh to holder (which is on the hand bone)
-    // For avatar items with own skeleton, add SkinnedMesh to the holder (itemSkeletonHolder)
-    // For body armor meshes, add directly to group
-    if (holder) {
-      holder.add(mesh);
-    } else {
-      group.add(mesh);
+        parts.push({ name: part.name, origin: part.origin, material: materialName, attachedTo: part.attachedTo ?? null, mesh, holder, layer: part.layer, slot: part.slot });
     }
-    
-    parts.push({ name: part.name, origin: part.origin, material: materialName, attachedTo: part.attachedTo ?? null, mesh, holder, layer: part.layer, slot: part.slot });
-  }
 
-  return {
-    group,
-    skeleton: skeletonData,
-    parts,
-    replacements,
-    warnings,
-    animation,
-    update(deltaSeconds) {
-      mixer?.update(deltaSeconds);
-    },
-  };
+    return {
+        group,
+        skeleton: skeletonData,
+        parts,
+        replacements,
+        warnings,
+        animation,
+        update(deltaSeconds) {
+            mixer?.update(deltaSeconds);
+        },
+    };
 }
 
 
@@ -632,6 +637,8 @@ export async function loadCharacter({
  *     base: '<base character .bsr path>',
  *     refObjID: 1928,                                  // selects Chinese vs European animation groups
  *     equipment: [ { slot: 3, bsr: '<item .bsr path>', code: 'ITEM_EU_...', level: 8 }, ... ],
+ *     particlesUrl: '/SRO/Particles',                  // effects: system/*.efp, textures/*.ddj
+ *     weaponEffect: 'system_enchant_b_01.efp',         // optional override of the itemdata .efp row
  *     avatar:    [ { slot: 0, bsr: '<item .bsr path>' }, ... ],
  *     aniGroup: 'twohand_sword'                        // optional override, see below
  *   }
@@ -643,9 +650,10 @@ export async function loadCharacter({
  * Attributes on the canvas (all optional):
  *   data-stance        "auto" (default), "idle" or "battle": which animation of the weapon group to play
  *   data-animate       "false" to skip animation and show the bind pose
- *   data-effects       "false" to turn the weapon glow off
+ *   data-effects       "false" to turn all weapon effects off
+ *   data-glow          "false" to turn off only the table glow
+ *   data-particles     "false" to turn off only the .efp particle effect
  *   data-glow-type     item type row of the glow table to use (default 1)
- *   data-sparks        "false" to turn the electric sparks off (the glow stays)
  *   data-pose          only without an animation: "relaxed" (default, arms lowered) or "t"
  *
  * The canvas gets data-state = loading | ready | error (style it from CSS) and fires
@@ -671,305 +679,320 @@ const CHINESE_REF_RANGES = [[1907, 1919], [1920, 1932]]; // Chinese man, Chinese
 const EUROPEAN_REF_RANGES = [[14717, 14729], [14730, 14742]]; // European man, European woman
 
 function inRanges(id, ranges) {
-  return ranges.some(([min, max]) => id >= min && id <= max);
+    return ranges.some(([min, max]) => id >= min && id <= max);
 }
 
 function raceFromRefObjID(refObjID) {
-  const id = Number(refObjID);
-  if (!Number.isFinite(id)) return null;
-  if (inRanges(id, CHINESE_REF_RANGES)) return 'chinese';
-  if (inRanges(id, EUROPEAN_REF_RANGES)) return 'european';
-  return null;
+    const id = Number(refObjID);
+    if (!Number.isFinite(id)) return null;
+    if (inRanges(id, CHINESE_REF_RANGES)) return 'chinese';
+    if (inRanges(id, EUROPEAN_REF_RANGES)) return 'european';
+    return null;
 }
 
 // Weapon kind from "<code> <bsr path>" in lower case. Longer/specific tokens are checked first
 // so "tblade" is not mistaken for "blade", "tsword" for "sword", etc.
 function weaponKind(hint) {
-  const h = ` ${String(hint ?? '').toLowerCase()} `;
-  if (/tblade|glaive|daedo/.test(h)) return 'glaive'; // Chinese 2-handed glaive
-  if (/tsword/.test(h)) return 'tsword'; // European 2-handed sword
-  if (/tstaff/.test(h)) return 'tstaff'; // European 2-handed staff
-  if (/crossbow/.test(h)) return 'crossbow';
-  if (/darkstaff/.test(h)) return 'darkstaff';
-  if (/spear|halberd|polearm|lance/.test(h)) return 'spear';
-  if (/(^|[^a-z])bow([^a-z]|$)/.test(h)) return 'bow';
-  if (/(^|[^a-z])dagger([^a-z]|$)/.test(h)) return 'dagger';
-  if (/(^|[^a-z])axe([^a-z]|$)/.test(h)) return 'axe';
-  if (/(^|[^a-z])blade([^a-z]|$)/.test(h)) return 'blade';
-  if (/(^|[^a-z])sword([^a-z]|$)/.test(h)) return 'sword';
-  if (/(^|[^a-z])(staff|wand|rod)([^a-z]|$)/.test(h)) return 'staff';
-  if (/(^|[^a-z])(harp|harf)([^a-z]|$)/.test(h)) return 'harf';
-  return null;
+    const h = ` ${String(hint ?? '').toLowerCase()} `;
+    if (/tblade|glaive|daedo/.test(h)) return 'glaive'; // Chinese 2-handed glaive
+    if (/tsword/.test(h)) return 'tsword'; // European 2-handed sword
+    if (/tstaff/.test(h)) return 'tstaff'; // European 2-handed staff
+    if (/crossbow/.test(h)) return 'crossbow';
+    if (/darkstaff/.test(h)) return 'darkstaff';
+    if (/spear|halberd|polearm|lance/.test(h)) return 'spear';
+    if (/(^|[^a-z])bow([^a-z]|$)/.test(h)) return 'bow';
+    if (/(^|[^a-z])dagger([^a-z]|$)/.test(h)) return 'dagger';
+    if (/(^|[^a-z])axe([^a-z]|$)/.test(h)) return 'axe';
+    if (/(^|[^a-z])blade([^a-z]|$)/.test(h)) return 'blade';
+    if (/(^|[^a-z])sword([^a-z]|$)/.test(h)) return 'sword';
+    if (/(^|[^a-z])(staff|wand|rod)([^a-z]|$)/.test(h)) return 'staff';
+    if (/(^|[^a-z])(harp|harf)([^a-z]|$)/.test(h)) return 'harf';
+    return null;
 }
 
 // Weapon kind -> animation group, per race. Chinese blade reuses the sword animations and the
 // Chinese glaive (TBLADE) reuses the spear animations: neither has its own group (and their
 // skills are cast with the sword/spear weapon type). European kinds each map to their own group.
 const CHINESE_WEAPON_GROUPS = {
-  sword: 'sword',
-  blade: 'sword',
-  spear: 'spear',
-  glaive: 'spear',
-  bow: 'bow',
+    sword: 'sword',
+    blade: 'sword',
+    spear: 'spear',
+    glaive: 'spear',
+    bow: 'bow',
 };
 const EUROPEAN_WEAPON_GROUPS = {
-  sword: 'onehand_sword',
-  tsword: 'twohand_sword',
-  dagger: 'dagger',
-  axe: 'dual_axe',
-  bow: 'bow',
-  crossbow: 'bow',
-  darkstaff: 'onehand_staff',
-  staff: 'onehand_staff',
-  tstaff: 'twohand_staff',
-  harf: 'harf',
+    sword: 'onehand_sword',
+    tsword: 'twohand_sword',
+    dagger: 'dagger',
+    axe: 'dual_axe',
+    bow: 'bow',
+    crossbow: 'bow',
+    darkstaff: 'onehand_staff',
+    staff: 'onehand_staff',
+    tstaff: 'twohand_staff',
+    harf: 'harf',
 };
 
 function raceFromBasePath(base) {
-  const map = /char[\\/](china|europe)[\\/]/i.exec(String(base ?? ''));
-  if (!map) return null;
-  return map[1].toLowerCase() === 'europe' ? 'european' : 'chinese';
+    const map = /char[\\/](china|europe)[\\/]/i.exec(String(base ?? ''));
+    if (!map) return null;
+    return map[1].toLowerCase() === 'europe' ? 'european' : 'chinese';
 }
 
 // Ordered animation-group candidates for the slot-6 weapon and the character's race. The first
 // candidate the base .bsr actually has wins; "default" is always the last fallback.
 function animationGroupsFor(source, weapon) {
-  const kind = weaponKind(`${weapon?.code ?? ''} ${weapon?.bsr ?? ''}`);
-  if (!kind) return ['default'];
+    const kind = weaponKind(`${weapon?.code ?? ''} ${weapon?.bsr ?? ''}`);
+    if (!kind) return ['default'];
 
-  const race = raceFromRefObjID(source?.refObjID) ?? raceFromBasePath(source?.base);
-  const candidates = [];
-  if (race !== 'european' && CHINESE_WEAPON_GROUPS[kind]) candidates.push(CHINESE_WEAPON_GROUPS[kind]);
-  if (race !== 'chinese' && EUROPEAN_WEAPON_GROUPS[kind]) candidates.push(EUROPEAN_WEAPON_GROUPS[kind]);
-  candidates.push('default');
-  return [...new Set(candidates)];
+    const race = raceFromRefObjID(source?.refObjID) ?? raceFromBasePath(source?.base);
+    const candidates = [];
+    if (race !== 'european' && CHINESE_WEAPON_GROUPS[kind]) candidates.push(CHINESE_WEAPON_GROUPS[kind]);
+    if (race !== 'chinese' && EUROPEAN_WEAPON_GROUPS[kind]) candidates.push(EUROPEAN_WEAPON_GROUPS[kind]);
+    candidates.push('default');
+    return [...new Set(candidates)];
 }
 
 async function mountViewer(canvas) {
-  canvas.dataset.state = 'loading';
-  canvas.setAttribute('aria-busy', 'true');
+    canvas.dataset.state = 'loading';
+    canvas.setAttribute('aria-busy', 'true');
 
-  let renderer = null;
-  let frameId = 0;
-  const cleanups = [];
+    let renderer = null;
+    let frameId = 0;
+    const cleanups = [];
 
-  try {
-    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-  } catch (error) {
-    canvas.dataset.state = 'error';
-    canvas.dataset.error = 'WebGL is not available in this browser';
-    canvas.setAttribute('aria-busy', 'false');
-    canvas.dispatchEvent(new CustomEvent('charviewer:error', { bubbles: true, detail: { message: canvas.dataset.error } }));
-    return;
-  }
-
-  try {
-    if (!renderer.extensions.has('WEBGL_compressed_texture_s3tc')) {
-      throw new Error('This GPU/browser cannot show the game textures (S3TC compression is missing)');
+    try {
+        renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+    } catch (error) {
+        canvas.dataset.state = 'error';
+        canvas.dataset.error = 'WebGL is not available in this browser';
+        canvas.setAttribute('aria-busy', 'false');
+        canvas.dispatchEvent(new CustomEvent('charviewer:error', { bubbles: true, detail: { message: canvas.dataset.error } }));
+        return;
     }
 
-    // Data comes only from Blade (@push('scripts')), never from an API call.
-    const source = window.CHAR_VIEWER_DATA ?? null;
-    if (!source) {
-      throw new Error('No character data: window.CHAR_VIEWER_DATA is missing (Blade @push(\'scripts\'))');
-    }
-
-    const baseBsr = source.base;
-    if (!baseBsr) {
-      throw new Error('No base model: the character data has no "base" path');
-    }
-
-    // Prepare equipment items (slots 0-7) - do not pass job items to 3D viewer
-    const equipmentItems = (source.equipment ?? []).filter((entry) => entry.bsr && String(entry.bsr).toLowerCase() !== 'xxx' && VISIBLE_SLOTS.includes(Number(entry.slot)));
-    const avatarItems = (source.avatar ?? []).filter((entry) => entry.bsr && String(entry.bsr).toLowerCase() !== 'xxx');
-    const equipment = [
-      ...equipmentItems.map((entry) => ({ bsrPath: entry.bsr, layer: 'equipment', replaces: entry.replaces, slot: Number(entry.slot), code: entry.code, level: entry.level ?? 0 })),
-      ...avatarItems.map((entry) => ({ bsrPath: entry.bsr, layer: 'avatar', replaces: entry.replaces, slot: Number(entry.slot), code: entry.code, level: entry.level ?? 0 })),
-    ];
-
-    // Pick the animation group from the weapon in slot 6 (WEAPON_SLOT) and the character's
-    // race (RefObjID), if any. Check both equipment and avatar items (avatar items can replace weapons).
-    let aniGroup = source.aniGroup ?? null;
-    if (!aniGroup) {
-      const weapon = (equipmentItems.find((entry) => Number(entry.slot) === WEAPON_SLOT) 
-                      ?? avatarItems.find((entry) => Number(entry.slot) === WEAPON_SLOT));
-      aniGroup = animationGroupsFor(source, weapon);
-    }
-
-    const character = await loadCharacter({
-      baseUrl: source.assetsUrl ?? '/SRO/Data',
-      bsrPath: baseBsr,
-      equipment,
-      flipHandedness: true,
-      aniGroup,
-      stance: canvas.dataset.stance ?? 'auto',
-      animate: canvas.dataset.animate !== 'false',
-    });
-    for (const warning of character.warnings) {
-      console.warn(`[char-viewer] ${warning}`);
-    }
-
-    // Weapon glow from the +N level, using the game's glow table (see sro-effects.js)
-    let weaponEffect = null;
-    const weaponItem = equipmentItems.find((entry) => Number(entry.slot) === WEAPON_SLOT)
-      ?? avatarItems.find((entry) => Number(entry.slot) === WEAPON_SLOT);
-    const weaponLevel = Number(weaponItem?.level) || 0;
-    const weaponPart = character.parts.find((part) => part.slot === WEAPON_SLOT && part.attachedTo);
-    if (weaponPart && weaponLevel > 0 && canvas.dataset.effects !== 'false') {
-      weaponEffect = await createWeaponEffect(weaponPart.mesh, weaponLevel, {
-        itemType: Number(canvas.dataset.glowType ?? 1),
-        sparks: canvas.dataset.sparks !== 'false',
-        loadTexture: async (path) => {
-          const response = await fetchAsset(source.assetsUrl ?? '/SRO/Data', path);
-          return response.ok ? parseDdj(await response.arrayBuffer()) : null;
-        },
-        onWarning: (message) => console.warn(`[char-viewer] ${message}`),
-      });
-    }
-
-    // Scene
-    const scene = new THREE.Scene();
-    scene.add(character.group);
-    scene.add(new THREE.HemisphereLight(0xffffff, 0x554433, 1.6));
-    const key = new THREE.DirectionalLight(0xffffff, 2.2);
-    key.position.set(10, 20, 25);
-    scene.add(key);
-
-    // Lower the arms: swing both upper arms about the world Z axis. Every mesh is skinned to the
-    // same skeleton, so body, armor and gloves follow. 60 degrees is by eye; the angle is only checked visually.
-    if (!character.animation && (canvas.dataset.pose ?? 'relaxed') === 'relaxed') {
-      const swingAxis = new THREE.Vector3(0, 0, 1);
-      const parentWorld = new THREE.Quaternion();
-      const swing = new THREE.Quaternion();
-      character.group.updateMatrixWorld(true);
-      for (const [boneName, degrees] of [['Bip01 L UpperArm', -60], ['Bip01 R UpperArm', 60]]) {
-        const bone = character.skeleton.boneByName.get(boneName);
-        if (!bone) continue;
-        bone.parent.getWorldQuaternion(parentWorld);
-        swing.setFromAxisAngle(swingAxis, THREE.MathUtils.degToRad(degrees));
-        // new local = inverse(parentWorld) * swing * parentWorld * old local
-        bone.quaternion.premultiply(parentWorld).premultiply(swing).premultiply(parentWorld.clone().invert());
-      }
-    }
-
-    // Camera framed on the body; the box is sized so a held weapon still fits. Frame 0 of the
-    // animation is applied first so the pose (and the weapon) is where it will be.
-    character.update(0);
-    character.group.updateMatrixWorld(true);
-    const bodyBox = new THREE.Box3();
-    const allBox = new THREE.Box3();
-    for (const part of character.parts) {
-      allBox.expandByObject(part.mesh);
-      if (!part.attachedTo) {
-        bodyBox.expandByObject(part.mesh);
-      }
-    }
-    const bodyCenter = bodyBox.getCenter(new THREE.Vector3());
-    const center = new THREE.Vector3(bodyCenter.x, allBox.getCenter(new THREE.Vector3()).y, bodyCenter.z);
-    const size = new THREE.Vector3(
-      Math.max(allBox.max.x - bodyCenter.x, bodyCenter.x - allBox.min.x) * 2,
-      allBox.max.y - allBox.min.y,
-      allBox.max.z - allBox.min.z,
-    );
-
-    const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 500);
-    const controls = new OrbitControls(camera, canvas);
-    controls.enablePan = false;
-    controls.autoRotate = canvas.dataset.autoRotate !== 'false';
-    controls.autoRotateSpeed = 1.5;
-    controls.minPolarAngle = Math.PI * 0.2;
-    controls.maxPolarAngle = Math.PI * 0.65;
-    controls.target.copy(center);
-
-    const resize = () => {
-      const width = canvas.clientWidth || canvas.width;
-      const height = canvas.clientHeight || canvas.height;
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-      renderer.setSize(width, height, false);
-      camera.aspect = width / height;
-
-      const halfFov = THREE.MathUtils.degToRad(camera.fov / 2);
-      const distanceForHeight = (size.y / 2) / Math.tan(halfFov);
-      const distanceForWidth = (size.x / 2) / (Math.tan(halfFov) * camera.aspect);
-      const distance = Math.max(distanceForHeight, Math.min(distanceForWidth, distanceForHeight * 1.6)) * 1.15 + size.z;
-      camera.position.set(center.x, center.y, center.z + distance);
-      camera.near = distance / 50;
-      camera.far = distance * 10;
-      camera.updateProjectionMatrix();
-      controls.minDistance = distance * 0.5;
-      controls.maxDistance = distance * 1.6;
-      controls.update();
-    };
-    resize();
-    const resizeObserver = new ResizeObserver(resize);
-    resizeObserver.observe(canvas);
-    cleanups.push(() => resizeObserver.disconnect());
-
-    // Only draw while the canvas is on screen. The observer fires once as soon as it starts
-    // observing, which also starts the first loop.
-    let seconds = 0;
-    const clock = new THREE.Clock();
-    const draw = () => {
-      const delta = clock.getDelta();
-      seconds += delta;
-      character.update(delta);
-      weaponEffect?.update(seconds);
-      controls.update();
-      renderer.render(scene, camera);
-      frameId = requestAnimationFrame(draw);
-    };
-    const visibility = new IntersectionObserver((entries) => {
-      cancelAnimationFrame(frameId);
-      if (entries[0].isIntersecting) {
-        clock.getDelta(); // do not jump ahead by the time spent off screen
-        frameId = requestAnimationFrame(draw);
-      }
-    });
-    visibility.observe(canvas);
-    cleanups.push(() => visibility.disconnect());
-    renderer.render(scene, camera); // first frame straight away
-
-    canvas.charViewer = {
-      character,
-      camera,
-      controls,
-      dispose() {
-        cancelAnimationFrame(frameId);
-        if (weaponEffect) {
-          weaponEffect.dispose();
+    try {
+        if (!renderer.extensions.has('WEBGL_compressed_texture_s3tc')) {
+            throw new Error('This GPU/browser cannot show the game textures (S3TC compression is missing)');
         }
-        cleanups.forEach((cleanup) => cleanup());
-        controls.dispose();
 
-        scene.traverse((object) => {
-          if (!object.isMesh) return;
-          object.geometry.dispose();
-          if (object.material.map) object.material.map.dispose();
-          object.material.dispose();
+        // Data comes only from Blade (@push('scripts')), never from an API call.
+        const source = window.CHAR_VIEWER_DATA ?? null;
+        if (!source) {
+            throw new Error('No character data: window.CHAR_VIEWER_DATA is missing (Blade @push(\'scripts\'))');
+        }
+
+        const baseBsr = source.base;
+        if (!baseBsr) {
+            throw new Error('No base model: the character data has no "base" path');
+        }
+
+        // Prepare equipment items (slots 0-7) - do not pass job items to 3D viewer
+        const equipmentItems = (source.equipment ?? []).filter((entry) => entry.bsr && String(entry.bsr).toLowerCase() !== 'xxx' && VISIBLE_SLOTS.includes(Number(entry.slot)));
+        const avatarItems = (source.avatar ?? []).filter((entry) => entry.bsr && String(entry.bsr).toLowerCase() !== 'xxx');
+        const equipment = [
+            ...equipmentItems.map((entry) => ({ bsrPath: entry.bsr, layer: 'equipment', replaces: entry.replaces, slot: Number(entry.slot), code: entry.code, level: entry.level ?? 0 })),
+            ...avatarItems.map((entry) => ({ bsrPath: entry.bsr, layer: 'avatar', replaces: entry.replaces, slot: Number(entry.slot), code: entry.code, level: entry.level ?? 0 })),
+        ];
+
+        // Pick the animation group from the weapon in slot 6 (WEAPON_SLOT) and the character's
+        // race (RefObjID), if any. Check both equipment and avatar items (avatar items can replace weapons).
+        let aniGroup = source.aniGroup ?? null;
+        if (!aniGroup) {
+            const weapon = (equipmentItems.find((entry) => Number(entry.slot) === WEAPON_SLOT)
+                ?? avatarItems.find((entry) => Number(entry.slot) === WEAPON_SLOT));
+            aniGroup = animationGroupsFor(source, weapon);
+        }
+
+        const character = await loadCharacter({
+            baseUrl: source.assetsUrl ?? '/SRO/Data',
+            bsrPath: baseBsr,
+            equipment,
+            flipHandedness: true,
+            aniGroup,
+            stance: canvas.dataset.stance ?? 'auto',
+            animate: canvas.dataset.animate !== 'false',
         });
-        renderer.dispose();
-        delete canvas.charViewer;
-      },
-    };
+        for (const warning of character.warnings) {
+            console.warn(`[char-viewer] ${warning}`);
+        }
 
-    canvas.dataset.state = 'ready';
-    canvas.setAttribute('aria-busy', 'false');
-    canvas.dispatchEvent(new CustomEvent('charviewer:ready', { bubbles: true, detail: { parts: character.parts.map((part) => part.name), animation: character.animation, aniGroup, glow: weaponEffect?.row ?? null, warnings: character.warnings } }));
+        // Weapon effects from the +N level, all from the game's own data (see SROEffect.js):
+        // the glow from the glow table, and the particle effect from /SRO/Particles/system/*.efp
+        // with its flare textures from /SRO/Particles/textures/*.ddj
+        let weaponEffect = null;
+        const weaponItem = equipmentItems.find((entry) => Number(entry.slot) === WEAPON_SLOT)
+            ?? avatarItems.find((entry) => Number(entry.slot) === WEAPON_SLOT);
+        const weaponLevel = Number(weaponItem?.level) || 0;
+        const weaponPart = character.parts.find((part) => part.slot === WEAPON_SLOT && part.attachedTo);
+        if (weaponPart && weaponLevel > 0 && canvas.dataset.effects !== 'false') {
+            const particlesUrl = source.particlesUrl ?? '/SRO/Particles';
+            weaponEffect = await createWeaponEffect(weaponPart.mesh, weaponLevel, {
+                itemType: Number(canvas.dataset.glowType ?? 1),
+                itemCode: weaponItem?.code ?? null,
+                weaponSkeleton: weaponPart.itemSkeleton ?? null,
+                glow: canvas.dataset.glow !== 'false',
+                particles: canvas.dataset.particles !== 'false',
+                particleFile: source.weaponEffect ?? null,
+                loadTexture: async (path) => {
+                    const response = await fetchAsset(source.assetsUrl ?? '/SRO/Data', path);
+                    return response.ok ? parseDdj(await response.arrayBuffer()) : null;
+                },
+                loadParticleFile: async (file) => {
+                    const response = await fetch(`${particlesUrl}/system/${file}`);
+                    return response.ok ? response.arrayBuffer() : null;
+                },
+                loadParticleTexture: async (path) => {
+                    const response = await fetch(`${particlesUrl}/${path.replaceAll('\\', '/')}`);
+                    return response.ok ? parseDdj(await response.arrayBuffer()) : null;
+                },
+                onWarning: (message) => console.warn(`[char-viewer] ${message}`),
+            });
+        }
 
-  } catch (error) {
-    console.error('[char-viewer]', error);
-    cancelAnimationFrame(frameId);
-    cleanups.forEach((cleanup) => cleanup());
-    if (renderer) {
-      renderer.dispose();
+        // Scene
+        const scene = new THREE.Scene();
+        scene.add(character.group);
+        scene.add(new THREE.HemisphereLight(0xffffff, 0x554433, 1.6));
+        const key = new THREE.DirectionalLight(0xffffff, 2.2);
+        key.position.set(10, 20, 25);
+        scene.add(key);
+
+        // Lower the arms: swing both upper arms about the world Z axis. Every mesh is skinned to the
+        // same skeleton, so body, armor and gloves follow. 60 degrees is by eye; the angle is only checked visually.
+        if (!character.animation && (canvas.dataset.pose ?? 'relaxed') === 'relaxed') {
+            const swingAxis = new THREE.Vector3(0, 0, 1);
+            const parentWorld = new THREE.Quaternion();
+            const swing = new THREE.Quaternion();
+            character.group.updateMatrixWorld(true);
+            for (const [boneName, degrees] of [['Bip01 L UpperArm', -60], ['Bip01 R UpperArm', 60]]) {
+                const bone = character.skeleton.boneByName.get(boneName);
+                if (!bone) continue;
+                bone.parent.getWorldQuaternion(parentWorld);
+                swing.setFromAxisAngle(swingAxis, THREE.MathUtils.degToRad(degrees));
+                // new local = inverse(parentWorld) * swing * parentWorld * old local
+                bone.quaternion.premultiply(parentWorld).premultiply(swing).premultiply(parentWorld.clone().invert());
+            }
+        }
+
+        // Camera framed on the body; the box is sized so a held weapon still fits. Frame 0 of the
+        // animation is applied first so the pose (and the weapon) is where it will be.
+        character.update(0);
+        character.group.updateMatrixWorld(true);
+        const bodyBox = new THREE.Box3();
+        const allBox = new THREE.Box3();
+        for (const part of character.parts) {
+            allBox.expandByObject(part.mesh);
+            if (!part.attachedTo) {
+                bodyBox.expandByObject(part.mesh);
+            }
+        }
+        const bodyCenter = bodyBox.getCenter(new THREE.Vector3());
+        const center = new THREE.Vector3(bodyCenter.x, allBox.getCenter(new THREE.Vector3()).y, bodyCenter.z);
+        const size = new THREE.Vector3(
+            Math.max(allBox.max.x - bodyCenter.x, bodyCenter.x - allBox.min.x) * 2,
+            allBox.max.y - allBox.min.y,
+            allBox.max.z - allBox.min.z,
+        );
+
+        const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 500);
+        const controls = new OrbitControls(camera, canvas);
+        controls.enablePan = false;
+        controls.autoRotate = canvas.dataset.autoRotate !== 'false';
+        controls.autoRotateSpeed = 1.5;
+        controls.minPolarAngle = Math.PI * 0.2;
+        controls.maxPolarAngle = Math.PI * 0.65;
+        controls.target.copy(center);
+
+        const resize = () => {
+            const width = canvas.clientWidth || canvas.width;
+            const height = canvas.clientHeight || canvas.height;
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.setSize(width, height, false);
+            camera.aspect = width / height;
+
+            const halfFov = THREE.MathUtils.degToRad(camera.fov / 2);
+            const distanceForHeight = (size.y / 2) / Math.tan(halfFov);
+            const distanceForWidth = (size.x / 2) / (Math.tan(halfFov) * camera.aspect);
+            const distance = Math.max(distanceForHeight, Math.min(distanceForWidth, distanceForHeight * 1.6)) * 1.15 + size.z;
+            camera.position.set(center.x, center.y, center.z + distance);
+            camera.near = distance / 50;
+            camera.far = distance * 10;
+            camera.updateProjectionMatrix();
+            controls.minDistance = distance * 0.5;
+            controls.maxDistance = distance * 1.6;
+            controls.update();
+        };
+        resize();
+        const resizeObserver = new ResizeObserver(resize);
+        resizeObserver.observe(canvas);
+        cleanups.push(() => resizeObserver.disconnect());
+
+        // Only draw while the canvas is on screen. The observer fires once as soon as it starts
+        // observing, which also starts the first loop.
+        let seconds = 0;
+        const clock = new THREE.Clock();
+        const draw = () => {
+            const delta = clock.getDelta();
+            seconds += delta;
+            character.update(delta);
+            controls.update();
+            weaponEffect?.update(seconds, camera);
+            renderer.render(scene, camera);
+            frameId = requestAnimationFrame(draw);
+        };
+        const visibility = new IntersectionObserver((entries) => {
+            cancelAnimationFrame(frameId);
+            if (entries[0].isIntersecting) {
+                clock.getDelta(); // do not jump ahead by the time spent off screen
+                frameId = requestAnimationFrame(draw);
+            }
+        });
+        visibility.observe(canvas);
+        cleanups.push(() => visibility.disconnect());
+        renderer.render(scene, camera); // first frame straight away
+
+        canvas.charViewer = {
+            character,
+            camera,
+            controls,
+            dispose() {
+                cancelAnimationFrame(frameId);
+                if (weaponEffect) {
+                    weaponEffect.dispose();
+                }
+                cleanups.forEach((cleanup) => cleanup());
+                controls.dispose();
+
+                scene.traverse((object) => {
+                    if (!object.isMesh) return;
+                    object.geometry.dispose();
+                    if (object.material.map) object.material.map.dispose();
+                    object.material.dispose();
+                });
+                renderer.dispose();
+                delete canvas.charViewer;
+            },
+        };
+
+        canvas.dataset.state = 'ready';
+        canvas.setAttribute('aria-busy', 'false');
+        canvas.dispatchEvent(new CustomEvent('charviewer:ready', { bubbles: true, detail: { parts: character.parts.map((part) => part.name), animation: character.animation, aniGroup, glow: weaponEffect?.row ?? null, warnings: character.warnings } }));
+
+    } catch (error) {
+        console.error('[char-viewer]', error);
+        cancelAnimationFrame(frameId);
+        cleanups.forEach((cleanup) => cleanup());
+        if (renderer) {
+            renderer.dispose();
+        }
+        canvas.dataset.state = 'error';
+        canvas.dataset.error = error.message;
+        canvas.setAttribute('aria-busy', 'false');
+        canvas.dispatchEvent(new CustomEvent('charviewer:error', { bubbles: true, detail: { message: error.message } }));
     }
-    canvas.dataset.state = 'error';
-    canvas.dataset.error = error.message;
-    canvas.setAttribute('aria-busy', 'false');
-    canvas.dispatchEvent(new CustomEvent('charviewer:error', { bubbles: true, detail: { message: error.message } }));
-  }
 }
 
 for (const canvas of document.querySelectorAll('canvas.char-viewer-canvas')) {
-  mountViewer(canvas);
+    mountViewer(canvas);
 }
