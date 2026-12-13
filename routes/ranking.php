@@ -25,3 +25,5 @@ Route::prefix('ranking')->name('ranking.')->group(function() {
     Route::get('/guild/{name}', [RankingController::class, 'guildView'])->where('name', '[\[\]a-zA-Z0-9_ ]{1,64}')->name('guild.view');
     Route::get('/guild/crest/{bin}', [RankingController::class, 'guildCrest'])->name('guild.crest');
 });
+
+Route::get('/SRO/Media/icon/{path}', [RankingController::class, 'itemIcon'])->where('path', '.*')->name('icon');

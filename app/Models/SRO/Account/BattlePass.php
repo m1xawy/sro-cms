@@ -378,7 +378,7 @@ class BattlePass extends Model
                 $infoItem = $itemInfos[$itemId] ?? null;
                 $itemInfo[$itemId] = $infoItem ? [
                     'name' => $infoItem->ItemInfo->ItemName ?? 'Unknown Item',
-                    'icon' => preg_replace('/\.png$/i', '', $infoItem->ImgPath),
+                    'icon' => $infoItem->ImgPath,
                     'CodeName128' => $infoItem->ItemInfo->CodeName128 ?? '',
                 ] : null;
             }

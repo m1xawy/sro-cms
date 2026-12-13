@@ -12,6 +12,7 @@ use App\Models\SRO\Shard\Guild;
 use App\Models\SRO\Shard\GuildMember;
 use App\Models\SRO\Shard\TrainingCampHonorRank;
 use App\Services\CrestService;
+use App\Services\DDJService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -227,6 +228,25 @@ class RankingController extends Controller
             },
             200,
             ['Content-Type' => 'image/png']
+        );
+    }
+
+    public function itemIcon(string $path, DDJService $icons)
+    {
+        $image = $icons->generateItemIcon($path);
+
+        abort_if($image === null, 404);
+
+        return response()->stream(
+            function () use ($image) {
+                imagepng($image);
+                imagedestroy($image);
+            },
+            200,
+            [
+                'Content-Type' => 'image/png',
+                'Cache-Control' => 'public, max-age=604800, immutable',
+            ]
         );
     }
 }

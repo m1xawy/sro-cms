@@ -2,9 +2,6 @@
 
 namespace App\Services;
 
-use Illuminate\Support\Facades\File;
-use Illuminate\Support\Facades\Log;
-
 /**
  * Reader for Silkroad .ddj textures, used for item icons.
  *
@@ -17,164 +14,50 @@ use Illuminate\Support\Facades\Log;
  *
  * The icons under public/SRO/Media/icon are a mix of uncompressed 32-bit
  * (A8R8G8B8 / X8R8G8B8), uncompressed 16-bit (A1R5G5B5 / R5G6B5) and DXT1/3/5.
- * Browsers cannot display DDS, so getItemIconPath() decodes the .ddj and caches
- * a PNG next to it, returning the relative .png path the views already expect.
+ * Browsers cannot display DDS, so generateItemIcon() produces a GD image from
+ * the .ddj on demand and the icon route streams it; nothing is written to disk.
  */
 class DDJService
 {
-    /** Root of the extracted Media folder, served from public/. */
-    protected string $mediaPath;
-
     /** Root of the icon folder (public/SRO/Media/icon). */
     protected string $iconPath;
 
-    /** Resolved icon paths for the current request (assoc file => png path). */
-    protected array $resolvedIcons = [];
-
-    /**
-     * Create a new DDJ service instance.
-     */
     public function __construct()
     {
-        $this->mediaPath = public_path('SRO/Media');
-        $this->iconPath = $this->mediaPath.'/icon';
+        $this->iconPath = public_path('SRO/Media/icon');
     }
 
     /**
-     * Resolve the icon of an item and return a browser-readable relative path.
+     * Generate the icon of an item as a GD image, like CrestService::generateGuildCrest().
      *
-     * AssocFileIcon128 holds paths like "item\etc\hp_potion_01.ddj" (relative to
-     * SRO/Media/icon) or "xxx" when the item has no icon. The .ddj is converted to
-     * a PNG on first use and the PNG is reused afterwards.
+     * Accepts an AssocFileIcon128 value ("item\etc\hp_potion_01.ddj") or the
+     * relative path used by the /icon route. Falls back to icon_default.ddj.
      *
-     * The returned path is relative to SRO/Media/icon, e.g. "item/etc/hp_potion_01.png",
-     * or a data URI when the icon folder is not writable.
+     * @return \GdImage|null
      */
-    public function getItemIconPath(string $assocFile): string
-    {
-        $assocFile = trim($assocFile);
-
-        if (isset($this->resolvedIcons[$assocFile])) {
-            return $this->resolvedIcons[$assocFile];
-        }
-
-        $relative = $this->normalizeIconPath($assocFile);
-
-        if ($relative !== null) {
-            $ddj = $this->iconPath.'/'.$relative.'.ddj';
-
-            if (is_file($ddj)) {
-                $pngRelative = $relative.'.png';
-                $png = $this->iconPath.'/'.$pngRelative;
-
-                if ($this->ensurePng($ddj, $png)) {
-                    return $this->resolvedIcons[$assocFile] = $pngRelative;
-                }
-
-                // The icon folder may be read-only: return the PNG inline instead.
-                $inline = $this->pngData($ddj);
-                if ($inline !== null) {
-                    return $this->resolvedIcons[$assocFile] = 'data:image/png;base64,'.base64_encode($inline);
-                }
-            }
-        }
-
-        return $this->resolvedIcons[$assocFile] = $this->defaultIcon();
-    }
-
-    /**
-     * Fallback icon ("icon_default.ddj"), cached like a normal icon.
-     */
-    protected function defaultIcon(): string
-    {
-        $ddj = $this->iconPath.'/icon_default.ddj';
-        $png = $this->iconPath.'/icon_default.png';
-
-        if ($this->ensurePng($ddj, $png)) {
-            return 'icon_default.png';
-        }
-
-        $inline = $this->pngData($ddj);
-
-        return $inline !== null
-            ? 'data:image/png;base64,'.base64_encode($inline)
-            : 'icon_default.png';
-    }
-
-    /**
-     * Turn an AssocFileIcon128 value into a path relative to SRO/Media/icon,
-     * without extension. Returns null when the value is empty, "xxx" or unsafe.
-     */
-    protected function normalizeIconPath(string $assocFile): ?string
-    {
-        $path = str_replace('\\', '/', $assocFile);
-        $path = trim($path);
-
-        if ($path === '' || strcasecmp($path, 'xxx') === 0) {
-            return null;
-        }
-
-        $path = preg_replace('/\.(ddj|dds|png)$/i', '', $path);
-        $path = strtolower($path);
-        $path = preg_replace('#^(?:sro/)?media/icon/#', '', $path);
-        $path = preg_replace('#^icon/#', '', $path);
-        $path = ltrim($path, '/');
-
-        if ($path === '' || str_contains($path, '..') || str_contains($path, "\0")) {
-            return null;
-        }
-
-        return $path;
-    }
-
-    /**
-     * Make sure a PNG cache exists for the .ddj and is newer than it.
-     */
-    protected function ensurePng(string $ddj, string $png): bool
-    {
-        if (! is_file($ddj)) {
-            return false;
-        }
-
-        if (is_file($png)) {
-            $pngTime = @filemtime($png);
-            $ddjTime = @filemtime($ddj);
-            if ($pngTime !== false && $ddjTime !== false && $pngTime >= $ddjTime) {
-                return true;
-            }
-        }
-
-        $data = $this->pngData($ddj);
-        if ($data === null) {
-            return false;
-        }
-
-        File::ensureDirectoryExists(dirname($png));
-
-        $tmp = $png.'.'.getmypid().'.tmp';
-        if (@file_put_contents($tmp, $data) === false) {
-            return false;
-        }
-
-        if (! @rename($tmp, $png)) {
-            @unlink($tmp);
-
-            return false;
-        }
-
-        return true;
-    }
-
-    /**
-     * Decode a .ddj file into a GD PNG (binary).
-     */
-    public function pngData(string $ddjPath): ?string
+    public function generateItemIcon(string $path)
     {
         if (! function_exists('imagecreatetruecolor')) {
             return null;
         }
 
-        $icon = $this->readIcon($ddjPath);
+        $relative = str_replace('\\', '/', trim($path));
+        $relative = preg_replace('/\.(ddj|dds|png)$/i', '', $relative);
+        $relative = strtolower($relative);
+        $relative = preg_replace('#^(?:sro/)?media/icon/#', '', $relative);
+        $relative = preg_replace('#^icon/#', '', $relative);
+        $relative = ltrim($relative, '/');
+
+        if ($relative === '' || $relative === 'xxx' || str_contains($relative, '..') || str_contains($relative, "\0")) {
+            $relative = 'icon_default';
+        }
+
+        $ddj = $this->iconPath.'/'.$relative.'.ddj';
+        if (! is_file($ddj)) {
+            $ddj = $this->iconPath.'/icon_default.ddj';
+        }
+
+        $icon = $this->readIcon($ddj);
         if ($icon === null) {
             return null;
         }
@@ -211,46 +94,31 @@ class DDJService
             }
         }
 
-        ob_start();
-        imagepng($image, null, 6);
-        $png = ob_get_clean();
-        imagedestroy($image);
-
-        return $png !== false ? $png : null;
+        return $image;
     }
 
     /**
      * Decode a .ddj file into ['width' => int, 'height' => int, 'rgba' => binary RGBA].
      */
-    public function readIcon(string $ddjPath): ?array
+    private function readIcon(string $ddjPath): ?array
     {
         if (! is_file($ddjPath)) {
             return null;
         }
 
         $data = @file_get_contents($ddjPath);
-        if ($data === false || strlen($data) < 148) {
+        if ($data === false || strlen($data) < 148 || substr($data, 0, 12) !== 'JMXVDDJ 1000') {
             return null;
         }
 
-        if (substr($data, 0, 12) !== 'JMXVDDJ 1000') {
-            Log::debug("DDJ signature mismatch: {$ddjPath}");
-
-            return null;
-        }
-
-        $payloadSize = self::u32($data, 12);
-        $textureType = self::u32($data, 16);
-
-        if ($textureType !== 3) {
+        if (self::u32($data, 16) !== 3) {
             return null; // only 2D textures can be icons
         }
 
+        $payloadSize = self::u32($data, 12);
         $dds = $payloadSize > 0 ? substr($data, 20, $payloadSize) : substr($data, 20);
 
         if (strlen($dds) < 128 || substr($dds, 0, 4) !== 'DDS ') {
-            Log::debug("DDJ payload is not a DDS file: {$ddjPath}");
-
             return null;
         }
 
@@ -260,7 +128,7 @@ class DDJService
     /**
      * Decode a DDS file (mip 0) into raw RGBA pixels.
      */
-    protected function decodeDds(string $dds): ?array
+    private function decodeDds(string $dds): ?array
     {
         $height = self::u32($dds, 12);
         $width = self::u32($dds, 16);
@@ -301,7 +169,7 @@ class DDJService
     /**
      * Uncompressed 32-bit (A8R8G8B8 / X8R8G8B8) or 16-bit (A1R5G5B5 / R5G6B5).
      */
-    protected function decodeRaw(
+    private function decodeRaw(
         string $data,
         int $width,
         int $height,
@@ -351,7 +219,7 @@ class DDJService
     /**
      * DXT1: 8-byte blocks, 1-bit alpha in the 3-colour mode.
      */
-    protected function decodeDxt1(string $data, int $width, int $height): array
+    private function decodeDxt1(string $data, int $width, int $height): array
     {
         $out = str_repeat("\0", $width * $height * 4);
         $blocksX = intdiv($width + 3, 4);
@@ -365,11 +233,7 @@ class DDJService
                     break 2;
                 }
 
-                $colors = $this->dxtColors(
-                    self::u16($data, $offset),
-                    self::u16($data, $offset + 2),
-                    false,
-                );
+                $colors = $this->dxtColors(self::u16($data, $offset), self::u16($data, $offset + 2), false);
                 $bits = self::u32($data, $offset + 4);
                 $offset += 8;
 
@@ -394,7 +258,7 @@ class DDJService
     /**
      * DXT3: 8-byte explicit alpha + 8-byte colour block (always 4 colours).
      */
-    protected function decodeDxt3(string $data, int $width, int $height): array
+    private function decodeDxt3(string $data, int $width, int $height): array
     {
         $out = str_repeat("\0", $width * $height * 4);
         $blocksX = intdiv($width + 3, 4);
@@ -408,11 +272,7 @@ class DDJService
                     break 2;
                 }
 
-                $colors = $this->dxtColors(
-                    self::u16($data, $offset + 8),
-                    self::u16($data, $offset + 10),
-                    true,
-                );
+                $colors = $this->dxtColors(self::u16($data, $offset + 8), self::u16($data, $offset + 10), true);
                 $bits = self::u32($data, $offset + 12);
 
                 for ($py = 0; $py < 4; $py++) {
@@ -440,7 +300,7 @@ class DDJService
     /**
      * DXT5: 8-byte interpolated alpha + 8-byte colour block (always 4 colours).
      */
-    protected function decodeDxt5(string $data, int $width, int $height): array
+    private function decodeDxt5(string $data, int $width, int $height): array
     {
         $out = str_repeat("\0", $width * $height * 4);
         $blocksX = intdiv($width + 3, 4);
@@ -454,16 +314,9 @@ class DDJService
                     break 2;
                 }
 
-                $alpha0 = ord($data[$offset]);
-                $alpha1 = ord($data[$offset + 1]);
                 $alphaBits = self::u48($data, $offset + 2);
-                $alphas = $this->dxt5Alphas($alpha0, $alpha1);
-
-                $colors = $this->dxtColors(
-                    self::u16($data, $offset + 8),
-                    self::u16($data, $offset + 10),
-                    true,
-                );
+                $alphas = $this->dxt5Alphas(ord($data[$offset]), ord($data[$offset + 1]));
+                $colors = $this->dxtColors(self::u16($data, $offset + 8), self::u16($data, $offset + 10), true);
                 $bits = self::u32($data, $offset + 12);
 
                 for ($py = 0; $py < 4; $py++) {
@@ -493,7 +346,7 @@ class DDJService
      *
      * @return array<int, array{0:int,1:int,2:int,3:int}>
      */
-    protected function dxtColors(int $c0, int $c1, bool $forceFour): array
+    private function dxtColors(int $c0, int $c1, bool $forceFour): array
     {
         $p0 = self::rgb565($c0);
         $p1 = self::rgb565($c1);
@@ -535,7 +388,7 @@ class DDJService
      *
      * @return array<int, int>
      */
-    protected function dxt5Alphas(int $a0, int $a1): array
+    private function dxt5Alphas(int $a0, int $a1): array
     {
         if ($a0 > $a1) {
             return [
@@ -565,7 +418,7 @@ class DDJService
     /**
      * Scale a masked colour channel to 0..255.
      */
-    protected static function channel(int $value, int $mask): int
+    private static function channel(int $value, int $mask): int
     {
         if ($mask === 0) {
             return 255;
@@ -591,7 +444,7 @@ class DDJService
      *
      * @return array{0:int,1:int,2:int,3:int}
      */
-    protected static function rgb565(int $value): array
+    private static function rgb565(int $value): array
     {
         return [
             intdiv((($value >> 11) & 0x1F) * 255 + 15, 31),
@@ -601,7 +454,7 @@ class DDJService
         ];
     }
 
-    protected static function setPixel(
+    private static function setPixel(
         string &$out,
         int $width,
         int $x,
@@ -618,12 +471,12 @@ class DDJService
         $out[$offset + 3] = chr($a);
     }
 
-    protected static function u16(string $data, int $offset): int
+    private static function u16(string $data, int $offset): int
     {
         return ord($data[$offset]) | (ord($data[$offset + 1]) << 8);
     }
 
-    protected static function u32(string $data, int $offset): int
+    private static function u32(string $data, int $offset): int
     {
         return ord($data[$offset])
             | (ord($data[$offset + 1]) << 8)
@@ -631,7 +484,7 @@ class DDJService
             | (ord($data[$offset + 3]) << 24);
     }
 
-    protected static function u48(string $data, int $offset): int
+    private static function u48(string $data, int $offset): int
     {
         return ord($data[$offset])
             | (ord($data[$offset + 1]) << 8)
@@ -639,71 +492,5 @@ class DDJService
             | (ord($data[$offset + 3]) << 24)
             | (ord($data[$offset + 4]) << 32)
             | (ord($data[$offset + 5]) << 40);
-    }
-
-    /**
-     * Get the full path to a .ddj file.
-     */
-    public function getDDJPath(string $relativePath): ?string
-    {
-        $fullPath = $this->mediaPath.'/'.ltrim(str_replace('\\', '/', $relativePath), '/');
-
-        if (File::exists($fullPath)) {
-            return $fullPath;
-        }
-
-        Log::debug("DDJ file not found: {$fullPath}");
-
-        return null;
-    }
-
-    /**
-     * Check if a .ddj file exists.
-     */
-    public function hasDDJ(string $relativePath): bool
-    {
-        $fullPath = $this->mediaPath.'/'.ltrim(str_replace('\\', '/', $relativePath), '/');
-
-        return File::exists($fullPath);
-    }
-
-    /**
-     * Get all .ddj files in a directory, without extension.
-     *
-     * @return array<int, string>
-     */
-    public function getAllDDJ(string $directory = 'icon'): array
-    {
-        $dirPath = $this->mediaPath.'/'.ltrim(str_replace('\\', '/', $directory), '/');
-
-        if (! is_dir($dirPath)) {
-            return [];
-        }
-
-        $ddjFiles = [];
-
-        foreach (File::files($dirPath) as $file) {
-            if (strtolower($file->getExtension()) !== 'ddj') {
-                continue;
-            }
-
-            $ddjFiles[] = strtolower($file->getBasename('.ddj'));
-        }
-
-        return $ddjFiles;
-    }
-
-    /**
-     * Resolve an AssocFileIcon128 value to its .ddj file (relative to SRO/Media).
-     */
-    public function resolveIconFromAssocFile(string $assocFile): string
-    {
-        $relative = $this->normalizeIconPath($assocFile);
-
-        if ($relative !== null && is_file($this->iconPath.'/'.$relative.'.ddj')) {
-            return 'icon/'.$relative.'.ddj';
-        }
-
-        return 'icon/icon_default.ddj';
     }
 }

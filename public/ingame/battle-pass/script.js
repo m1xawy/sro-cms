@@ -8,8 +8,8 @@
 // ============================================================
 var BP_CONFIG = {
     API_BASE: '/in-game/battlepass',
-    ITEM_ICON_BASE: '/images/sro/',
-    DEFAULT_ICON: '/images/sro/icon_default.png',
+    ITEM_ICON_BASE: '/SRO/Media/icon/',
+    DEFAULT_ICON: '/SRO/Media/icon/icon_default.ddj',
     SILK_ICON: '/ingame/battle-pass/images/points.png',
     PREMIUM_SILK_ICON: '/ingame/battle-pass/images/silk.png',
     REFRESH_INTERVAL: 30000,
@@ -261,7 +261,7 @@ var BattlePassUI = {
         var item = isPremiumTab ? maxTier.vipItem : maxTier.freeItem;
         var itemType = isPremiumTab ? 'VIP' : 'Free';
         var liClass = isPremiumTab ? 'prem' : '';
-        var iconUrl = item.icon ? BP_CONFIG.ITEM_ICON_BASE + item.icon + '.png' : BP_CONFIG.DEFAULT_ICON;
+        var iconUrl = item.icon ? BP_CONFIG.ITEM_ICON_BASE + item.icon : BP_CONFIG.DEFAULT_ICON;
 
         var buttonHTML = '';
         if (isPremiumTab && !record.isPremium) {
@@ -502,7 +502,7 @@ var BattlePassUI = {
             var isBest = tier.level === 5 || tier.level === 10;
             var item = isPremiumTab ? tier.vipItem : tier.freeItem;
             var liClass = isPremiumTab ? 'prem' : '';
-            var iconUrl = item.icon ? BP_CONFIG.ITEM_ICON_BASE + item.icon + '.png' : BP_CONFIG.DEFAULT_ICON;
+            var iconUrl = item.icon ? BP_CONFIG.ITEM_ICON_BASE + item.icon : BP_CONFIG.DEFAULT_ICON;
             var bestClass = isBest ? 'tag-best' : '';
 
             var buttonHTML = '';

@@ -31,7 +31,7 @@
                         <ul class="list-unstyled d-flex mb-0">
                             @foreach($data->buffInfo as $row)
                                 <li class="me-1">
-                                    <img src="{{ asset('sro/Media/icon/'.$row->UI_IconFile_PNG) }}" title="{{ $row->UI_SkillName }}" alt="" width="24" height="24">
+                                    <img src="{{ asset('SRO/Media/icon/'.$row->UI_IconFile_PNG) }}" title="{{ $row->UI_SkillName }}" alt="" width="24" height="24">
                                 </li>
                             @endforeach
                         </ul>

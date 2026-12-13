@@ -26,6 +26,10 @@
     RewriteCond %{REQUEST_URI} (.+)/$
     RewriteRule ^ %1 [L,R=301]
 
+    # Route Silkroad .ddj icon requests through Laravel so the decoder can
+    # return a PNG (the files themselves live under the same public path).
+    RewriteRule ^SRO/Media/icon/.*\.ddj$ index.php [L]
+
     # Send Requests To Front Controller...
     RewriteCond %{REQUEST_FILENAME} !-d
     RewriteCond %{REQUEST_FILENAME} !-f

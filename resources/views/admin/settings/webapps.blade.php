@@ -224,7 +224,7 @@
 
 <script>
     var LOOKUP_URL = "{{ route('admin.settings.item-lookup') }}";
-    var ITEM_IMG_BASE = "{{ asset('images/sro') }}/";
+    var ITEM_IMG_BASE = "{{ asset('SRO/Media/icon') }}/";
     var TIERS = @json($battlepass['tiers'] ?? []);
 
     var CANON_POINTS = [10, 25, 50, 100, 150, 200, 300, 500, 1000, 1500];
@@ -296,7 +296,7 @@
         hid.value = item.id;
         name.textContent = item.name;
         if (item.icon) {
-            img.src = ITEM_IMG_BASE + item.icon + '.png';
+            img.src = ITEM_IMG_BASE + item.icon;
             img.classList.remove('d-none');
         } else {
             img.classList.add('d-none');
@@ -311,7 +311,7 @@
         box.innerHTML = '<ul>' + items.map(function (it) {
             return '<li data-bp-sel data-kind="' + kind + '" data-id="' + it.id + '"'
                 + ' data-code="' + escAttr(it.codeName) + '" data-name="' + escAttr(it.name) + '" data-icon="' + escAttr(it.icon) + '">'
-                + (it.icon ? '<img src="' + ITEM_IMG_BASE + escAttr(it.icon) + '.png" alt="">' : '')
+                + (it.icon ? '<img src="' + ITEM_IMG_BASE + escAttr(it.icon) + '" alt="">' : '')
                 + escAttr(it.codeName) + ' <span class="text-muted">(' + escAttr(it.name) + ')</span></li>';
         }).join('') + '</ul>';
     };

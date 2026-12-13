@@ -131,7 +131,7 @@ class SettingController extends Controller
                 'id' => (int) $row->ID,
                 'codeName' => (string) $row->CodeName128,
                 'name' => $infoItem?->ItemInfo->ItemName ?? 'Unknown Item',
-                'icon' => $infoItem ? preg_replace('/\.png$/i', '', (string) $infoItem->ImgPath) : '',
+                'icon' => $infoItem ? (string) $infoItem->ImgPath : '',
             ];
         }
 
