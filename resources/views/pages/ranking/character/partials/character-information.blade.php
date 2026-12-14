@@ -47,13 +47,13 @@
             <td>{{ __('Item Points:') }}</td>
             <td>{{ $data->ItemPoint }}</td>
         </tr>
-        @if(config('ranking.extra.character_pvp_kd') && $data->pvpKD)
+        @if(config('ranking.extra.character_pvp_kd'))
             <tr>
                 <td>{{ __('Pvp K/D:') }}</td>
                 <td>{{ $data->pvpKD->kill ?? 0 }} / {{ $data->pvpKD->death ?? 0 }}</td>
             </tr>
         @endif
-        @if(config('ranking.extra.character_job_kd') && $data->jobKD)
+        @if(config('ranking.extra.character_job_kd'))
         <tr>
             <td>{{ __('Job K/D:') }}</td>
             <td>{{ $data->jobKD->kill ?? 0 }} / {{ $data->jobKD->death ?? 0 }}</td>

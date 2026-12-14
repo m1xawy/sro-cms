@@ -1048,6 +1048,6 @@ async function mountViewer(canvas) {
     }
 }
 
-for (const canvas of document.querySelectorAll('canvas.char-viewer-canvas')) {
+for (const canvas of document.querySelectorAll('canvas#char-viewer-canvas')) {
     mountViewer(canvas);
 }

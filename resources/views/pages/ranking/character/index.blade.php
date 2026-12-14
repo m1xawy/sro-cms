@@ -16,7 +16,7 @@
                         <h3 class="m-0">{{ $data->CharName16 }}</h3>
                         <p class="m-0">{{ __('Item Points:') }} <span>{{ $data->ItemPoint }}</span></p>
 
-                        @if(config('ranking.extra.character_build', false) && $data->buildInfo)
+                        @if(config('ranking.extra.character_build', false))
                         <ul class="list-unstyled d-flex mb-0">
                             @foreach($data->buildInfo as $key => $row)
                                 <li class="me-1">
@@ -27,7 +27,7 @@
                             @endforeach
                         </ul>
                         @endif
-                        @if(config('ranking.extra.character_buff', false) && $data->buffInfo)
+                        @if(config('ranking.extra.character_buff', false))
                         <ul class="list-unstyled d-flex mb-0">
                             @foreach($data->buffInfo as $row)
                                 <li class="me-1">
@@ -40,7 +40,7 @@
                 </div>
                 <div class="col-lg-6">
                     <div class="row mt-5">
-                        @if(config('ranking.extra.character_job', false) && $data->charJob->JobType)
+                        @if(config('ranking.extra.character_job', false))
                             <div class="col">
                                 @if(config('global.server.version') === 'vSRO')
                                     <img class="d-inline-block align-middle" src="{{ asset(config('ranking.job_type_vsro')[$data->charJob->JobType]['image']) }}" width="50" height="" alt=""/>
@@ -125,22 +125,22 @@
                 </div>
                 <div class="col-lg-6 d-flex">
                     <div class="card mt-3 w-100">
-                        <div class="card-body position-relative d-flex flex-column" id="display-inventory">
-                            <div class="position-relative z-2 flex-grow-1 d-flex flex-column justify-content-center char-viewer-layer">
-                                <div class="w-100" id="display-inventory-set">
+                        <div id="display-inventory" class="card-body position-relative d-flex flex-column">
+                            <div id="display-inventory-layer" class="position-relative z-2 flex-grow-1 d-flex flex-column justify-content-center">
+                                <div id="display-inventory-set" class="w-100">
                                     @include('pages.ranking.character.partials.inventory.inventory-view', ['inventorySetList' => $data->getCharInventorySet()])
                                 </div>
                                 @if(config('global.server.version') !== 'vSRO')
-                                    <div class="position-absolute top-0 start-0 w-100 h-100 d-flex flex-column justify-content-center d-none" id="display-inventory-job">
+                                    <div id="display-inventory-job" class="position-absolute top-0 start-0 w-100 h-100 d-flex flex-column justify-content-center d-none">
                                         @include('pages.ranking.character.partials.inventory.inventory-job-view', ['inventoryJobList' => $data->charInventoryJob])
                                     </div>
                                 @endif
-                                <div class="position-absolute top-0 start-0 w-100 h-100 d-flex flex-column justify-content-center d-none" id="display-inventory-avatar">
+                                <div id="display-inventory-avatar" class="position-absolute top-0 start-0 w-100 h-100 d-flex flex-column justify-content-center d-none">
                                     @include('pages.ranking.character.partials.inventory.inventory-avatar-view', ['inventoryAvatarList' => $data->charInventoryAvatar])
                                 </div>
                             </div>
 
-                            <canvas id="character-3d" class="char-viewer-canvas position-absolute top-0 start-0 w-100 h-100" aria-label="3D view" data-engine="three.js r160" data-auto-rotate="false" style="touch-action: none;"></canvas>
+                            <canvas id="char-viewer-canvas" class="position-absolute top-0 start-0 w-100 h-100" aria-label="3D view" data-engine="three.js r160" data-auto-rotate="false" style="touch-action: none;"></canvas>
 
                             <button id="display-inventory-switch" data-type="set" class="btn btn-secondary d-block mx-auto mt-auto position-relative z-1">{{ __('Switch') }}</button>
                         </div>
@@ -207,10 +207,10 @@
             background: none !important;
             border: none !important;
         }
-        #display-inventory .char-viewer-layer {
+        #display-inventory #display-inventory-layer {
             pointer-events: none;
         }
-        #display-inventory .char-viewer-layer .sro-item-detail {
+        #display-inventory #display-inventory-layer .sro-item-detail {
             pointer-events: auto;
         }
     </style>
@@ -287,42 +287,41 @@
     });
 </script>
 
-@push('scripts')
-    <script>
-        @php
-            $charData = [
-                'clientUrl' => '/SRO',
-                'base' => $data->getChar3D,
-                'refObjID' => (int) $data->RefObjID,
-                'equipment' => array_values(array_filter(array_map(function ($item) {
-                    return [
-                        'slot' => (int) ($item->Slot ?? 0),
-                        'bsr' => $item->ItemInfo->AssocFileObj128 ?? null,
-                        'code' => $item->ItemInfo->CodeName128 ?? null,
-                        'level' => $item->ItemInfo->OptLevel ?? 0,
-                    ];
-                }, (array) $data->getCharInventorySet()))),
-                'avatar' => array_values(array_filter(array_map(function ($item) {
-                    return [
-                        'slot' => (int) ($item->Slot ?? 0),
-                        'bsr' => $item->ItemInfo->AssocFileObj128 ?? null,
-                        'code' => $item->ItemInfo->CodeName128 ?? null,
-                        'level' => $item->ItemInfo->OptLevel ?? 0,
-                    ];
-                }, array_filter((array) $data->charInventoryAvatar)))),
-            ];
-        @endphp
-        window.CHAR_VIEWER_DATA = {!! json_encode($charData) !!};
-    </script>
+<script>
+    @php
+        $charData = [
+            'clientUrl' => '/SRO',
+            'base' => $data->getChar3D,
+            'refObjID' => (int) $data->RefObjID,
+            'equipment' => array_values(array_filter(array_map(function ($item) {
+                return [
+                    'slot' => (int) ($item->Slot ?? 0),
+                    'bsr' => $item->ItemInfo->AssocFileObj128 ?? null,
+                    'code' => $item->ItemInfo->CodeName128 ?? null,
+                    'level' => $item->ItemInfo->OptLevel ?? 0,
+                ];
+            }, (array) $data->getCharInventorySet()))),
+            'avatar' => array_values(array_filter(array_map(function ($item) {
+                return [
+                    'slot' => (int) ($item->Slot ?? 0),
+                    'bsr' => $item->ItemInfo->AssocFileObj128 ?? null,
+                    'code' => $item->ItemInfo->CodeName128 ?? null,
+                    'level' => $item->ItemInfo->OptLevel ?? 0,
+                ];
+            }, array_filter((array) $data->charInventoryAvatar)))),
+        ];
+    @endphp
+    window.CHAR_VIEWER_DATA = {!! json_encode($charData) !!};
+</script>
 
-    <script type="importmap">
-        {
-            "imports": {
-                "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-                "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
-            }
+<script type="importmap">
+    {
+        "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
         }
-    </script>
-    <script type="module" src="{{ asset('js/char-viewer.js') }}"></script>
+    }
+</script>
+<script type="module" src="{{ asset('js/char-viewer.js') }}"></script>
 @endpush
 

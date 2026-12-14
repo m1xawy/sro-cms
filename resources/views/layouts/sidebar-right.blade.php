@@ -1,0 +1,5 @@
+@include('partials.server-info')
+@include('partials.event-schedule')
+@include('partials.discord')
+@include('partials.item-plus')
+@include('partials.item-drop')

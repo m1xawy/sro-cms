@@ -2,7 +2,7 @@
 @section('title', __('Reset Password'))
 
 @section('content')
-    <section class="card">
+    <section class="card border-0">
         <div class="card-body">
             <div class="container">
                 <div class="row justify-content-center">
