@@ -361,6 +361,7 @@
                         <thead >
                         <tr>
                             <th style="width: 80px;" class="text-center">{{ __('ID') }}</th>
+                            <th style="width: 90px;" class="text-center">{{ __('Enabled') }}</th>
                             <th>{{ __('Display Name') }}</th>
                             <th>{{ __('Image Path') }}</th>
                         </tr>
@@ -371,6 +372,9 @@
                                 <td class="text-center">
                                     <span class="">{{ $id }}</span>
                                     <input type="hidden" data-fw="id" value="{{ $id }}">
+                                </td>
+                                <td class="text-center">
+                                    <input class="form-check-input" type="checkbox" data-fw="enabled"{{ ($fort['enabled'] ?? true) ? 'checked' : '' }}>
                                 </td>
                                 <td><input type="text" class="form-control form-control-sm" data-fw="name"  value="{{ $fort['name']  ?? '' }}"></td>
                                 <td><input type="text" class="form-control form-control-sm" data-fw="image" value="{{ $fort['image'] ?? '' }}"></td>
@@ -731,10 +735,11 @@
         function serializeFortressWar() {
             const names = {};
             document.querySelectorAll('#fortressTable tbody tr').forEach(tr => {
-                const id    = tr.querySelector('[data-fw="id"]').value;
-                const name  = tr.querySelector('[data-fw="name"]').value;
-                const image = tr.querySelector('[data-fw="image"]').value;
-                if (id) names[id] = { name, image };
+                const id      = tr.querySelector('[data-fw="id"]').value;
+                const enabled = tr.querySelector('[data-fw="enabled"]').checked;
+                const name    = tr.querySelector('[data-fw="name"]').value;
+                const image   = tr.querySelector('[data-fw="image"]').value;
+                if (id) names[id] = { enabled, name, image };
             });
             document.getElementById('fortress_war_payload').value = JSON.stringify({
                 enabled: document.getElementById('fw_enabled').checked,

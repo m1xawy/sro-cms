@@ -6,6 +6,7 @@
         <div class="card-body">
             <ul class="list-unstyled">
                 @forelse($fortressWar as $row)
+                    @if(config('widgets.fortress_war')['names'][$row->FortressID]['enabled'] ?? true)
                     <li>
                         <span>
                             <img src="{{ asset(config('widgets.fortress_war')['names'][$row->FortressID]['image']) }}" alt="">
@@ -19,6 +20,7 @@
                             @endif
                         </span>
                     </li>
+                    @endif
                 @empty
                     <p class="text-center">{{ __('No Records Found!') }}</p>
                 @endforelse

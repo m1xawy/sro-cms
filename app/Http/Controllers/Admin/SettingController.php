@@ -5,24 +5,55 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Setting;
 use App\Models\SRO\Shard\RefObjCommon;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\View\View;
 
 class SettingController extends Controller
 {
-    public function index(): \Illuminate\View\View
+    /**
+     * Fields the General tab submits as plain scalar rows.
+     *
+     * Kept next to the JSON map below so it is obvious which POST names are
+     * accepted — anything not listed here or in jsonSettingDefaults() is
+     * ignored instead of blindly written to the settings table.
+     */
+    private const SCALAR_KEYS = [
+        'site_name', 'site_desc', 'site_url', 'site_favicon', 'site_logo',
+        'site_background', 'max_player', 'fake_player', 'max_level',
+        'dark_mode', 'default_locale', 'theme', 'timezone',
+        'account_verify', 'disable_register', 'register_confirm',
+        'duplicate_email', 'agree_terms',
+    ];
+
+    /**
+     * Fields that make up the two aggregated JSON blobs. The widgets form posts
+     * its custom list as "widgets_custom" so it does not collide with the
+     * donate "custom" gateway.
+     */
+    private const WIDGET_FIELDS = [
+        'discord', 'global_history', 'unique_history', 'top_player', 'top_guild',
+        'item_plus', 'item_drop', 'pvp_kill', 'job_kill', 'server_info',
+        'event_schedule', 'fortress_war', 'widgets_custom',
+    ];
+
+    // ---------------------------------------------------------------------
+    // Pages
+    // ---------------------------------------------------------------------
+
+    public function index(): View
     {
         return view('admin.settings.index', $this->viewContext());
     }
 
-    public function general(): \Illuminate\View\View
+    public function general(): View
     {
         return view('admin.settings.general', $this->viewContext());
     }
 
-    public function widgets(): \Illuminate\View\View
+    public function widgets(): View
     {
         $context = $this->viewContext();
         $widgets = $context['widgets'];
@@ -52,7 +83,7 @@ class SettingController extends Controller
         return view('admin.settings.widgets', $context);
     }
 
-    public function donate(): \Illuminate\View\View
+    public function donate(): View
     {
         $context = $this->viewContext();
         $context['gateways'] = config('donate', []);
@@ -67,18 +98,16 @@ class SettingController extends Controller
         return view('admin.settings.donate', $context);
     }
 
-    public function ranking(): \Illuminate\View\View
+    public function ranking(): View
     {
         return view('admin.settings.ranking', $this->viewContext());
     }
 
-    public function webApps(): \Illuminate\View\View
+    public function webApps(): View
     {
-        $data = Setting::cached()->toArray();
-
         return view('admin.settings.webapps', [
-            'battlepass' => $this->mergeJsonSetting($data, 'battlepass', config('ingame.battlepass', [])),
-            'ranking' => $this->mergeJsonSetting($data, 'ingame_ranking', config('ingame.ranking', [])),
+            'battlepass' => $this->jsonSetting('battlepass'),
+            'ranking' => $this->jsonSetting('ingame_ranking'),
         ]);
     }
 
@@ -86,7 +115,7 @@ class SettingController extends Controller
      * Lookup items by code name in _RefObjCommon (admin panel item search).
      * Accepts ?q= (partial code-name search) or ?id= (exact RefObjCommon ID).
      */
-    public function itemLookup(Request $request): \Illuminate\Http\JsonResponse
+    public function itemLookup(Request $request): JsonResponse
     {
         abort_unless(auth()->user()?->role?->is_admin, 403);
 
@@ -138,131 +167,179 @@ class SettingController extends Controller
         return response()->json($items);
     }
 
+    // ---------------------------------------------------------------------
+    // Update
+    // ---------------------------------------------------------------------
+
     public function update(Request $request): RedirectResponse
     {
         abort_unless(auth()->user()?->role?->is_admin, 403);
 
-        // The donate 'custom' gateway and the widgets 'custom' sub-key share the same
-        // POST field name "custom". To eliminate the collision permanently, the widgets
-        // form submits it as "widgets_custom" (see blade) and we map it back here.
-        $widgetKeys = [
-            'discord', 'global_history', 'unique_history', 'top_player', 'top_guild',
-            'item_plus', 'item_drop', 'pvp_kill', 'job_kill',
-            'server_info', 'event_schedule', 'fortress_war',
-            'widgets_custom',   // renamed from 'custom' to avoid donate key collision
-        ];
-
-        $donateKeys = array_keys(config('donate', []));   // includes 'custom' (gateway)
-
-        // Load existing blobs so partial saves don't wipe other sub-keys
-        $donate = $this->getJsonSetting('donate', config('donate', []));
-        $widgets = $this->getJsonSetting('widgets', config('widgets', []));
-        $history = $this->getJsonSetting('history', config('global.logs', []));
-        $server = $this->getJsonSetting('server', config('global.server', []));
-        $battlepass = $this->getJsonSetting('battlepass', config('ingame.battlepass', []));
-        $ingameRanking = $this->getJsonSetting('ingame_ranking', config('ingame.ranking', []));
-
+        $input = $request->except(['_token', '_method']);
         $toSave = [];
 
-        foreach ($request->except('_token') as $key => $value) {
-            if (in_array($key, $donateKeys, true)) {
-                $decoded = json_decode($value, true);
-                if (is_array($decoded)) {
-                    $donate[$key] = array_merge($donate[$key] ?? [], $decoded);
+        // Donate gateways are one JSON row spread over several POST fields.
+        $donateFields = array_keys(config('donate', []));
+        if ($this->hasAnyKey($input, $donateFields)) {
+            $donate = $this->jsonSetting('donate');
+
+            foreach ($donateFields as $gateway) {
+                $decoded = $this->decodeJson($input[$gateway] ?? null);
+                if ($decoded !== null) {
+                    $donate[$gateway] = $this->mergeAssoc($donate[$gateway] ?? [], $decoded);
                 }
-
-                continue;
+                unset($input[$gateway]);
             }
 
-            if (in_array($key, $widgetKeys, true)) {
-                $decoded = json_decode($value, true);
-                if (is_array($decoded)) {
-                    // 'widgets_custom' is the renamed field — store it under the real key 'custom'
-                    $storeKey = $key === 'widgets_custom' ? 'custom' : $key;
-                    $widgets[$storeKey] = $decoded;
-                }
-
-                continue;
-            }
-
-            if ($key === 'history') {
-                $decoded = json_decode($value, true);
-                if (is_array($decoded)) {
-                    $history = $decoded;
-                }
-
-                continue;
-            }
-
-            if ($key === 'server') {
-                if (is_array($value)) {
-                    $server = array_merge($server, $value);
-                } else {
-                    $decoded = json_decode((string) $value, true);
-                    if (is_array($decoded)) {
-                        $server = array_merge($server, $decoded);
-                    }
-                }
-
-                continue;
-            }
-
-            if ($key === 'battlepass') {
-                if (is_array($value) || is_string($value)) {
-                    $decoded = is_array($value) ? $value : json_decode((string) $value, true);
-                    if (is_array($decoded)) {
-                        // Re-key tiers by position so ids stay unique/sequential after row adds/removes
-                        if (isset($decoded['tiers']) && is_array($decoded['tiers'])) {
-                            $decoded['tiers'] = $this->normalizeTiers($decoded['tiers']);
-                        }
-                        $battlepass = array_merge($battlepass, $decoded);
-                    }
-                }
-
-                continue;
-            }
-
-            if ($key === 'ingame_ranking') {
-                $decoded = is_array($value) ? $value : json_decode((string) $value, true);
-                if (is_array($decoded) && array_key_exists('custom', $decoded)) {
-                    $ingameRanking['custom'] = $decoded['custom'];
-                }
-
-                continue;
-            }
-
-            if ($key === 'ranking') {
-                // The ranking tabs submit one full JSON snapshot of config/ranking.php.
-                $decoded = is_array($value) ? $value : json_decode((string) $value, true);
-                if (is_array($decoded)) {
-                    $toSave['ranking'] = json_encode($decoded);
-                }
-
-                continue;
-            }
-
-            if (in_array($key, $this->scalarSettingKeys(), true)) {
-                $toSave[$key] = is_array($value) ? json_encode($value) : $value;
-            }
+            $toSave['donate'] = json_encode($donate);
         }
 
-        $toSave['donate'] = json_encode($donate);
-        $toSave['widgets'] = json_encode($widgets);
-        $toSave['history'] = json_encode($history);
-        $toSave['server'] = json_encode($server);
-        $toSave['battlepass'] = json_encode($battlepass);
-        $toSave['ingame_ranking'] = json_encode($ingameRanking);
+        // Widgets are one JSON row spread over several POST fields too.
+        if ($this->hasAnyKey($input, self::WIDGET_FIELDS)) {
+            $widgets = $this->jsonSetting('widgets');
+
+            foreach (self::WIDGET_FIELDS as $field) {
+                $decoded = $this->decodeJson($input[$field] ?? null);
+                if ($decoded !== null) {
+                    $widgets[$field === 'widgets_custom' ? 'custom' : $field] = $decoded;
+                }
+                unset($input[$field]);
+            }
+
+            $toSave['widgets'] = json_encode($widgets);
+        }
+
+        // Remaining fields are either scalars or a single JSON blob.
+        $jsonKeys = $this->jsonSettingDefaults();
+
+        foreach ($input as $key => $value) {
+            if (in_array($key, self::SCALAR_KEYS, true)) {
+                $toSave[$key] = is_array($value) ? json_encode($value) : $value;
+
+                continue;
+            }
+
+            if (! array_key_exists($key, $jsonKeys)) {
+                continue; // unknown field — drop it
+            }
+
+            $decoded = $this->decodeJson($value);
+            if ($decoded === null) {
+                continue; // empty / malformed payload — keep the stored value
+            }
+
+            $toSave[$key] = json_encode($this->mergeJsonSetting($key, $decoded));
+        }
 
         Setting::saveMany($toSave);
         Setting::flushCache();
         Cache::forget('battle_pass_tiers');
 
         // Drop previously cached in-game ranking results so edits apply immediately.
-        foreach (array_keys($ingameRanking['custom'] ?? []) as $rankingKey) {
+        foreach (array_keys($this->jsonSetting('ingame_ranking')['custom'] ?? []) as $rankingKey) {
             Cache::forget("ingame_ranking_{$rankingKey}");
         }
 
         return back()->with('success', __('Settings updated successfully.'));
+    }
+
+    // ---------------------------------------------------------------------
+    // View context
+    // ---------------------------------------------------------------------
+
+    private function viewContext(): array
+    {
+        $data = Setting::cached()->toArray();
+
+        $context = [
+            'settings' => $this->mergeScalarSettings($data, config('global', [])),
+            'themes' => $this->loadThemes(),
+            'languages' => config('global.languages', []),
+            'timezones' => \DateTimeZone::listIdentifiers(),
+            'appUrl' => config('app.url'),
+            'appName' => config('app.name'),
+        ];
+
+        // Every JSON setting is exposed under its own key, e.g. $server, $mail,
+        // $widgets, $referral … so the views never have to know the defaults.
+        foreach (array_keys($this->jsonSettingDefaults()) as $key) {
+            $context[$key] = $this->jsonSetting($key);
+        }
+
+        return $context;
+    }
+
+    // ---------------------------------------------------------------------
+    // Merge helpers
+    // ---------------------------------------------------------------------
+
+    /**
+     * Default value for every JSON setting row, taken from config files.
+     *
+     * @return array<string, array>
+     */
+    private function jsonSettingDefaults(): array
+    {
+        return [
+            'server' => config('global.server', []),
+            'referral' => config('global.referral', []),
+            'tickets' => config('global.tickets', []),
+            'sliders' => config('global.slider', []),
+            'footer' => config('global.footer', []),
+            'mail' => [],
+            'captcha' => config('captcha', []),
+            'whatsapp' => config('services.whatsapp', []),
+            'vote' => config('vote', []),
+            'widgets' => config('widgets', []),
+            'ranking' => config('ranking', []),
+            'history' => config('global.logs', []),
+            'cache' => config('global.cache', []),
+            'donate' => config('donate', []),
+            'battlepass' => config('ingame.battlepass', []),
+            'ingame_ranking' => config('ingame.ranking', []),
+        ];
+    }
+
+    /**
+     * Combine a submitted JSON blob with what is already stored.
+     *
+     * Most blobs are full snapshots and replace the stored value outright.
+     * A few keep sub-keys that the current tab does not render, so they merge
+     * instead of wiping data the admin did not see.
+     */
+    private function mergeJsonSetting(string $key, array $incoming): array
+    {
+        $existing = $this->jsonSetting($key);
+
+        return match ($key) {
+            'server', 'cache' => array_merge($existing, $incoming),
+            'battlepass' => array_merge($existing, $this->normalizeBattlePass($incoming)),
+            'ingame_ranking' => array_merge($existing, array_intersect_key($incoming, ['custom' => true])),
+            default => $incoming,
+        };
+    }
+
+    /**
+     * Merge scalar settings stored as individual DB rows.
+     */
+    private function mergeScalarSettings(array $data, array $defaults): array
+    {
+        foreach (self::SCALAR_KEYS as $key) {
+            if (array_key_exists($key, $data)) {
+                $defaults[$key] = $data[$key];
+            }
+        }
+
+        return $defaults;
+    }
+
+    private function normalizeBattlePass(array $incoming): array
+    {
+        if (isset($incoming['tiers']) && is_array($incoming['tiers'])) {
+            $incoming['tiers'] = $this->normalizeTiers($incoming['tiers']);
+        }
+
+        return $incoming;
     }
 
     /**
@@ -298,98 +375,70 @@ class SettingController extends Controller
         return $clean;
     }
 
-    public function clearCache(): RedirectResponse
-    {
-        abort_unless(auth()->user()?->role?->is_admin, 403);
-
-        Artisan::call('optimize:clear');
-        Setting::flushCache();
-
-        return back()->with('success', __('All caches cleared successfully.'));
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | View Context
-    |--------------------------------------------------------------------------
-    */
-
-    private function viewContext(): array
-    {
-        $data = Setting::cached()->toArray();
-
-        return [
-            'settings' => $this->mergeScalarSettings($data, config('global', [])),
-            'themes' => $this->loadThemes(),
-            'languages' => config('global.languages', []),
-            'timezones' => \DateTimeZone::listIdentifiers(),
-            'appUrl' => config('app.url'),
-            'appName' => config('app.name'),
-
-            'server' => $this->mergeJsonSetting($data, 'server', config('global.server', [])),
-            'referral' => $this->mergeJsonSetting($data, 'referral', config('global.referral', [])),
-            'tickets' => $this->mergeJsonSetting($data, 'tickets', config('global.tickets', [])),
-            'sliders' => $this->mergeJsonSetting($data, 'sliders', config('global.slider', [])),
-            'footer' => $this->mergeJsonSetting($data, 'footer', config('global.footer', [])),
-            'mail' => $this->mergeJsonSetting($data, 'mail', []),
-            'captcha' => $this->mergeJsonSetting($data, 'captcha', config('captcha', [])),
-            'whatsapp' => $this->mergeJsonSetting($data, 'whatsapp', config('services.whatsapp', [])),
-            'vote' => $this->mergeJsonSetting($data, 'vote', config('vote', [])),
-            'widgets' => $this->mergeJsonSetting($data, 'widgets', config('widgets', [])),
-            'ranking' => $this->mergeJsonSetting($data, 'ranking', config('ranking', [])),
-            'history' => $this->mergeJsonSetting($data, 'history', config('global.logs', [])),
-            'cache' => $this->mergeJsonSetting($data, 'cache', config('global.cache', [])),
-        ];
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | Helpers
-    |--------------------------------------------------------------------------
-    */
+    // ---------------------------------------------------------------------
+    // Generic helpers
+    // ---------------------------------------------------------------------
 
     /**
-     * Whitelist of scalar setting keys the General tab actually submits.
-     * Unknown POST fields are dropped in update() rather than blindly stored.
+     * Read and decode one JSON setting row.
      */
-    private function scalarSettingKeys(): array
+    private function jsonSetting(string $key, ?array $default = null): array
     {
-        return [
-            'site_name', 'site_desc', 'site_url', 'site_favicon', 'site_logo',
-            'site_background', 'max_player', 'fake_player', 'max_level',
-            'dark_mode', 'default_locale', 'theme', 'timezone',
-            'account_verify', 'disable_register', 'register_confirm',
-            'duplicate_email', 'agree_terms',
-        ];
+        $default ??= $this->jsonSettingDefaults()[$key] ?? [];
+        $value = Setting::get($key, json_encode($default));
+        $decoded = is_string($value) ? json_decode($value, true) : $value;
+
+        return is_array($decoded) ? $decoded : $default;
     }
 
     /**
-     * Merge scalar settings stored as individual DB rows (General tab plain name= fields).
+     * Merge two associative arrays, replacing any list values (package rows,
+     * authorized IPs, …) outright so they never accumulate duplicates.
      */
-    private function mergeScalarSettings(array $data, array $defaults): array
+    private function mergeAssoc(array $existing, array $incoming): array
     {
-        foreach (array_keys($defaults) as $key) {
-            if (array_key_exists($key, $data)) {
-                $defaults[$key] = $data[$key];
+        foreach ($incoming as $key => $value) {
+            if (is_array($value) && array_is_list($value)) {
+                $existing[$key] = $value;
+            } elseif (is_array($value) && isset($existing[$key]) && is_array($existing[$key])) {
+                $existing[$key] = $this->mergeAssoc($existing[$key], $value);
+            } else {
+                $existing[$key] = $value;
             }
         }
 
-        return $defaults;
+        return $existing;
     }
 
     /**
-     * Decode a JSON blob from the cached settings array.
-     *
-     * If the key has never been saved to the DB we fall back to $defaults.
-     * Once a value exists in the DB we trust it completely — no merging —
-     * so that rows deleted by the user are not re-injected from config defaults.
+     * Decode a submitted value that may already be an array (e.g. name="cache[x]").
+     * Returns null when the value is empty or invalid so the caller can keep the
+     * stored setting instead of overwriting it with nothing.
      */
-    private function mergeJsonSetting(array $data, string $key, array $defaults = []): array
+    private function decodeJson(mixed $value): ?array
     {
-        $raw = $data[$key] ?? null;
-        $decoded = is_string($raw) ? json_decode($raw, true) : $raw;
+        if (is_array($value)) {
+            return $value;
+        }
 
-        return is_array($decoded) ? $decoded : $defaults;
+        if (! is_string($value) || $value === '') {
+            return null;
+        }
+
+        $decoded = json_decode($value, true);
+
+        return is_array($decoded) ? $decoded : null;
+    }
+
+    private function hasAnyKey(array $input, array $keys): bool
+    {
+        foreach ($keys as $key) {
+            if (array_key_exists($key, $input)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -414,17 +463,6 @@ class SettingController extends Controller
         }
 
         return $saved;
-    }
-
-    /**
-     * Load a JSON blob directly from the DB/cache.
-     */
-    private function getJsonSetting(string $key, array $default = []): array
-    {
-        $value = Setting::get($key, json_encode($default));
-        $decoded = json_decode($value, true);
-
-        return is_array($decoded) ? $decoded : $default;
     }
 
     private function loadThemes(): array

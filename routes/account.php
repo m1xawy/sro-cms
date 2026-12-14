@@ -34,6 +34,7 @@ Route::middleware(array_filter(['auth', config('global.register_confirm') ? 'ver
         Route::post('/voucher/redeem', [VoucherController::class, 'redeem'])->middleware('throttle:10,1')->name('voucher.redeem');
 
         Route::get('/referral', [ReferralController::class, 'index'])->name('referral');
+        Route::post('/referral/fingerprint', [ReferralController::class, 'storeFingerprint'])->middleware('throttle:20,1')->name('referral.fingerprint');
         Route::post('/referral-redeem', [ReferralController::class, 'redeem'])->middleware('throttle:10,1')->name('referral.redeem');
 
         Route::get('/vote', [VoteController::class, 'index'])->name('vote');

@@ -69,19 +69,19 @@ class Items extends Model
         }
 
         return Cache::remember('globals_history_serial_'.md5(implode(',', $serials)), config('global.cache.character_info', 86400), static function () use ($serials) {
-            $isVsro = config('global.server.version') === 'vSRO';
-            $nameTable = $isVsro ? '_ItemNameDesc' : '_Rigid_ItemNameDesc';
-            $nameKey = $isVsro ? 'NameStrID' : 'StrID';
-            $nameColumn = $isVsro ? 'RealName' : 'ENG';
-
             return self::select(
                 '_Items.Serial64',
                 '_Items.OptLevel',
-                DB::raw("{$nameTable}.{$nameColumn} as ItemName"),
+                DB::raw((config('global.server.version') === 'vSRO' ? '_ItemNameDesc.RealName' : '_Rigid_ItemNameDesc.ENG').' as ItemName'),
                 DB::raw("REPLACE(REPLACE(_RefObjCommon.AssocFileIcon128, '\\', '/'), '.ddj', '') as IconPath")
             )
                 ->join('_RefObjCommon', '_Items.RefItemID', '=', '_RefObjCommon.ID')
-                ->leftJoin(DB::raw(DB::connection('account')->getDatabaseName().".dbo.{$nameTable}"), "{$nameTable}.{$nameKey}", '=', '_RefObjCommon.NameStrID128')
+                ->leftJoin(
+                    DB::raw(DB::connection('account')->getDatabaseName().'.dbo.'.(config('global.server.version') === 'vSRO' ? '_ItemNameDesc' : '_Rigid_ItemNameDesc')),
+                    config('global.server.version') === 'vSRO' ? '_ItemNameDesc.NameStrID' : '_Rigid_ItemNameDesc.StrID',
+                    '=',
+                    '_RefObjCommon.NameStrID128'
+                )
                 ->whereIn('Serial64', $serials)
                 ->get()
                 ->keyBy('Serial64')

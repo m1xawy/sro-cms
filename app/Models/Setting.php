@@ -106,13 +106,13 @@ class Setting extends Model
 
     /**
      * Retrieve a single setting value, falling back to the given default.
+     *
+     * Reads from the single "settings_all" cache so a value can never get stuck
+     * under its own key after the row is deleted or the cache is flushed.
      */
     public static function get(string $key, mixed $default = null): mixed
     {
-        return Cache::rememberForever(
-            "setting_{$key}",
-            fn () => static::where('key', $key)->value('value') ?? $default
-        );
+        return static::cached()->get($key) ?? $default;
     }
 
     /**
@@ -135,10 +135,10 @@ class Setting extends Model
      */
     public static function flushCache(): void
     {
+        Cache::forget('settings_all');
+
         foreach (static::query()->pluck('key') as $key) {
             Cache::forget("setting_{$key}");
         }
-
-        Cache::forget('settings_all');
     }
 }

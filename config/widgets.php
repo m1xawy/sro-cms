@@ -126,18 +126,22 @@ return [
         'enabled' => false,
         'names' => [
             1 => [
+                'enabled' => true,
                 'name' => 'Jangan',
                 'image' => 'images/fort_jangan.png',
             ],
             3 => [
+                'enabled' => true,
                 'name' => 'Hotan',
                 'image' => 'images/fort_hotan.png',
             ],
             4 => [
+                'enabled' => true,
                 'name' => 'Constantinople',
                 'image' => 'images/fort_constantinople.png',
             ],
             6 => [
+                'enabled' => true,
                 'name' => 'Bandit',
                 'image' => 'images/fort_bijeokdan.png',
             ],
