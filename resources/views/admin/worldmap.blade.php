@@ -202,23 +202,51 @@
     </div>
 @endsection
 @push('styles')
-    <!-- Leaflet -->
-    <link rel="stylesheet" type="text/css" href="{{ asset('xSROMap/assets/fonts/font-awesome-5.11.1/css/all.min.css') }}">
+    <!-- xSROMap (CDN) -->
+    <link rel="stylesheet" type="text/css" href="https://jellybitz.github.io/xSROMap/assets/fonts/font-awesome-5.11.1/css/all.min.css">
 
-    <link rel="stylesheet" type="text/css" href="{{ asset('xSROMap/assets/js/leaflet/Leaflet.css') }}">
-    <link rel="stylesheet" type="text/css" href="{{ asset('xSROMap/assets/js/leaflet/Leaflet.Geoman.css') }}">
-    <link rel="stylesheet" type="text/css" href="{{ asset('xSROMap/assets/js/leaflet/Leaflet.Easy-Button.css') }}">
+    <link rel="stylesheet" type="text/css" href="https://jellybitz.github.io/xSROMap/assets/js/leaflet/Leaflet.css">
+    <link rel="stylesheet" type="text/css" href="https://jellybitz.github.io/xSROMap/assets/js/leaflet/Leaflet.Geoman.css">
+    <link rel="stylesheet" type="text/css" href="https://jellybitz.github.io/xSROMap/assets/js/leaflet/Leaflet.Easy-Button.css">
     <!-- My style -->
-    <link rel="stylesheet" type="text/css" href="{{ asset('xSROMap/assets/css/main.css') }}">
+    <link rel="stylesheet" type="text/css" href="https://jellybitz.github.io/xSROMap/assets/css/main.css">
 @endpush
 @push('scripts')
-    <!-- Leaflet -->
-    <script src="{{ asset('xSROMap/assets/js/leaflet/Leaflet.min.js') }}"></script>
-    <script src="{{ asset('xSROMap/assets/js/leaflet/Leaflet.Geoman.min.js') }}"></script>
-    <script src="{{ asset('xSROMap/assets/js/leaflet/Leaflet.Easy-Button.js') }}"></script>
-    <!-- Main -->
-    <script src="{{ asset('xSROMap/assets/js/xSROMap.js') }}"></script>
-    <script src="{{ asset('xSROMap/assets/js/main.js') }}"></script>
+    <!-- jQuery (required by the xSROMap demo script) -->
+    <script src="https://cdn.jsdelivr.net/npm/jquery@3.7.1/dist/jquery.min.js"></script>
+    <!-- Leaflet (xSROMap CDN) -->
+    <script src="https://jellybitz.github.io/xSROMap/assets/js/leaflet/Leaflet.min.js"></script>
+    <script src="https://jellybitz.github.io/xSROMap/assets/js/leaflet/Leaflet.Geoman.min.js"></script>
+    <script src="https://jellybitz.github.io/xSROMap/assets/js/leaflet/Leaflet.Easy-Button.js"></script>
+    <!-- Main (xSROMap CDN) -->
+    <script src="https://jellybitz.github.io/xSROMap/assets/js/xSROMap.js"></script>
+
+    <script type="text/javascript">
+        // The public xSROMap build loads its map tiles and icons relative to the page,
+        // but those images are not published on GitHub Pages. Point them at the CDN.
+        (function () {
+            var relative = 'assets/img/silkroad/minimap/';
+            var cdn = 'https://cdn.jsdelivr.net/gh/JellyBitz/xSROMap@master/assets/img/silkroad/minimap/';
+
+            var fix = function (url) {
+                return typeof url === 'string' && url.indexOf(relative) === 0
+                    ? cdn + url.substring(relative.length)
+                    : url;
+            };
+
+            var getTileUrl = L.TileLayer.prototype.getTileUrl;
+            L.TileLayer.prototype.getTileUrl = function (coords) {
+                return fix(getTileUrl.call(this, coords));
+            };
+
+            var getIconUrl = L.Icon.prototype._getIconUrl;
+            L.Icon.prototype._getIconUrl = function (name) {
+                return fix(getIconUrl.call(this, name));
+            };
+        })();
+    </script>
+
+    <script src="https://jellybitz.github.io/xSROMap/assets/js/main.js"></script>
 
     <script type="text/javascript">
         jQuery(function() {

@@ -710,7 +710,7 @@
         });
     </script>
 
-    <script src="{{ asset('xSROMap/assets/js/minimap.js') }}"></script>
+    <script src="{{ asset('js/minimap.js') }}"></script>
 
     <script type="text/javascript">
         $(document).ready(function () {
