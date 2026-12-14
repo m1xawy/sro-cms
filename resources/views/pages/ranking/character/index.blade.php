@@ -7,9 +7,9 @@
             <div class="row">
                 <div class="col-lg-6">
                     @if(config('global.server.version') === 'vSRO')
-                        <img class="d-inline-block align-middle object-fit-cover rounded border" src="{{ asset('images/character/avatar/'.config('ranking.character_image_vsro')[$data->RefObjID]) }}" width="100" height="100" alt=""/>
+                        <img class="d-inline-block align-middle object-fit-cover rounded border" src="{{ asset('SRO/Media/icon/'.config('ranking.character_image_vsro')[$data->RefObjID]) }}" width="100" height="100" alt=""/>
                     @else
-                        <img class="d-inline-block align-middle object-fit-cover rounded border" src="{{ asset('images/character/avatar/'.config('ranking.character_image')[$data->RefObjID]) }}" width="100" height="100" alt=""/>
+                        <img class="d-inline-block align-middle object-fit-cover rounded border" src="{{ asset('SRO/Media/icon/'.config('ranking.character_image')[$data->RefObjID]) }}" width="100" height="100" alt=""/>
                     @endif
 
                     <div class="d-inline-block align-middle">
@@ -126,27 +126,21 @@
                 <div class="col-lg-6 d-flex">
                     <div class="card mt-3 w-100">
                         <div class="card-body position-relative d-flex flex-column" id="display-inventory">
-                            <div class="position-relative z-2 flex-grow-1 char-viewer-layer">
-                                <div class="d-block" id="display-inventory-set">
+                            <div class="position-relative z-2 flex-grow-1 d-flex flex-column justify-content-center char-viewer-layer">
+                                <div class="w-100" id="display-inventory-set">
                                     @include('pages.ranking.character.partials.inventory.inventory-view', ['inventorySetList' => $data->getCharInventorySet()])
                                 </div>
                                 @if(config('global.server.version') !== 'vSRO')
-                                    <div class="d-none" id="display-inventory-job">
+                                    <div class="position-absolute top-0 start-0 w-100 h-100 d-flex flex-column justify-content-center d-none" id="display-inventory-job">
                                         @include('pages.ranking.character.partials.inventory.inventory-job-view', ['inventoryJobList' => $data->charInventoryJob])
                                     </div>
                                 @endif
-                                <div class="d-none" id="display-inventory-avatar">
+                                <div class="position-absolute top-0 start-0 w-100 h-100 d-flex flex-column justify-content-center d-none" id="display-inventory-avatar">
                                     @include('pages.ranking.character.partials.inventory.inventory-avatar-view', ['inventoryAvatarList' => $data->charInventoryAvatar])
                                 </div>
                             </div>
 
                             <canvas id="character-3d" class="char-viewer-canvas position-absolute top-0 start-0 w-100 h-100" aria-label="3D view" data-engine="three.js r160" data-auto-rotate="false" style="touch-action: none;"></canvas>
-
-                            @if(config('global.server.version') === 'vSRO')
-                                <img id="character-3d-fallback" class="position-absolute top-0 start-0 w-100 h-100 object-fit-contain opacity-100 p-2 d-none" src="{{ asset('images/character/full/'.config('ranking.character_image_vsro')[$data->RefObjID]) }}" alt=""/>
-                            @else
-                                <img id="character-3d-fallback" class="position-absolute top-0 start-0 w-100 h-100 object-fit-contain opacity-100 p-2 d-none" src="{{ asset('images/character/full/'.config('ranking.character_image')[$data->RefObjID]) }}" alt=""/>
-                            @endif
 
                             <button id="display-inventory-switch" data-type="set" class="btn btn-secondary d-block mx-auto mt-auto position-relative z-1">{{ __('Switch') }}</button>
                         </div>
@@ -330,8 +324,19 @@
                 const nextIndex = (currentIndex + 1) % stages.length;
                 const change = stages[nextIndex];
 
-                document.getElementById('display-inventory-' + current).classList.add('d-none');
-                document.getElementById('display-inventory-' + change).classList.remove('d-none');
+                const setPanel = document.getElementById('display-inventory-set');
+
+                if (current === 'set') {
+                    setPanel.classList.add('invisible');
+                } else {
+                    document.getElementById('display-inventory-' + current).classList.add('d-none');
+                }
+
+                if (change === 'set') {
+                    setPanel.classList.remove('invisible');
+                } else {
+                    document.getElementById('display-inventory-' + change).classList.remove('d-none');
+                }
 
                 this.dataset.type = change;
             });
@@ -344,7 +349,7 @@
         @php
             $charData = [
                 'clientUrl' => '/SRO',
-                'base' => $data->getChar3D(),
+                'base' => $data->getChar3D,
                 'refObjID' => (int) $data->RefObjID,
                 'equipment' => array_values(array_filter(array_map(function ($item) {
                     return [
@@ -376,10 +381,5 @@
         }
     </script>
     <script type="module" src="{{ asset('js/char-viewer.js') }}"></script>
-    <script>
-        document.addEventListener('charviewer:ready', () => {
-            document.getElementById('character-3d-fallback')?.classList.add('d-none');
-        });
-    </script>
 @endpush
 

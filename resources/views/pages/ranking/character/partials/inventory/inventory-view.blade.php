@@ -29,7 +29,7 @@
 
 <h2 style="display: none">Inventory</h2>
 <div class="table-responsive">
-    <table class="table table-borderless table-inventory mx-auto">
+    <table class="table table-borderless table-inventory mx-auto mb-0">
         @php $i = 0; @endphp
         @foreach ($inventoryList as $inventorySlot)
             @if ($i === 0) <tr> @endif

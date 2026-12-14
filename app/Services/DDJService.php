@@ -54,6 +54,9 @@ class DDJService
 
         $ddj = $this->iconPath.'/'.$relative.'.ddj';
         if (! is_file($ddj)) {
+            $ddj = public_path('SRO/Media/'.$relative.'.ddj');
+        }
+        if (! is_file($ddj)) {
             $ddj = $this->iconPath.'/icon_default.ddj';
         }
 

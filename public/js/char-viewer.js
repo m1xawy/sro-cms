@@ -961,7 +961,8 @@ async function mountViewer(canvas) {
             const halfFov = THREE.MathUtils.degToRad(camera.fov / 2);
             const distanceForHeight = (size.y / 2) / Math.tan(halfFov);
             const distanceForWidth = (size.x / 2) / (Math.tan(halfFov) * camera.aspect);
-            const distance = Math.max(distanceForHeight, Math.min(distanceForWidth, distanceForHeight * 1.6)) * 1.15 + size.z;
+            const frameMargin = 0.8;
+            const distance = Math.max(distanceForHeight, Math.min(distanceForWidth, distanceForHeight * 1.6)) * frameMargin + size.z * 0.5;
             camera.position.set(center.x, center.y, center.z + distance);
             camera.near = distance / 50;
             camera.far = distance * 10;

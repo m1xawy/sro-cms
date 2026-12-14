@@ -441,7 +441,7 @@ class Char extends Model
      * Get the base 3D model path for the character.
      * Returns the AssocFileObj128 from RefObjCommon table.
      */
-    public function getChar3D()
+    public function getGetChar3DAttribute()
     {
         return cache()->remember("char_3d_model_{$this->RefObjID}", config('global.cache.character_info', 86400), function () {
             return RefObjCommon::where('ID', $this->RefObjID)->value('AssocFileObj128');
