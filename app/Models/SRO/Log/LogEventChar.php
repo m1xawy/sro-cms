@@ -59,7 +59,7 @@ class LogEventChar extends Model
                                     lec.strDesc,
                                     CHARINDEX('(', lec.strDesc) + 1,
                                     CHARINDEX(')', lec.strDesc) - CHARINDEX('(', lec.strDesc) - 1
-                                )
+                                ) COLLATE Korean_Wansung_CI_AS
                             ELSE NULL
                         END AS KillerCharName
                     FROM ".DB::connection('log')->getDatabaseName().".dbo._LogEventChar lec
@@ -69,9 +69,9 @@ class LogEventChar extends Model
                 ) AS LogEventChar"))
                 ->leftJoin(
                     DB::raw(DB::connection('shard')->getDatabaseName().'.[dbo].[_Char] AS k'),
-                    DB::raw('k.CharName16 COLLATE Latin1_General_CI_AS'),
+                    'k.CharName16',
                     '=',
-                    DB::raw('LogEventChar.KillerCharName COLLATE Latin1_General_CI_AS')
+                    'LogEventChar.KillerCharName'
                 )
                 ->leftJoin(
                     DB::raw(DB::connection('shard')->getDatabaseName().'.[dbo].[_Char] AS c'),
@@ -119,7 +119,7 @@ class LogEventChar extends Model
                                     lec.strDesc,
                                     CHARINDEX('(', lec.strDesc) + 1,
                                     CHARINDEX(')', lec.strDesc) - CHARINDEX('(', lec.strDesc) - 1
-                                )
+                                ) COLLATE Korean_Wansung_CI_AS
                             ELSE NULL
                         END AS KillerCharName
                     FROM ".DB::connection('log')->getDatabaseName().".dbo._LogEventChar lec
@@ -129,9 +129,9 @@ class LogEventChar extends Model
                 ) AS LogEventChar"))
                 ->leftJoin(
                     DB::raw(DB::connection('shard')->getDatabaseName().'.[dbo].[_Char] AS k'),
-                    DB::raw('k.CharName16 COLLATE Latin1_General_CI_AS'),
+                    'k.CharName16',
                     '=',
-                    DB::raw('LogEventChar.KillerCharName COLLATE Latin1_General_CI_AS')
+                    'LogEventChar.KillerCharName'
                 )
                 ->leftJoin(
                     DB::raw(DB::connection('shard')->getDatabaseName().'.[dbo].[_Char] AS c'),
