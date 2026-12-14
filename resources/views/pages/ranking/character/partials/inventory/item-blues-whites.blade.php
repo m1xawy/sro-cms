@@ -1,15 +1,15 @@
-<img src="{{ asset('/images/com_itemsign.png') }}" class="img-clear" style="display: inline-block" alt="">
+<img src="{{ asset('/images/com_itemsign.png') }}" class="" style="display: inline-block" alt="">
 
 @if(in_array((int) $item->TypeID2, [4], true))
-    <span style="color:#50cecd;font-weight: bold;margin-left: 20px">
+    <span style="color:#50cecd;font-weight: bold;margin-left: 5px">
         {{ $item->ItemName }} {{ ($item->OptLevel > 0) ? '(+' . $item->OptLevel . ')' : '' }}
     </span>
 @elseif($item->SoxType != 'Normal' || $item->BlueInfo->isNotEmpty())
-    <span style="color:#{{ $item->SoxType != 'Normal' ? 'f2e43d' : '50cecd' }};font-weight: bold;margin-left: 20px">
+    <span style="color:#{{ $item->SoxType != 'Normal' ? 'f2e43d' : '50cecd' }};font-weight: bold;margin-left: 5px">
         {{ $item->ItemName }} {{ (($item->OptLevel + $item->nOptValue) > 0) ? '(+' . ($item->OptLevel + $item->nOptValue) . ')' : '' }}
     </span>
 @else
-    <span style="font-weight: bold;margin-left: 20px">
+    <span style="font-weight: bold;margin-left: 5px">
         {{ $item->ItemName }}
     </span>
 @endif
