@@ -13,7 +13,7 @@
 
         <div class="col-lg-6">
             @forelse($data as $row)
-                <div class="card">
+                <div class="card mb-4">
                     @if($row->image)
                         <img src="{{ $row->image }}" class="card-img-top object-fit-cover" alt="..." style="height: 200px;">
                     @else
@@ -49,25 +49,5 @@
 @endpush
 
 @push('scripts')
-    <script>
-        document.addEventListener('DOMContentLoaded', function() {
-            var el = document.getElementById('idTimerClock');
-            if (!el) return;
 
-            var serverTime = new Date();
-            var parts = '{{ date('H:i:s') }}'.split(':');
-            serverTime.setHours(parts[0], parts[1], parts[2], 0);
-            var offset = serverTime - new Date();
-
-            function pad(n) { return n < 10 ? '0' + n : '' + n; }
-
-            function tick() {
-                var now = new Date(new Date() + offset);
-                el.textContent = pad(now.getHours()) + ':' + pad(now.getMinutes()) + ':' + pad(now.getSeconds());
-            }
-
-            tick();
-            setInterval(tick, 1000);
-        });
-    </script>
 @endpush

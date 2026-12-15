@@ -4,10 +4,10 @@
 @section('content')
     <section class="card">
         <div class="card-body">
-            <div class="d-block mb-4">
+            <div class="d-block text-center mb-4">
                 @foreach($config as $item)
                     @if($item->enabled)
-                        <button class="btn btn-primary {{ $loop->first ? 'active' : '' }}" data-link="{{ is_array($item->route)? route($item->route['name'], $item->route['params'] ?? []): route($item->route) }}">
+                        <button class="btn btn-primary mb-1 {{ $loop->first ? 'active' : '' }}" data-link="{{ is_array($item->route)? route($item->route['name'], $item->route['params'] ?? []): route($item->route) }}">
                             {{ __($item->name) }}
                         </button>
                     @endif

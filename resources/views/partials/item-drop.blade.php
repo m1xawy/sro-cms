@@ -8,7 +8,7 @@
                 @forelse($soxDrop as $row)
                     <li>
                         <p>
-                            <img src="{{ asset('SRO/Media/icon/' . $row->ItemIcon . '.png') }}" alt="" width="32" height="32" class="">
+                            <img src="{{ asset('SRO/Media/icon/'.$row->ItemIcon) }}" alt="" width="32" height="32" class="">
                             @if(!empty($row->CharName16))
                                 [<a href="{{ route('ranking.character.view', ['name' => $row->CharName16]) }}" class="text-decoration-none">{{ $row->CharName16 }}</a>]
                             @else
