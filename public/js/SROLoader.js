@@ -285,15 +285,31 @@ export function parseBms(buffer, { flipHandedness = false, flipV = false } = {})
         throw new Error('BMS has no vertices');
     }
 
-    // The stride is derived from the distance to the bone block. Some meshes (e.g. avatar
-    // parts) add a few alignment bytes before the bone block, so round to the nearest whole
-    // stride and allow a small amount of trailing padding.
+    // A vertex record is 44 bytes: position (12), normal (12), UV (8) and 12 bytes the game
+    // keeps to itself. Some meshes (all the newer avatar parts) store an extra per-vertex
+    // block (u32 count + 24 bytes per vertex) between the vertices and the bone names, so
+    // measuring the distance to the bone block alone would suggest a 68 byte stride and make
+    // every vertex read misaligned (NaN positions). Detect and skip that block instead.
+    const VERTEX_STRIDE = 44;
     const rawStride = (boneOffset - (vertexOffset + 4)) / vertexCount;
-    const vertexStride = Math.round(rawStride);
-    const vertexBlockEnd = vertexOffset + 4 + vertexCount * vertexStride;
-    const padding = boneOffset - vertexBlockEnd;
-    if (vertexStride < 32 || padding < 0 || padding > 16) {
-        throw new Error(`Unexpected vertex stride ${rawStride}; this BMS flavour is not supported yet`);
+    let vertexStride = VERTEX_STRIDE;
+    let vertexBlockEnd = vertexOffset + 4 + vertexCount * vertexStride;
+    let padding = boneOffset - vertexBlockEnd;
+
+    if (padding < 0 || padding > 16) {
+        const extraCount = vertexBlockEnd + 4 <= boneOffset ? view.getUint32(vertexBlockEnd, true) : -1;
+        const extraEnd = vertexBlockEnd + 4 + extraCount * 24;
+        if (extraCount === vertexCount && extraEnd <= boneOffset && boneOffset - extraEnd <= 16) {
+            padding = boneOffset - extraEnd;
+        } else {
+            // Unknown layout: fall back to the rounded distance to the bone block.
+            vertexStride = Math.round(rawStride);
+            vertexBlockEnd = vertexOffset + 4 + vertexCount * vertexStride;
+            padding = boneOffset - vertexBlockEnd;
+            if (vertexStride < 32 || padding < 0 || padding > 16) {
+                throw new Error(`Unexpected vertex stride ${rawStride}; this BMS flavour is not supported yet`);
+            }
+        }
     }
 
     const positions = new Float32Array(vertexCount * 3);

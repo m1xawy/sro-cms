@@ -979,6 +979,22 @@ async function mountViewer(canvas) {
         controls.maxPolarAngle = Math.PI * 0.65;
         controls.target.copy(center);
 
+        // The canvas is focusable (tabindex="0") so keyboard users can turn the model: OrbitControls
+        // only handles pointer input, so arrow keys rotate the camera around the character here.
+        const KEY_STEP = THREE.MathUtils.degToRad(15);
+        const UP = new THREE.Vector3(0, 1, 0);
+        const onKeyDown = (event) => {
+            const direction = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0;
+            if (!direction) return;
+
+            const offset = camera.position.clone().sub(controls.target).applyAxisAngle(UP, direction * KEY_STEP);
+            camera.position.copy(controls.target).add(offset);
+            controls.update();
+            event.preventDefault();
+        };
+        canvas.addEventListener('keydown', onKeyDown);
+        cleanups.push(() => canvas.removeEventListener('keydown', onKeyDown));
+
         const resize = () => {
             const width = canvas.clientWidth || canvas.width;
             const height = canvas.clientHeight || canvas.height;

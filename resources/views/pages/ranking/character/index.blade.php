@@ -140,7 +140,7 @@
                                 </div>
                             </div>
 
-                            <canvas id="char-viewer-canvas" class="position-absolute top-0 start-0 w-100 h-100" aria-label="3D view" data-engine="three.js r160" data-auto-rotate="false" style="touch-action: none;"></canvas>
+                            <canvas id="char-viewer-canvas" class="position-absolute top-0 start-0 w-100 h-100" aria-label="3D character view" tabindex="0" data-auto-rotate="false"></canvas>
 
                             <button id="display-inventory-switch" data-type="set" class="btn btn-secondary d-block mx-auto mt-auto position-relative z-1">{{ __('Switch') }}</button>
                         </div>
@@ -206,6 +206,11 @@
             padding: 4px;
             background: none !important;
             border: none !important;
+        }
+        #char-viewer-canvas:focus-visible {
+            outline: 2px solid #fff;
+            outline-offset: 2px;
+            box-shadow: 0 0 0 4px rgba(0, 0, 0, 0.6);
         }
         #display-inventory #display-inventory-layer {
             pointer-events: none;
@@ -288,30 +293,31 @@
 </script>
 
 <script>
-    @php
-        $charData = [
-            'clientUrl' => '/SRO',
-            'base' => $data->getChar3D,
-            'refObjID' => (int) $data->RefObjID,
-            'equipment' => array_values(array_filter(array_map(function ($item) {
-                return [
-                    'slot' => (int) ($item->Slot ?? 0),
-                    'bsr' => $item->ItemInfo->AssocFileObj128 ?? null,
-                    'code' => $item->ItemInfo->CodeName128 ?? null,
-                    'level' => $item->ItemInfo->OptLevel ?? 0,
-                ];
-            }, (array) $data->getCharInventorySet()))),
-            'avatar' => array_values(array_filter(array_map(function ($item) {
-                return [
-                    'slot' => (int) ($item->Slot ?? 0),
-                    'bsr' => $item->ItemInfo->AssocFileObj128 ?? null,
-                    'code' => $item->ItemInfo->CodeName128 ?? null,
-                    'level' => $item->ItemInfo->OptLevel ?? 0,
-                ];
-            }, array_filter((array) $data->charInventoryAvatar)))),
-        ];
-    @endphp
-    window.CHAR_VIEWER_DATA = {!! json_encode($charData) !!};
+    window.CHAR_VIEWER_DATA = {!! json_encode([
+        'clientUrl' => '/SRO',
+        'base' => $data->getChar3D,
+        'refObjID' => (int) $data->RefObjID,
+        'equipment' => collect($data->getCharInventorySet())
+            ->map(fn (object $item): array => [
+                'slot' => (int) ($item->Slot ?? 0),
+                'bsr' => $item->ItemInfo?->AssocFileObj128,
+                'code' => $item->ItemInfo?->CodeName128,
+                'level' => (int) ($item->ItemInfo?->OptLevel ?? 0),
+            ])
+            ->filter(fn (array $item): bool => filled($item['bsr']))
+            ->values()
+            ->all(),
+        'avatar' => collect($data->charInventoryAvatar)
+            ->map(fn (object $item): array => [
+                'slot' => (int) ($item->Slot ?? 0),
+                'bsr' => $item->ItemInfo?->AssocFileObj128,
+                'code' => $item->ItemInfo?->CodeName128,
+                'level' => (int) ($item->ItemInfo?->OptLevel ?? 0),
+            ])
+            ->filter(fn (array $item): bool => filled($item['bsr']))
+            ->values()
+            ->all(),
+    ]) !!};
 </script>
 
 <script type="importmap">
