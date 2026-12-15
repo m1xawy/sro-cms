@@ -73,6 +73,32 @@ async function fetchAsset(baseUrl, path) {
 }
 
 /**
+ * Fetch the first usable asset from a comma-separated list of paths.
+ * Equipment columns store alternatives as "primary.bsr,fullset.bsr"; the
+ * first one that exists on disk wins.
+ */
+async function fetchFirstAsset(baseUrl, rawPath) {
+    const paths = String(rawPath)
+        .split(',')
+        .map((path) => path.trim())
+        .filter(Boolean);
+
+    if (paths.length === 0) {
+        return { response: null, path: rawPath };
+    }
+
+    let response = null;
+    for (const path of paths) {
+        response = await fetchAsset(baseUrl, path);
+        if (response.ok) {
+            return { response, path };
+        }
+    }
+
+    return { response, path: paths[0] };
+}
+
+/**
  * Parse a .bms, turning an unsupported layout into a warning instead of a crash.
  * One odd mesh should not stop the whole character from rendering.
  */
@@ -140,9 +166,10 @@ export async function loadCharacter({
     const warnings = [];
     const group = new THREE.Group();
 
-    let baseResponse = await fetchAsset(baseUrl, bsrPath);
-    if (!baseResponse.ok) {
-        throw new Error(`Cannot load ${bsrPath}: HTTP ${baseResponse.status}`);
+    const baseAsset = await fetchFirstAsset(baseUrl, bsrPath);
+    const baseResponse = baseAsset.response;
+    if (!baseResponse || !baseResponse.ok) {
+        throw new Error(`Cannot load ${bsrPath}: HTTP ${baseResponse?.status ?? 404}`);
     }
     const baseBsr = parseBsr(await baseResponse.arrayBuffer());
     if (baseBsr.skeletons.length === 0) {
@@ -174,16 +201,17 @@ export async function loadCharacter({
     // Item .bsr files
     const items = [];
     for (const entry of equipment) {
-        const bsrPath = entry.bsr ?? entry.bsrPath;
-        if (!bsrPath) {
+        const rawBsrPath = entry.bsr ?? entry.bsrPath;
+        if (!rawBsrPath) {
             warnings.push(`Equipment missing BSR path, skipped`);
             continue;
         }
-        const response = await fetchAsset(baseUrl, bsrPath);
-        if (!response.ok) {
-            warnings.push(`Equipment ${bsrPath} not found (HTTP ${response.status}), skipped`);
+        const { response, path: bsrPath } = await fetchFirstAsset(baseUrl, rawBsrPath);
+        if (!response || !response.ok) {
+            warnings.push(`Equipment ${rawBsrPath} not found (HTTP ${response?.status ?? 404}), skipped`);
             continue;
         }
+        entry.bsrPath = bsrPath;
         try {
             const bsr = parseBsr(await response.arrayBuffer());
             const attachKind = bsr.attach?.kind ?? null;

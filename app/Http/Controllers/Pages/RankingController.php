@@ -35,7 +35,11 @@ class RankingController extends Controller
             $data = Guild::getGuildRanking(25, 0, $search);
         }
 
-        $config = (object) collect(config('ranking.menu'))->merge(config('ranking.custom'))->map(fn ($item) => (object) $item)->values();
+        $config = (object) collect(config('ranking.menu'))
+            ->merge(config('ranking.custom'))
+            ->map(fn ($item) => (object) $item)
+            ->sortBy(fn ($item) => (int) ($item->sort ?? PHP_INT_MAX))
+            ->values();
 
         return view('pages.ranking.index', [
             'data' => $data,
@@ -109,7 +113,10 @@ class RankingController extends Controller
             $data = CharTradeConflictJob::getJobRanking();
         }
 
-        $config = (object) collect(config('ranking.job_menu'))->map(fn($item) => (object)$item)->values();
+        $config = (object) collect(config('ranking.job_menu'))
+            ->map(fn ($item) => (object) $item)
+            ->sortBy(fn ($item) => (int) ($item->sort ?? PHP_INT_MAX))
+            ->values();
 
         return view('pages.ranking.ranking.job', [
             'data' => $data,

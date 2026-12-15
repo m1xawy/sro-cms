@@ -100,7 +100,20 @@ class SettingController extends Controller
 
     public function ranking(): View
     {
-        return view('admin.settings.ranking', $this->viewContext());
+        $context = $this->viewContext();
+
+        // Show config defaults (including sort) merged with saved values so the
+        // form displays the effective order that the ranking page will use.
+        $context['ranking']['menu'] = array_replace_recursive(
+            config('ranking.menu', []),
+            $context['ranking']['menu'] ?? []
+        );
+        $context['ranking']['job_menu'] = array_replace_recursive(
+            config('ranking.job_menu', []),
+            $context['ranking']['job_menu'] ?? []
+        );
+
+        return view('admin.settings.ranking', $context);
     }
 
     public function webApps(): View

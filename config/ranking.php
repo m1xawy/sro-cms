@@ -4,60 +4,70 @@ return [
     'menu' => [
         'ranking_player' => [
             'enabled' => true,
+            'sort' => 1,
             'name' => 'Player Ranking',
             'image' => 'fa fa-users',
             'route' => 'ranking.player',
         ],
         'ranking_guild' => [
             'enabled' => true,
+            'sort' => 2,
             'name' => 'Guild Ranking',
             'image' => 'fa fa-users',
             'route' => 'ranking.guild',
         ],
         'ranking_job' => [
             'enabled' => true,
+            'sort' => 3,
             'name' => 'Job Ranking',
             'image' => 'fa fa-users',
             'route' => 'ranking.job',
         ],
         'ranking_honor' => [
             'enabled' => true,
+            'sort' => 4,
             'name' => 'Honor Ranking',
             'image' => 'fa fa-users',
             'route' => 'ranking.honor',
         ],
         'ranking_unique' => [
             'enabled' => true,
+            'sort' => 5,
             'name' => 'Unique Ranking',
             'image' => 'fa fa-users',
             'route' => 'ranking.unique',
         ],
         'ranking_unique_monthly' => [
             'enabled' => false,
+            'sort' => 6,
             'name' => 'Unique Ranking (Monthly)',
             'image' => 'fa fa-users',
             'route' => 'ranking.unique-monthly',
         ],
         'ranking_fortress_player' => [
             'enabled' => false,
+            'sort' => 7,
             'name' => 'Fortress War (Player)',
             'image' => 'fa fa-users',
             'route' => 'ranking.fortress-player',
         ],
         'ranking_fortress_guild' => [
             'enabled' => false,
+            'sort' => 8,
             'name' => 'Fortress War (Guild)',
             'image' => 'fa fa-users',
             'route' => 'ranking.fortress-guild',
         ],
         'ranking_pvp_kd' => [
             'enabled' => false,
+            'sort' => 9,
             'name' => 'Pvp K/D Ranking',
             'image' => 'fa fa-users',
             'route' => 'ranking.pvp-kd',
         ],
         'ranking_job_kd' => [
             'enabled' => false,
+            'sort' => 10,
             'name' => 'Job K/D Ranking',
             'image' => 'fa fa-users',
             'route' => 'ranking.job-kd',
@@ -66,24 +76,28 @@ return [
     'job_menu' => [
         'ranking_job_all' => [
             'enabled' => true,
+            'sort' => 1,
             'name' => 'All',
             'image' => 'fa fa-users',
             'route' => 'ranking.job-all',
         ],
         'ranking_job_hunters' => [
             'enabled' => true,
+            'sort' => 2,
             'name' => 'Hunters',
             'image' => 'fa fa-users',
             'route' => 'ranking.job-hunter',
         ],
         'ranking_job_thieves' => [
             'enabled' => true,
+            'sort' => 3,
             'name' => 'Thieves',
             'image' => 'fa fa-users',
             'route' => 'ranking.job-thieve',
         ],
         'ranking_job_traders' => [
             'enabled' => true,
+            'sort' => 4,
             'name' => 'Traders',
             'image' => 'fa fa-users',
             'route' => 'ranking.job-trader',
@@ -92,6 +106,7 @@ return [
     'custom' => [
         'level' => [
             'enabled' => false,
+            'sort' => 11,
             'name' => 'Level Ranking',
             'image' => 'fa fa-users',
             'route' => [
@@ -105,6 +120,7 @@ return [
         ],
         'gold' => [
             'enabled' => false,
+            'sort' => 12,
             'name' => 'Gold Ranking',
             'image' => 'fa fa-users',
             'route' => [

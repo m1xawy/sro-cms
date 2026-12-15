@@ -49,6 +49,7 @@
                 <div class="tab-pane fade show active" id="tab-ranking-menu" role="tabpanel">
 
                     <h5 class="fw-semibold mb-3">{{ __('Ranking Menu') }}</h5>
+                    <p class="text-muted small mb-3">{{ __('Lower numbers appear first. Items without a number keep their default order after the numbered ones.') }}</p>
 
                     @foreach($ranking['menu'] ?? [] as $menuKey => $item)
                         <div class="d-flex align-items-center gap-3 mb-3">
@@ -57,6 +58,12 @@
                                        data-rk="menu_enabled" data-key="{{ $menuKey }}"
                                     {{ !empty($item['enabled']) ? 'checked' : '' }}>
                             </div>
+                            <input type="number" class="form-control form-control-sm"
+                                   style="max-width: 90px;"
+                                   data-rk="menu_sort" data-key="{{ $menuKey }}"
+                                   value="{{ $item['sort'] ?? '' }}"
+                                   title="{{ __('Sort order') }}"
+                                   placeholder="{{ __('Sort') }}">
                             <input type="text" class="form-control form-control-sm"
                                    style="max-width: 260px;"
                                    data-rk="menu_name" data-key="{{ $menuKey }}"
@@ -77,6 +84,12 @@
                                        data-rk="job_menu_enabled" data-key="{{ $jobKey }}"
                                     {{ !empty($item['enabled']) ? 'checked' : '' }}>
                             </div>
+                            <input type="number" class="form-control form-control-sm"
+                                   style="max-width: 90px;"
+                                   data-rk="job_menu_sort" data-key="{{ $jobKey }}"
+                                   value="{{ $item['sort'] ?? '' }}"
+                                   title="{{ __('Sort order') }}"
+                                   placeholder="{{ __('Sort') }}">
                             <input type="text" class="form-control form-control-sm"
                                    style="max-width: 260px;"
                                    data-rk="job_menu_name" data-key="{{ $jobKey }}"
@@ -274,6 +287,10 @@
                                         <input type="text" class="form-control" data-rk="custom_name" value="{{ $custom['name'] ?? '' }}">
                                     </div>
                                     <div class="mb-3">
+                                        <label class="form-label">{{ __('Sort') }}</label>
+                                        <input type="number" class="form-control" data-rk="custom_sort" value="{{ $custom['sort'] ?? '' }}" placeholder="{{ __('Sort') }}">
+                                    </div>
+                                    <div class="mb-3">
                                         <label class="form-label">{{ __('Query') }}</label>
                                         <textarea class="form-control font-monospace" data-rk="custom_query" rows="5">{{ $custom['query'] ?? '' }}</textarea>
                                     </div>
@@ -360,6 +377,10 @@
                     <input type="text" class="form-control" data-rk="custom_name">
                 </div>
                 <div class="mb-3">
+                    <label class="form-label">{{ __('Sort') }}</label>
+                    <input type="number" class="form-control" data-rk="custom_sort" placeholder="{{ __('Sort') }}">
+                </div>
+                <div class="mb-3">
                     <label class="form-label">{{ __('Query') }}</label>
                     <textarea class="form-control font-monospace" data-rk="custom_query" rows="5"></textarea>
                 </div>
@@ -394,6 +415,15 @@
                 menu[key] = menu[key] || {};
                 try { menu[key].route = JSON.parse(input.value); } catch { menu[key].route = input.value; }
             });
+            document.querySelectorAll('[data-rk="menu_sort"]').forEach(input => {
+                const key = input.dataset.key;
+                menu[key] = menu[key] || {};
+                const value = input.value.trim();
+                if (value !== '') {
+                    const sort = parseInt(value, 10);
+                    if (!Number.isNaN(sort)) menu[key].sort = sort;
+                }
+            });
             ranking.menu = menu;
 
             // Job Menu
@@ -412,6 +442,15 @@
                 const key = input.dataset.key;
                 jobMenu[key] = jobMenu[key] || {};
                 try { jobMenu[key].route = JSON.parse(input.value); } catch { jobMenu[key].route = input.value; }
+            });
+            document.querySelectorAll('[data-rk="job_menu_sort"]').forEach(input => {
+                const key = input.dataset.key;
+                jobMenu[key] = jobMenu[key] || {};
+                const value = input.value.trim();
+                if (value !== '') {
+                    const sort = parseInt(value, 10);
+                    if (!Number.isNaN(sort)) jobMenu[key].sort = sort;
+                }
             });
             ranking.job_menu = jobMenu;
 
@@ -465,6 +504,12 @@
                     },
                     query: card.querySelector('[data-rk="custom_query"]')?.value ?? '',
                 };
+
+                const sortValue = card.querySelector('[data-rk="custom_sort"]')?.value.trim();
+                if (sortValue) {
+                    const sort = parseInt(sortValue, 10);
+                    if (!Number.isNaN(sort)) custom[key].sort = sort;
+                }
             });
             ranking.custom = custom;
 
