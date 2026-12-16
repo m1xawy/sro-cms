@@ -39,6 +39,20 @@ class CharSkillMastery extends Model
     protected $guarded = ['*'];
 
     // ---------------------------------------------------------------------
+    // Relations
+    // ---------------------------------------------------------------------
+
+    /**
+     * The character that owns this skill mastery row.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
+     */
+    public function char()
+    {
+        return $this->belongsTo(Char::class, 'CharID', 'CharID');
+    }
+
+    // ---------------------------------------------------------------------
     // Static read
     // ---------------------------------------------------------------------
 

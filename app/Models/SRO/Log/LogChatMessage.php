@@ -2,6 +2,7 @@
 
 namespace App\Models\SRO\Log;
 
+use App\Models\SRO\Shard\Char;
 use App\Models\SRO\Shard\Items;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -39,6 +40,24 @@ class LogChatMessage extends Model
      * @var array<int, string>
      */
     protected $guarded = ['*'];
+
+    // ---------------------------------------------------------------------
+    // Relations
+    // ---------------------------------------------------------------------
+
+    /**
+     * The character that sent this chat message.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
+     */
+    public function char()
+    {
+        return $this->belongsTo(Char::class, 'CharName', 'CharName16');
+    }
+
+    // ---------------------------------------------------------------------
+    // Static read
+    // ---------------------------------------------------------------------
 
     /**
      * Latest global chat messages, optionally limited to a single character.

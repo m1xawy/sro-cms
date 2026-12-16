@@ -76,6 +76,16 @@ class Guild extends Model
         return $this->hasMany(GuildMember::class, 'GuildID', 'ID');
     }
 
+    /**
+     * The characters belonging to the guild.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\HasMany
+     */
+    public function characters()
+    {
+        return $this->hasMany(Char::class, 'GuildID', 'ID');
+    }
+
     // ---------------------------------------------------------------------
     // Accessors
     // ---------------------------------------------------------------------

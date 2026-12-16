@@ -25,7 +25,8 @@ class UserController extends Controller
 
     public function view(TbUser $user)
     {
-        $donationLogs = Donate::where('jid', $user->JID)->latest()->take(10)->get();
+        $localUser = User::where('jid', $user->JID)->first();
+        $donationLogs = $localUser?->donates()->latest()->take(10)->get() ?? collect();
 
         return view('admin.users.view', [
             'data' => $user,
@@ -45,14 +46,16 @@ class UserController extends Controller
             'amount' => 'required|numeric',
         ]);
 
-        DB::transaction(function () use ($validated, $user) {
+        $localUser = User::where('jid', $user->JID)->first();
+
+        DB::transaction(function () use ($validated, $user, $localUser) {
             TbUser::updateSilk($user->JID, $validated['type'], $validated['amount']);
 
             Donate::log([
                 'method' => 'AdminPanel',
                 'type' => $validated['type'],
                 'value' => $validated['amount'],
-                'jid' => $user->JID,
+                'jid' => $localUser?->jid,
             ]);
         });
 

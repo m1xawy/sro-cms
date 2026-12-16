@@ -2,7 +2,6 @@
 
 namespace App\Models\SRO\Account;
 
-use App\Models\SRO\Portal\AphChangedSilk;
 use App\Models\SRO\Shard\Char;
 use App\Services\InventoryService;
 use Illuminate\Database\Eloquent\Model;
@@ -66,6 +65,20 @@ class BattlePass extends Model
     public const MAX_ADD_POINTS = 100;
 
     // ---------------------------------------------------------------------
+    // Relations
+    // ---------------------------------------------------------------------
+
+    /**
+     * The character that owns this battle pass progress.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
+     */
+    public function char()
+    {
+        return $this->belongsTo(Char::class, 'CharID', 'CharID');
+    }
+
+    // ---------------------------------------------------------------------
     // Static write (create / update)
     // ---------------------------------------------------------------------
 
@@ -111,9 +124,9 @@ class BattlePass extends Model
     {
         Cache::forget("tb_user_silk_{$jid}");
 
-        $portalJID = config('global.server.version') === 'vSRO' ? $jid : TbUser::where('JID', $jid)->value('PortalJID');
-        if ($portalJID) {
-            Cache::forget("mu_user_silk_{$portalJID}");
+        $muUser = config('global.server.version') === 'vSRO' ? null : TbUser::find($jid)?->muUser;
+        if ($muUser) {
+            Cache::forget("mu_user_silk_{$muUser->JID}");
         }
     }
 
@@ -332,11 +345,9 @@ class BattlePass extends Model
         }
 
         if ($fresh) {
-            $portalJID = TbUser::where('JID', $jid)->value('PortalJID');
+            $muUser = TbUser::find($jid)?->muUser;
 
-            return $portalJID
-                ? (int) AphChangedSilk::getChangedSilk($portalJID, $type === 1 ? 1 : 3)
-                : 0;
+            return $muUser ? $muUser->getChangedSilk($type === 1 ? 1 : 3) : 0;
         }
 
         $silk = TbUser::find($jid)?->muUser?->getSilk;

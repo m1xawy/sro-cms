@@ -2,9 +2,10 @@
 
 namespace App\Models\SRO\Account;
 
-use App\Models\SRO\Portal\AphChangedSilk;
 use App\Models\SRO\Portal\MuUser;
+use App\Models\SRO\Shard\BuyCashItemListByWeb;
 use App\Models\SRO\Shard\Char;
+use App\Models\SRO\Shard\Chest;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
@@ -151,6 +152,46 @@ class TbUser extends Model
     public function blockedUser()
     {
         return $this->hasOne(BlockedUser::class, 'UserJID', 'JID');
+    }
+
+    /**
+     * All punishments issued against the account.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\HasMany
+     */
+    public function punishments()
+    {
+        return $this->hasMany(Punishment::class, 'UserJID', 'JID');
+    }
+
+    /**
+     * All web silk changes recorded for the account.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\HasMany
+     */
+    public function silkChanges()
+    {
+        return $this->hasMany(SkSilkChangeByWeb::class, 'JID', 'JID');
+    }
+
+    /**
+     * All chest boxes belonging to the account.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\HasMany
+     */
+    public function chests()
+    {
+        return $this->hasMany(Chest::class, 'UserJID', 'JID');
+    }
+
+    /**
+     * All web cash item entries belonging to the account.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\HasMany
+     */
+    public function buyCashItems()
+    {
+        return $this->hasMany(BuyCashItemListByWeb::class, 'JID', 'JID');
     }
 
     /**
@@ -330,13 +371,15 @@ class TbUser extends Model
         }
 
         $type = in_array($type, [1, 3]) ? $type : 3;
-        $portalJID = self::where('JID', $jid)->value('PortalJID');
+        $tbUser = self::find($jid);
+        $muUser = $tbUser?->muUser;
 
-        if (! $portalJID) {
-            throw new \InvalidArgumentException('Unable to resolve portal JID for account '.$jid);
+        if (! $muUser) {
+            throw new \InvalidArgumentException('Unable to resolve portal account for JID '.$jid);
         }
 
-        AphChangedSilk::updateChangedSilk($portalJID, $type, $amount);
+        $newAmount = $muUser->updateChangedSilk($type, $amount);
+        SkSilkChangeByWeb::setSilkChange($tbUser->JID, $newAmount, $amount, $type, 4);
     }
 
     // ---------------------------------------------------------------------

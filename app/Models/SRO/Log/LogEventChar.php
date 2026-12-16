@@ -2,6 +2,7 @@
 
 namespace App\Models\SRO\Log;
 
+use App\Models\SRO\Shard\Char;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
@@ -38,6 +39,24 @@ class LogEventChar extends Model
      * @var array<int, string>
      */
     protected $guarded = ['*'];
+
+    // ---------------------------------------------------------------------
+    // Relations
+    // ---------------------------------------------------------------------
+
+    /**
+     * The character this event log entry belongs to.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
+     */
+    public function char()
+    {
+        return $this->belongsTo(Char::class, 'CharID', 'CharID');
+    }
+
+    // ---------------------------------------------------------------------
+    // Static read
+    // ---------------------------------------------------------------------
 
     /**
      * Latest PvP kills for history pages / widgets.

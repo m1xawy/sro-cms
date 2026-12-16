@@ -62,6 +62,30 @@ class GuildMember extends Model
     protected $dateFormat = 'Y-m-d H:i:s';
 
     // ---------------------------------------------------------------------
+    // Relations
+    // ---------------------------------------------------------------------
+
+    /**
+     * The character that owns this guild membership row.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
+     */
+    public function char()
+    {
+        return $this->belongsTo(Char::class, 'CharID', 'CharID');
+    }
+
+    /**
+     * The guild this membership row belongs to.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
+     */
+    public function guild()
+    {
+        return $this->belongsTo(Guild::class, 'GuildID', 'ID');
+    }
+
+    // ---------------------------------------------------------------------
     // Static read
     // ---------------------------------------------------------------------
 

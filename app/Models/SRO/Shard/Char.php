@@ -8,6 +8,7 @@ use App\Models\SRO\Guard\VanGuard\GameServerWebAppsKeys;
 use App\Models\SRO\Guard\VPlus\OnlinePlayer;
 use App\Models\SRO\Log\LogChatMessage;
 use App\Models\SRO\Log\LogEventChar;
+use App\Models\SRO\Log\LogEventItem;
 use App\Models\SRO\Log\LogInstanceWorldInfo;
 use App\Services\InventoryService;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -150,6 +151,106 @@ class Char extends Model
     public function guild()
     {
         return $this->belongsTo(Guild::class, 'GuildID', 'ID');
+    }
+
+    /**
+     * The skill mastery rows belonging to the character.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\HasMany
+     */
+    public function charSkillMasteries()
+    {
+        return $this->hasMany(CharSkillMastery::class, 'CharID', 'CharID');
+    }
+
+    /**
+     * The iSRO trade conflict job row for the character.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\HasOne
+     */
+    public function charTradeConflictJob()
+    {
+        return $this->hasOne(CharTradeConflictJob::class, 'CharID', 'CharID');
+    }
+
+    /**
+     * The vSRO trijob row for the character.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\HasOne
+     */
+    public function charTrijob()
+    {
+        return $this->hasOne(CharTrijob::class, 'CharID', 'CharID');
+    }
+
+    /**
+     * The unique kill records for the character.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\HasMany
+     */
+    public function charUniqueKills()
+    {
+        return $this->hasMany(CharUniqueKill::class, 'CharID', 'CharID');
+    }
+
+    /**
+     * The pets owned by the character.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\HasMany
+     */
+    public function charCos()
+    {
+        return $this->hasMany(CharCos::class, 'OwnerCharID', 'CharID');
+    }
+
+    /**
+     * The timed jobs belonging to the character.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\HasMany
+     */
+    public function timedJobs()
+    {
+        return $this->hasMany(TimedJob::class, 'CharID', 'CharID');
+    }
+
+    /**
+     * All character event logs for the character.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\HasMany
+     */
+    public function logEvents()
+    {
+        return $this->hasMany(LogEventChar::class, 'CharID', 'CharID');
+    }
+
+    /**
+     * All item event logs for the character.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\HasMany
+     */
+    public function logEventItems()
+    {
+        return $this->hasMany(LogEventItem::class, 'CharID', 'CharID');
+    }
+
+    /**
+     * All instance world logs for the character.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\HasMany
+     */
+    public function instanceWorldInfo()
+    {
+        return $this->hasMany(LogInstanceWorldInfo::class, 'CharID', 'CharID');
+    }
+
+    /**
+     * All chat messages sent by the character.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\HasMany
+     */
+    public function chatMessages()
+    {
+        return $this->hasMany(LogChatMessage::class, 'CharName', 'CharName16');
     }
 
     // ---------------------------------------------------------------------

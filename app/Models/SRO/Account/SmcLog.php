@@ -38,4 +38,18 @@ class SmcLog extends Model
         'szLog',
         'dLogDate',
     ];
+
+    // ---------------------------------------------------------------------
+    // Relations
+    // ---------------------------------------------------------------------
+
+    /**
+     * The game account this log entry belongs to.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
+     */
+    public function tbUser()
+    {
+        return $this->belongsTo(TbUser::class, 'szUserID', 'StrUserID');
+    }
 }

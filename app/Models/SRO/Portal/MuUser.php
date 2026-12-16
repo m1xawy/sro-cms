@@ -98,6 +98,26 @@ class MuUser extends Model
     }
 
     /**
+     * The service agreements accepted by the portal account.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\HasMany
+     */
+    public function auhAgreedService()
+    {
+        return $this->hasMany(AuhAgreedService::class, 'JID', 'JID');
+    }
+
+    /**
+     * The registration source details for the portal account.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\HasOne
+     */
+    public function muJoiningInfo()
+    {
+        return $this->hasOne(MuJoiningInfo::class, 'JID', 'JID');
+    }
+
+    /**
      * The silk balance changes belonging to the portal account.
      *
      * @return \Illuminate\Database\Eloquent\Relations\HasMany
@@ -183,6 +203,26 @@ class MuUser extends Model
         return Cache::remember("mu_user_email_{$this->JID}", config('global.cache.account_info', 600), function () {
             return $this->muEmail()->first();
         });
+    }
+
+    // ---------------------------------------------------------------------
+    // Instance actions
+    // ---------------------------------------------------------------------
+
+    /**
+     * Current silk balance for the given portal silk type.
+     */
+    public function getChangedSilk(int $type = 1): int
+    {
+        return AphChangedSilk::getChangedSilk($this->JID, $type);
+    }
+
+    /**
+     * Update the portal silk balance and return the new balance.
+     */
+    public function updateChangedSilk(int $type, $amount): int
+    {
+        return AphChangedSilk::updateChangedSilk($this->JID, $type, $amount);
     }
 
     // ---------------------------------------------------------------------

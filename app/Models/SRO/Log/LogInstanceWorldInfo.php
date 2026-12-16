@@ -2,6 +2,7 @@
 
 namespace App\Models\SRO\Log;
 
+use App\Models\SRO\Shard\Char;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -39,6 +40,24 @@ class LogInstanceWorldInfo extends Model
      * @var array<int, string>
      */
     protected $guarded = ['*'];
+
+    // ---------------------------------------------------------------------
+    // Relations
+    // ---------------------------------------------------------------------
+
+    /**
+     * The character this instance world log entry belongs to.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
+     */
+    public function char()
+    {
+        return $this->belongsTo(Char::class, 'CharID', 'CharID');
+    }
+
+    // ---------------------------------------------------------------------
+    // Static read
+    // ---------------------------------------------------------------------
 
     /**
      * Unique kill ranking, optionally limited to the current month.

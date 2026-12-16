@@ -48,6 +48,30 @@ class InvCOS extends Model
     ];
 
     // ---------------------------------------------------------------------
+    // Relations
+    // ---------------------------------------------------------------------
+
+    /**
+     * The pet that owns this inventory row.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
+     */
+    public function charCos()
+    {
+        return $this->belongsTo(CharCos::class, 'COSID', 'ID');
+    }
+
+    /**
+     * The item stored in this pet inventory row.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
+     */
+    public function item()
+    {
+        return $this->belongsTo(Items::class, 'ItemID', 'ID64');
+    }
+
+    // ---------------------------------------------------------------------
     // Static read
     // ---------------------------------------------------------------------
 

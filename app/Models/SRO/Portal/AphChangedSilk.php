@@ -2,7 +2,6 @@
 
 namespace App\Models\SRO\Portal;
 
-use App\Models\SRO\Account\SkSilkChangeByWeb;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -112,7 +111,7 @@ class AphChangedSilk extends Model
     }
 
     /**
-     * Apply a silk change, retiring older snapshots and logging the result.
+     * Apply a silk change, retiring older snapshots.
      *
      * @param  int|string  $jid
      * @param  int  $type
@@ -128,8 +127,6 @@ class AphChangedSilk extends Model
             self::where('JID', $jid)->where('SilkType', $type)->update(['AvailableStatus' => 'N']);
 
             self::setChangedSilk($jid, $type, $newAmount);
-
-            SkSilkChangeByWeb::setSilkChange($jid, $newAmount, $amount, $type, 4);
 
             Cache::forget("mu_user_silk_{$jid}");
             Cache::forget("account_info_donate_history_{$jid}");

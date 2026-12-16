@@ -78,9 +78,9 @@ class DonateController extends Controller
     public function history(Request $request): View
     {
         if (config('global.server.version') === 'vSRO') {
-            $data = SkSilkBuyList::getSilkBuyList($request->user()->jid, 25, $request->get('page', 1));
+            $data = SkSilkBuyList::getSilkBuyList($request->user()->tbUser?->JID, 25, (int) $request->get('page', 1));
         } else {
-            $data = AphChangedSilk::getSilkHistory((int) $request->user()->tbUser?->PortalJID, 25, $request->get('page', 1));
+            $data = AphChangedSilk::getSilkHistory((int) $request->user()->muUser?->JID, 25, (int) $request->get('page', 1));
         }
 
         return view('account.donate.history', [

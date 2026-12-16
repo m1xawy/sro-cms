@@ -56,6 +56,20 @@ class CharCos extends Model
     ];
 
     // ---------------------------------------------------------------------
+    // Relations
+    // ---------------------------------------------------------------------
+
+    /**
+     * The character that owns this pet.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
+     */
+    public function char()
+    {
+        return $this->belongsTo(Char::class, 'OwnerCharID', 'CharID');
+    }
+
+    // ---------------------------------------------------------------------
     // Static read
     // ---------------------------------------------------------------------
 

@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Account;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\ProfileUpdateRequest;
 use App\Models\Setting;
-use App\Models\SRO\Account\SecondaryPassword;
 use App\Notifications\SendVerifyCode;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -133,7 +132,7 @@ class ProfileController extends Controller
 
             Cache::forget('verify_code_'.$user->email);
 
-            if (SecondaryPassword::where('UserJID', $user->tbUser?->JID)->delete()) {
+            if ($user->tbUser?->secondaryPassword()->delete()) {
                 return back()->with('passcode_success', 'Your secondary password has been reset successfully!');
             }
 
@@ -149,7 +148,7 @@ class ProfileController extends Controller
             return back()->with('passcode_error', 'Invalid password provided. Please try again.');
         }
 
-        if (SecondaryPassword::where('UserJID', $user->tbUser?->JID)->delete()) {
+        if ($user->tbUser?->secondaryPassword()->delete()) {
             return back()->with('passcode_success', 'Your secondary password has been reset successfully!');
         }
 

@@ -60,4 +60,14 @@ class User extends Model
     {
         return $this->belongsTo(TbUser::class, 'UserJID', 'JID');
     }
+
+    /**
+     * The character linked to this shard user.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
+     */
+    public function char()
+    {
+        return $this->belongsTo(Char::class, 'CharID', 'CharID');
+    }
 }
