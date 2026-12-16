@@ -89,9 +89,9 @@ class RegisteredUserController extends Controller
                     MuJoiningInfo::setJoiningInfo($portalUser->JID, ip2long($ip));
                     MuVIPInfo::setVIPInfo($portalUser->JID);
                     AphChangedSilk::setChangedSilk($portalUser->JID, 3, 0);
-                    TbUser::setISROAccount($portalUser->JID, $request->username, $request->password, $request->email, $ip);
+                    $tbUser = TbUser::setISROAccount($portalUser->JID, $request->username, $request->password, $request->email, $ip);
 
-                    return $portalUser->JID;
+                    return $tbUser->JID;
                 });
             }
 

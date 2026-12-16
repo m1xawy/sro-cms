@@ -10,7 +10,7 @@
         <div class="card-body">
             <h3 class="mt-0">{{ __('Characters') }}</h3>
             <div class="row">
-                @if(auth()->user()->tbUser || auth()->user()->tbUser->shardUser->isEmpty())
+                @if(auth()->user()->tbUser && auth()->user()->tbUser->shardUser->isNotEmpty())
                     @foreach(auth()->user()->tbUser->shardUser as $row)
                         <div class="col-lg-3">
                             <div class="card">

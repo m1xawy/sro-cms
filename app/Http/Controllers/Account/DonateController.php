@@ -19,11 +19,11 @@ class DonateController extends Controller
     public function show(string $method): mixed
     {
         $config = config("donate.{$method}");
-        if (!$config || !$config['enabled']) {
+        if (! $config || ! $config['enabled']) {
             return back()->withErrors(['error' => 'Payment method not found or disabled.']);
         }
 
-        if (!view()->exists("account.donate.{$method}")) {
+        if (! view()->exists("account.donate.{$method}")) {
             return back()->withErrors(['error' => 'View file for the payment method is missing.']);
         }
 
@@ -33,12 +33,12 @@ class DonateController extends Controller
     public function process(string $method, Request $request, DonateService $donateService): mixed
     {
         $config = config("donate.{$method}");
-        if (!$config || !$config['enabled']) {
+        if (! $config || ! $config['enabled']) {
             return back()->withErrors(['error' => 'Payment method not found or disabled.']);
         }
 
-        $methodName = 'process' . ucfirst($method);
-        if (!method_exists($donateService, $methodName)) {
+        $methodName = 'process'.ucfirst($method);
+        if (! method_exists($donateService, $methodName)) {
             return back()->withErrors(['error' => 'Invalid payment method.']);
         }
 
@@ -48,12 +48,12 @@ class DonateController extends Controller
     public function callback(string $method, Request $request, DonateService $donateService): mixed
     {
         $config = config("donate.{$method}");
-        if (!$config || !$config['enabled']) {
+        if (! $config || ! $config['enabled']) {
             return back()->withErrors(['error' => 'Payment method not found or disabled.']);
         }
 
-        $methodName = 'callback' . ucfirst($method);
-        if (!method_exists($donateService, $methodName)) {
+        $methodName = 'callback'.ucfirst($method);
+        if (! method_exists($donateService, $methodName)) {
             return back()->withErrors(['error' => 'Invalid payment method.']);
         }
 
@@ -63,12 +63,12 @@ class DonateController extends Controller
     public function webhook(string $method, Request $request, DonateService $donateService): mixed
     {
         $config = config("donate.{$method}");
-        if (!$config || !$config['enabled']) {
+        if (! $config || ! $config['enabled']) {
             return response('Payment method not found or disabled.', 403);
         }
 
-        $methodName = 'webhook' . ucfirst($method);
-        if (!method_exists($donateService, $methodName)) {
+        $methodName = 'webhook'.ucfirst($method);
+        if (! method_exists($donateService, $methodName)) {
             return response('Invalid payment method.', 403);
         }
 
@@ -79,8 +79,8 @@ class DonateController extends Controller
     {
         if (config('global.server.version') === 'vSRO') {
             $data = SkSilkBuyList::getSilkBuyList($request->user()->jid, 25, $request->get('page', 1));
-        }else {
-            $data = AphChangedSilk::getSilkHistory($request->user()->jid, 25, $request->get('page', 1));
+        } else {
+            $data = AphChangedSilk::getSilkHistory((int) $request->user()->tbUser?->PortalJID, 25, $request->get('page', 1));
         }
 
         return view('account.donate.history', [

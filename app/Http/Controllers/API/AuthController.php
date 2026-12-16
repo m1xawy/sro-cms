@@ -72,9 +72,9 @@ class AuthController extends Controller
                     MuJoiningInfo::setJoiningInfo($portalUser->JID, $userBinIP);
                     MuVIPInfo::setVIPInfo($portalUser->JID);
                     AphChangedSilk::setChangedSilk($portalUser->JID, 3, 0);
-                    TbUser::setISROAccount($portalUser->JID, $request->username, $request->password, $request->email, $ip);
+                    $tbUser = TbUser::setISROAccount($portalUser->JID, $request->username, $request->password, $request->email, $ip);
 
-                    return $portalUser->JID;
+                    return $tbUser->JID;
                 });
             }
 
@@ -132,8 +132,12 @@ class AuthController extends Controller
                 return response()->json(['message' => 'Invalid credentials'], 401);
             }
 
-            $jid = $tbUser->JID;
-            $email = $tbUser->Email ?? "{$jid}@mail.com";
+            $jid = (int) $tbUser->JID;
+            if ($jid <= 0) {
+                return response()->json(['message' => 'Invalid credentials'], 401);
+            }
+
+            $email = $tbUser->muUser?->muEmail?->EmailAddr ?: ($tbUser->Email ?: "{$jid}@mail.com");
 
             $user = User::firstOrCreate(
                 ['username' => $request->username],

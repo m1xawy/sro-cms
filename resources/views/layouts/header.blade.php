@@ -22,34 +22,34 @@
                         <a class="nav-link {{ request()->routeIs('ranking') ? 'active' : '' }}" href="{{ route('ranking') }}">{{ __('Ranking') }}</a>
                     </li>
                     <li class="nav-item dropdown">
-                        <a class="nav-link dropdown-toggle {{ request()->routeIs('logs.*') ? 'active' : '' }}" href="#" data-bs-toggle="dropdown" aria-expanded="false">{{ __('Server History') }}</a>
+                        <a class="nav-link dropdown-toggle {{ request()->routeIs('history.*') ? 'active' : '' }}" href="#" data-bs-toggle="dropdown" aria-expanded="false">{{ __('Server History') }}</a>
                         <ul class="dropdown-menu">
                             @if(config("global.logs.schedule"))
-                                <li><a class="dropdown-item" href="{{ route('logs.schedule') }}">{{ __('Event Schedule') }}</a></li>
+                                <li><a class="dropdown-item" href="{{ route('history.schedule') }}">{{ __('Event Schedule') }}</a></li>
                             @endif
                             @if(config("global.logs.unique"))
-                                <li><a class="dropdown-item" href="{{ route('logs.unique') }}">{{ __('Unique Tracker') }}</a></li>
+                                <li><a class="dropdown-item" href="{{ route('history.unique') }}">{{ __('Unique Tracker') }}</a></li>
                             @endif
                             @if(config("global.logs.unique_advanced"))
-                                <li><a class="dropdown-item" href="{{ route('logs.unique-advanced') }}">{{ __('Advanced Unique Tracker') }}</a></li>
+                                <li><a class="dropdown-item" href="{{ route('history.unique-advanced') }}">{{ __('Advanced Unique Tracker') }}</a></li>
                             @endif
                             @if(config("global.logs.fortress"))
-                                <li><a class="dropdown-item" href="{{ route('logs.fortress') }}">{{ __('Fortress History') }}</a></li>
+                                <li><a class="dropdown-item" href="{{ route('history.fortress') }}">{{ __('Fortress History') }}</a></li>
                             @endif
                             @if(config("global.logs.global"))
-                                <li><a class="dropdown-item" href="{{ route('logs.global') }}">{{ __('Global History') }}</a></li>
+                                <li><a class="dropdown-item" href="{{ route('history.global') }}">{{ __('Global History') }}</a></li>
                             @endif
                             @if(config("global.logs.item_plus"))
-                                <li><a class="dropdown-item" href="{{ route('logs.item-plus') }}">{{ __('Item Plus') }}</a></li>
+                                <li><a class="dropdown-item" href="{{ route('history.item-plus') }}">{{ __('Item Plus') }}</a></li>
                             @endif
                             @if(config("global.logs.item_drop"))
-                                <li><a class="dropdown-item" href="{{ route('logs.item-drop') }}">{{ __('Item Drop') }}</a></li>
+                                <li><a class="dropdown-item" href="{{ route('history.item-drop') }}">{{ __('Item Drop') }}</a></li>
                             @endif
                             @if(config("global.logs.pvp_kill"))
-                                <li><a class="dropdown-item" href="{{ route('logs.pvp-kill') }}">{{ __('Pvp Kills') }}</a></li>
+                                <li><a class="dropdown-item" href="{{ route('history.pvp-kill') }}">{{ __('Pvp Kills') }}</a></li>
                             @endif
                             @if(config("global.logs.job_kill"))
-                                <li><a class="dropdown-item" href="{{ route('logs.job-kill') }}">{{ __('Job Kills') }}</a></li>
+                                <li><a class="dropdown-item" href="{{ route('history.job-kill') }}">{{ __('Job Kills') }}</a></li>
                             @endif
                         </ul>
                     </li>

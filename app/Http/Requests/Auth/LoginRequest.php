@@ -47,30 +47,21 @@ class LoginRequest extends FormRequest
             if (User::where('username', $this->get('username'))->exists()) {
                 RateLimiter::hit($this->throttleKey());
 
-                throw ValidationException::withMessages(['username' => trans('auth.failed'),]);
+                throw ValidationException::withMessages(['username' => trans('auth.failed')]);
             }
 
             $tbUser = TbUser::where('StrUserID', $this->get('username'))->where('password', md5($this->get('password')))->first();
-            if (! $tbUser) {
+            if (! $tbUser || (int) $tbUser->JID <= 0) {
                 RateLimiter::hit($this->throttleKey());
 
-                throw ValidationException::withMessages(['username' => trans('auth.failed'),]);
-            }
-
-            $jid = $tbUser->PortalJID ?? $tbUser->JID;
-            $email = $tbUser->muUser?->muEmail?->EmailAddr ?? $tbUser->Email ?? "{$jid}@mail.com";
-
-            if (blank($jid)) {
-                RateLimiter::hit($this->throttleKey());
-
-                throw ValidationException::withMessages(['username' => trans('auth.failed'),]);
+                throw ValidationException::withMessages(['username' => trans('auth.failed')]);
             }
 
             $user = User::firstOrCreate(
                 ['username' => $this->get('username')],
                 [
-                    'jid' => $jid,
-                    'email' => $email,
+                    'jid' => $tbUser->JID,
+                    'email' => $tbUser->muUser?->muEmail?->EmailAddr ?: ($tbUser->Email ?: "{$tbUser->JID}@mail.com"),
                     'password' => $this->get('password'),
                 ]
             );
@@ -78,7 +69,7 @@ class LoginRequest extends FormRequest
             if (! $user->wasRecentlyCreated) {
                 RateLimiter::hit($this->throttleKey());
 
-                throw ValidationException::withMessages(['username' => trans('auth.failed'),]);
+                throw ValidationException::withMessages(['username' => trans('auth.failed')]);
             }
 
             Auth::login($user, $this->boolean('remember'));

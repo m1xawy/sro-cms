@@ -3,7 +3,6 @@
 namespace App\Models\SRO\Portal;
 
 use App\Models\SRO\Account\TbUser;
-use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
@@ -126,16 +125,6 @@ class MuUser extends Model
     public function tbUser()
     {
         return $this->hasOne(TbUser::class, 'PortalJID', 'JID');
-    }
-
-    /**
-     * The CMS user linked to the portal account.
-     *
-     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
-     */
-    public function user()
-    {
-        return $this->belongsTo(User::class, 'JID', 'jid');
     }
 
     // ---------------------------------------------------------------------

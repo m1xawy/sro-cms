@@ -172,11 +172,7 @@ class TbUser extends Model
      */
     public function donationLogs()
     {
-        if(config('global.server.version') === 'vSRO') {
-            return $this->hasMany(Donate::class, 'jid', 'JID');
-        }
-
-        return $this->hasMany(Donate::class, 'jid', 'PortalJID');
+        return $this->hasMany(Donate::class, 'jid', 'JID');
     }
 
     /**
@@ -230,17 +226,13 @@ class TbUser extends Model
     }
 
     /**
-     * The website user linked through JID (vSRO) or PortalJID (iSRO).
+     * The website user linked through JID.
      *
      * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
      */
     public function user()
     {
-        if (config('global.server.version') === 'vSRO') {
-            return $this->belongsTo(User::class, 'JID', 'jid');
-        }
-
-        return $this->belongsTo(User::class, 'PortalJID', 'jid');
+        return $this->belongsTo(User::class, 'JID', 'jid');
     }
 
     // ---------------------------------------------------------------------

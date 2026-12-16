@@ -101,11 +101,7 @@ class User extends Authenticatable implements MustVerifyEmail
      */
     public function tbUser()
     {
-        if (config('global.server.version') === 'vSRO') {
-            return $this->hasOne(TbUser::class, 'JID', 'jid');
-        }
-
-        return $this->hasOne(TbUser::class, 'PortalJID', 'jid');
+        return $this->hasOne(TbUser::class, 'JID', 'jid');
     }
 
     /**
@@ -116,16 +112,6 @@ class User extends Authenticatable implements MustVerifyEmail
     public function role()
     {
         return $this->hasOne(UserRole::class);
-    }
-
-    /**
-     * The portal account linked to this website user.
-     *
-     * @return \Illuminate\Database\Eloquent\Relations\HasOne
-     */
-    public function muUser()
-    {
-        return $this->hasOne(MuUser::class, 'JID', 'jid');
     }
 
     /**
@@ -190,7 +176,7 @@ class User extends Authenticatable implements MustVerifyEmail
     public function getMuUserAttribute(): ?MuUser
     {
         return Cache::remember("user_muUser_{$this->jid}", config('global.cache.account_info', 600), function () {
-            return $this->muUser()->first();
+            return $this->tbUser?->muUser;
         });
     }
 
@@ -243,7 +229,11 @@ class User extends Authenticatable implements MustVerifyEmail
             ]);
         });
 
-        Cache::forget("mu_user_email_{$this->jid}");
+        $portalJID = $this->tbUser?->PortalJID;
+        if ($portalJID) {
+            Cache::forget("mu_user_email_{$portalJID}");
+        }
+
         Cache::forget("user_muUser_{$this->jid}");
     }
 
