@@ -1,5 +1,5 @@
 <div class="card">
-    <div class="card-header">{{ __('Reset Secondry Password') }}</div>
+    <div class="card-header">{{ __('Reset Secondary Password') }}</div>
 
     <div class="card-body">
         @if(session('passcode_success'))
@@ -11,9 +11,8 @@
         @endif
 
         @if(config('global.account_verify', 0))
-            <form id="send-verify-code" method="POST" action="{{ route('account.resend.verify.code') }}">
+            <form id="send-verify-code-verify_code_secondary" method="POST" action="{{ route('account.resend.verify.code') }}" class="d-none">
                 @csrf
-                <input type="hidden" name="context" id="verify-context">
             </form>
         @endif
 
@@ -21,9 +20,9 @@
             @csrf
 
             @if(!config('global.account_verify', 0))
-                @include('account.partials.input._password')
+                @include('account.settings.fields.password', ['name' => 'password', 'label' => __('Password'),])
             @else
-                @include('account.partials.input._verify_code', ['name' => 'verify_code_secondary'])
+                @include('account.settings.fields.verify-code', ['name' => 'verify_code_secondary'])
             @endif
 
             <div class="row mb-0">

@@ -1,7 +1,7 @@
 <?php
 
+use App\Http\Controllers\Account\AccountController;
 use App\Http\Controllers\Account\DonateController;
-use App\Http\Controllers\Account\ProfileController;
 use App\Http\Controllers\Account\ReferralController;
 use App\Http\Controllers\Account\TicketController;
 use App\Http\Controllers\Account\VoteController;
@@ -9,16 +9,16 @@ use App\Http\Controllers\Account\VoucherController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(array_filter(['auth', config('global.register_confirm') ? 'verified' : null]))->group(function () {
-    Route::get('/account', [ProfileController::class, 'index'])->name('account');
+    Route::get('/account', [AccountController::class, 'index'])->name('account');
 
     Route::prefix('account')->name('account.')->group(function () {
-        Route::get('/edit', [ProfileController::class, 'edit'])->name('edit');
-        Route::patch('/edit', [ProfileController::class, 'update'])->middleware('throttle:10,1')->name('update');
-        Route::delete('/edit', [ProfileController::class, 'destroy'])->name('destroy');
+        Route::get('/edit', [AccountController::class, 'edit'])->name('edit');
+        Route::patch('/edit', [AccountController::class, 'update'])->middleware('throttle:10,1')->name('update');
+        Route::delete('/edit', [AccountController::class, 'destroy'])->name('destroy');
 
-        Route::post('/edit/settings', [ProfileController::class, 'updateSettings'])->middleware('throttle:20,1')->name('settings.update');
-        Route::post('/edit/send-verify-code', [ProfileController::class, 'sendVerifyCode'])->middleware('throttle:5,1')->name('resend.verify.code');
-        Route::post('/edit/reset-secondary-password', [ProfileController::class, 'secondaryPasswordReset'])->middleware('throttle:10,1')->name('reset.secondary.password');
+        Route::post('/edit/settings', [AccountController::class, 'updateSettings'])->middleware('throttle:20,1')->name('settings.update');
+        Route::post('/edit/send-verify-code', [AccountController::class, 'sendVerifyCode'])->middleware('throttle:5,1')->name('resend.verify.code');
+        Route::post('/edit/reset-secondary-password', [AccountController::class, 'secondaryPasswordReset'])->middleware('throttle:10,1')->name('reset.secondary.password');
 
         Route::get('/donate', [DonateController::class, 'index'])->name('donate');
         Route::get('/donate/history', [DonateController::class, 'history'])->name('donate.history');

@@ -91,7 +91,7 @@ return [
             'other' => 'Other',
         ],
     ],
-    'logs' => [
+    'history' => [
         'schedule' => true,
         'unique' => true,
         'unique_advanced' => false,

@@ -14,7 +14,7 @@
 
         <div class="mt-2">
             <p class="mb-0">
-                <button form="send-verify-code" class="btn btn-link p-0" onclick="document.getElementById('verify-context').value='{{ $name }}'">
+                <button type="submit" form="send-verify-code-{{ $name }}" name="context" value="{{ $name }}" class="btn btn-link p-0">
                     {{ __('Send Verification code') }}
                 </button>
             </p>

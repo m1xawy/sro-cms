@@ -24,31 +24,31 @@
                     <li class="nav-item dropdown">
                         <a class="nav-link dropdown-toggle {{ request()->routeIs('history.*') ? 'active' : '' }}" href="#" data-bs-toggle="dropdown" aria-expanded="false">{{ __('Server History') }}</a>
                         <ul class="dropdown-menu">
-                            @if(config("global.logs.schedule"))
+                            @if(config("global.history.schedule"))
                                 <li><a class="dropdown-item" href="{{ route('history.schedule') }}">{{ __('Event Schedule') }}</a></li>
                             @endif
-                            @if(config("global.logs.unique"))
+                            @if(config("global.history.unique"))
                                 <li><a class="dropdown-item" href="{{ route('history.unique') }}">{{ __('Unique Tracker') }}</a></li>
                             @endif
-                            @if(config("global.logs.unique_advanced"))
+                            @if(config("global.history.unique_advanced"))
                                 <li><a class="dropdown-item" href="{{ route('history.unique-advanced') }}">{{ __('Advanced Unique Tracker') }}</a></li>
                             @endif
-                            @if(config("global.logs.fortress"))
+                            @if(config("global.history.fortress"))
                                 <li><a class="dropdown-item" href="{{ route('history.fortress') }}">{{ __('Fortress History') }}</a></li>
                             @endif
-                            @if(config("global.logs.global"))
+                            @if(config("global.history.global"))
                                 <li><a class="dropdown-item" href="{{ route('history.global') }}">{{ __('Global History') }}</a></li>
                             @endif
-                            @if(config("global.logs.item_plus"))
+                            @if(config("global.history.item_plus"))
                                 <li><a class="dropdown-item" href="{{ route('history.item-plus') }}">{{ __('Item Plus') }}</a></li>
                             @endif
-                            @if(config("global.logs.item_drop"))
+                            @if(config("global.history.item_drop"))
                                 <li><a class="dropdown-item" href="{{ route('history.item-drop') }}">{{ __('Item Drop') }}</a></li>
                             @endif
-                            @if(config("global.logs.pvp_kill"))
+                            @if(config("global.history.pvp_kill"))
                                 <li><a class="dropdown-item" href="{{ route('history.pvp-kill') }}">{{ __('Pvp Kills') }}</a></li>
                             @endif
-                            @if(config("global.logs.job_kill"))
+                            @if(config("global.history.job_kill"))
                                 <li><a class="dropdown-item" href="{{ route('history.job-kill') }}">{{ __('Job Kills') }}</a></li>
                             @endif
                         </ul>
@@ -161,7 +161,15 @@
                             @if(auth()->user()->role?->is_admin)
                             <li><a class="dropdown-item" href="{{ route('admin') }}">{{ __('Admin Panel') }}</a></li>
                             @endif
-                            <li><a class="dropdown-item" href="{{ route('logout') }}" onclick="event.preventDefault(); fetch('{{ route('logout') }}', {method:'POST', headers:{'X-CSRF-TOKEN':'{{ csrf_token() }}'}}).then(() => window.location.href = '/')">{{ __('Logout') }}</a></li>
+                            <li>
+                                <a href="{{ route('logout') }}" class="dropdown-item" onclick="event.preventDefault(); document.getElementById('logout-form-header').submit();">
+                                    {{ __('Logout') }}
+                                </a>
+
+                                <form id="logout-form-header" action="{{ route('logout') }}" method="POST" class="d-none">
+                                    @csrf
+                                </form>
+                            </li>
                         </ul>
                     </li>
                     @else

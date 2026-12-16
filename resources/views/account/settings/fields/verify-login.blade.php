@@ -1,3 +1,4 @@
+@if($user->tbUser)
 <div class="row mb-3">
     <label for="verify_login" class="col-lg-4 col-form-label text-md-end">{{ __('Enable Login Verification') }}</label>
 
@@ -18,3 +19,4 @@
         @enderror
     </div>
 </div>
+@endif

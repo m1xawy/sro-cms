@@ -1,4 +1,4 @@
-@if(Auth::user()->tbUser)
+@if($user->tbUser)
 <div class="card">
     <div class="card-header">{{ __('General Settings') }}</div>
 
@@ -13,7 +13,7 @@
             @csrf
 
             <div class="row mb-3">
-                <label for="item_stats" class="col-lg-4 col-form-label text-md-end">{{ __('Hide Item Stats') }}</label>
+                <label for="item_stats_jid_{{ $user->tbUser->JID }}" class="col-lg-4 col-form-label text-md-end">{{ __('Hide Item Stats') }}</label>
 
                 <div class="col-lg-6">
                     <div class="form-check">
@@ -24,7 +24,7 @@
             </div>
 
             <div class="row mb-3">
-                <label for="job_name" class="col-lg-4 col-form-label text-md-end">{{ __('Hide Job Name') }}</label>
+                <label for="job_name_jid_{{ $user->tbUser->JID }}" class="col-lg-4 col-form-label text-md-end">{{ __('Hide Job Name') }}</label>
 
                 <div class="col-lg-6">
                     <div class="form-check">

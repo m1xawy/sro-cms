@@ -23,34 +23,55 @@
 
     @push('scripts')
         <script>
-            document.addEventListener('DOMContentLoaded', function() {
-                var els = document.querySelectorAll('.timerCountdown');
-                if (!els.length) return;
-
-                var events = {};
-                els.forEach(function(el) {
-                    events[el.id] = Number(el.dataset.time);
+            document.addEventListener('DOMContentLoaded', function () {
+                var timers = Array.prototype.map.call(document.querySelectorAll('.timerCountdown'), function (el) {
+                    return { el: el, end: Number(el.dataset.time) };
+                }).filter(function (timer) {
+                    return Number.isFinite(timer.end);
                 });
 
-                function pad(n) { return n < 10 ? '0' + n : '' + n; }
+                if (!timers.length) {
+                    return;
+                }
+
+                function pad(n) {
+                    return n < 10 ? '0' + n : '' + n;
+                }
 
                 function tick() {
                     var now = Math.round(Date.now() / 1000);
-                    Object.keys(events).forEach(function(id) {
-                        var el = document.getElementById(id);
-                        if (!el) return;
-                        var left = events[id] - now;
-                        if (left <= 0) { el.textContent = '00:00:00'; return; }
-                        var d = Math.floor(left / 86400);
-                        var h = Math.floor((left % 86400) / 3600);
-                        var m = Math.floor((left % 3600) / 60);
-                        var s = left % 60;
-                        el.textContent = d > 0 ? d + 'd ' + pad(h) + ':' + pad(m) + ':' + pad(s) : pad(h) + ':' + pad(m) + ':' + pad(s);
+                    var running = false;
+
+                    timers.forEach(function (timer) {
+                        var left = timer.end - now;
+
+                        if (left <= 0) {
+                            timer.el.textContent = '00:00:00';
+                            return;
+                        }
+
+                        running = true;
+
+                        var days = Math.floor(left / 86400);
+                        var hours = Math.floor((left % 86400) / 3600);
+                        var minutes = Math.floor((left % 3600) / 60);
+                        var seconds = left % 60;
+
+                        timer.el.textContent = days > 0
+                            ? days + 'd ' + pad(hours) + ':' + pad(minutes) + ':' + pad(seconds)
+                            : pad(hours) + ':' + pad(minutes) + ':' + pad(seconds);
                     });
+
+                    return running;
                 }
 
-                tick();
-                setInterval(tick, 1000);
+                if (tick()) {
+                    var interval = setInterval(function () {
+                        if (!tick()) {
+                            clearInterval(interval);
+                        }
+                    }, 1000);
+                }
             });
         </script>
     @endpush

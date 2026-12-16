@@ -7,9 +7,8 @@
         </div>
 
         @if(config('global.account_verify', 0))
-            <form id="send-verify-code" method="POST" action="{{ route('account.resend.verify.code') }}">
+            <form id="send-verify-code-verify_code_password" method="POST" action="{{ route('account.resend.verify.code') }}" class="d-none">
                 @csrf
-                <input type="hidden" name="context" id="verify-context">
             </form>
         @endif
 
@@ -18,9 +17,9 @@
             @method('put')
 
             @if(!config('global.account_verify', 0))
-                @include('account.partials.input._password', ['name' => 'current_password'])
+                @include('account.settings.fields.password', ['name' => 'current_password','label' => __('Current Password'),'bag' => 'updatePassword','autocomplete' => 'current-password',])
             @else
-                @include('account.partials.input._verify_code', ['name' => 'verify_code_password'])
+                @include('account.settings.fields.verify-code', ['name' => 'verify_code_password'])
             @endif
 
             <div class="row mb-3">
@@ -33,8 +32,8 @@
 
                     @error('password', 'updatePassword')
                     <span class="invalid-feedback" role="alert">
-                            <strong>{{ $message }}</strong>
-                        </span>
+                        <strong>{{ $message }}</strong>
+                    </span>
                     @enderror
                 </div>
             </div>
@@ -49,8 +48,8 @@
 
                     @error('password_confirmation', 'updatePassword')
                     <span class="invalid-feedback" role="alert">
-                            <strong>{{ $message }}</strong>
-                        </span>
+                        <strong>{{ $message }}</strong>
+                    </span>
                     @enderror
                 </div>
             </div>

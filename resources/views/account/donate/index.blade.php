@@ -86,13 +86,15 @@
 @push('scripts')
     <script>
         var FORM_ACTION = "{{ route('account.donate.process', ['method' => '_METHOD_']) }}";
+        var SHOW_ACTION = "{{ route('account.donate.show', ['method' => '_METHOD_']) }}";
         var SILK_TYPES = {};
         var SILK_DEFAULT = 0;
+        var SPECIAL_METHODS = ['maxicard', 'hipocard', 'custom'];
         @if(config('global.server.version') === 'vSRO')
-        SILK_TYPES = {0: '{{ __("Normal Silk") }}', 1: '{{ __("Gift Silk") }}', 2: '{{ __("Point Silk") }}'};
+        SILK_TYPES = {0: @json(__('Normal Silk')), 1: @json(__('Gift Silk')), 2: @json(__('Point Silk'))};
         SILK_DEFAULT = 0;
         @else
-        SILK_TYPES = {3: '{{ __("Premium Silk") }}', 1: '{{ __("Normal Silk") }}'};
+        SILK_TYPES = {3: @json(__('Premium Silk')), 1: @json(__('Normal Silk'))};
         SILK_DEFAULT = 3;
         @endif
 
@@ -101,17 +103,18 @@
             var details = document.getElementById('content-donate-details');
             var detailsSection = document.getElementById('details-section');
 
-            var firstMethod = q('[data-method]');
-            if (firstMethod) {
-                q('form', details).action = FORM_ACTION.replace('_METHOD_', firstMethod.dataset.method);
+            if (!donate || !details || !detailsSection) {
+                return;
             }
+
+            var loadToken = 0;
+
+            function q(sel, ctx) { return (ctx || document).querySelector(sel); }
+            function qa(sel, ctx) { return (ctx || document).querySelectorAll(sel); }
 
             function showDetails(show) {
                 detailsSection.classList.toggle('d-none', !show);
             }
-
-            function q(sel, ctx) { return (ctx || document).querySelector(sel); }
-            function qa(sel, ctx) { return (ctx || document).querySelectorAll(sel); }
 
             function setBtn(disabled, text) {
                 var btn = q('button[type=submit]', details);
@@ -120,28 +123,49 @@
                 if (text) btn.textContent = text;
             }
 
+            function resetDetails() {
+                q('input[name=price]', details).value = 0;
+                q('.package-name', details).textContent = 'Select a package';
+                q('.package-type', details).textContent = 'Type: ' + (SILK_TYPES[SILK_DEFAULT] || '');
+                q('.package-price', details).textContent = 'Total amount: 0 USD';
+                setBtn(true, 'Buy Now');
+            }
+
+            var firstMethod = q('[data-method]');
+            if (firstMethod) {
+                var firstKey = firstMethod.dataset.method;
+                q('form', details).action = FORM_ACTION.replace('_METHOD_', firstKey);
+                showDetails(!SPECIAL_METHODS.includes(firstKey));
+                resetDetails();
+                if (SPECIAL_METHODS.includes(firstKey)) {
+                    setBtn(true, 'Not Available');
+                }
+            }
+
             function loadPackages(method) {
+                var token = ++loadToken;
+                resetDetails();
+                if (SPECIAL_METHODS.includes(method)) {
+                    setBtn(true, 'Not Available');
+                }
+
                 donate.innerHTML = '<div class="text-center py-4"><div class="spinner-border text-primary" role="status"><span class="visually-hidden">Loading...</span></div></div>';
 
-                fetch(FORM_ACTION.replace('_METHOD_', method).replace('/process', ''), {
+                fetch(SHOW_ACTION.replace('_METHOD_', method), {
                         headers: { 'X-Requested-With': 'XMLHttpRequest' },
                         credentials: 'same-origin'
                     })
                     .then(function (r) { if (!r.ok) throw new Error(); return r.text(); })
                     .then(function (html) {
+                        if (token !== loadToken) return;
                         donate.innerHTML = html;
-                        q('input[name=price]', details).value = 0;
-                        q('.package-name', details).textContent = 'Select a package';
-                        q('.package-type', details).textContent = 'Type: Premium Silk';
-                        q('.package-price', details).textContent = 'Total amount: 0 USD';
-
-                        if (['maxicard', 'hipocard', 'custom'].includes(method)) {
+                        resetDetails();
+                        if (SPECIAL_METHODS.includes(method)) {
                             setBtn(true, 'Not Available');
-                        } else {
-                            setBtn(true, 'Buy Now');
                         }
                     })
                     .catch(function () {
+                        if (token !== loadToken) return;
                         donate.innerHTML = '<div class="alert alert-danger">Failed to load package options.</div>';
                     });
             }
@@ -156,14 +180,14 @@
                     qa('[data-method]').forEach(function (c) { c.classList.remove('selected'); });
                     this.classList.add('selected');
 
-                    showDetails(!['maxicard', 'hipocard', 'custom'].includes(method));
+                    showDetails(!SPECIAL_METHODS.includes(method));
                     q('form', details).action = FORM_ACTION.replace('_METHOD_', method);
                     loadPackages(method);
                 });
             });
 
             donate.addEventListener('click', function (e) {
-                var card = e.target.closest('.card');
+                var card = e.target.closest('.card[data-price]');
                 if (!card) return;
 
                 var method = q('[data-method].selected');
@@ -174,13 +198,13 @@
 
                 q('input[name=price]', details).value = card.dataset.price;
 
-                if (['maxicard', 'hipocard', 'custom'].includes(method)) {
+                if (SPECIAL_METHODS.includes(method)) {
                     setBtn(true, 'Not Available');
                 } else {
                     setBtn(false, 'Buy Now');
                 }
 
-                var typeLabel = SILK_TYPES[card.dataset.type] || SILK_TYPES[SILK_DEFAULT];
+                var typeLabel = SILK_TYPES[card.dataset.type] || SILK_TYPES[SILK_DEFAULT] || '';
                 q('.package-type', details).textContent = 'Type: ' + typeLabel;
                 q('.package-name', details).textContent = 'Package: ' + card.dataset.name;
                 q('.package-price', details).textContent = 'Total amount: ' + card.dataset.price + ' ' + card.dataset.currency;

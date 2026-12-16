@@ -7,17 +7,17 @@
 
 @section('content')
     <div class="mb-4">
-        @include('account.partials.update-profile-information-form')
+        @include('account.settings.profile-information')
     </div>
     <div class="mb-4">
-        @include('account.partials.update-password-form')
+        @include('account.settings.update-password')
     </div>
     @if(config('global.server.version') !== 'vSRO')
         <div class="mb-4">
-            @include('account.partials.reset-secondary-password')
+            @include('account.settings.secondary-password')
         </div>
     @endif
     <div class="mb-4">
-        @include('account.partials.general-settings')
+        @include('account.settings.general')
     </div>
 @endsection

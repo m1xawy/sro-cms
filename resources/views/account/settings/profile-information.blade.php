@@ -1,63 +1,14 @@
 <div class="card">
     <div class="card-header">{{ __('Profile Information') }}</div>
 
-    @push('styles')
-        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/intl-tel-input@24/build/css/intlTelInput.css">
-        <style>
-            #phone.iti__input,
-            .iti {
-                width: 100%;
-            }
-            .iti__country-list {
-                z-index: 1100;
-            }
-        </style>
-    @endpush
-    @push('scripts')
-        <script src="https://cdn.jsdelivr.net/npm/intl-tel-input@24/build/js/intlTelInput.min.js"></script>
-        <script>
-            document.addEventListener('DOMContentLoaded', function () {
-                const input = document.querySelector('#phone');
-                if (!input) {
-                    return;
-                }
-
-                window.itiPhone = window.intlTelInput(input, {
-                    initialCountry: 'auto',
-                    geoIpLookup: (callback) => {
-                        fetch('https://ipapi.co/json/')
-                            .then((res) => res.json())
-                            .then((data) => callback(data.country_code))
-                            .catch(() => callback('us'));
-                    },
-                    utilsScript: 'https://cdn.jsdelivr.net/npm/intl-tel-input@24/build/js/utils.js',
-                });
-
-                const normalize = () => {
-                    if (window.itiPhone.isValidNumber()) {
-                        input.value = window.itiPhone.getNumber();
-                    }
-                };
-
-                input.addEventListener('blur', normalize);
-
-                const form = input.closest('form');
-                if (form) {
-                    form.addEventListener('submit', normalize);
-                }
-            });
-        </script>
-    @endpush
-
     <div class="card-body">
         <form id="send-verification" class="d-none" method="post" action="{{ route('verification.send') }}">
             @csrf
         </form>
 
         @if(config('global.account_verify', 0))
-            <form id="send-verify-code" method="POST" action="{{ route('account.resend.verify.code') }}">
+            <form id="send-verify-code-verify_code_email" method="POST" action="{{ route('account.resend.verify.code') }}" class="d-none">
                 @csrf
-                <input type="hidden" name="context" id="verify-context">
             </form>
         @endif
 
@@ -66,7 +17,7 @@
             @method('patch')
 
             <div class="row mb-3">
-                <label for="name" class="col-lg-4 col-form-label text-md-end">
+                <label for="username" class="col-lg-4 col-form-label text-md-end">
                     {{ __('Username') }}
                 </label>
 
@@ -91,8 +42,8 @@
 
                     @error('email')
                     <span class="invalid-feedback" role="alert">
-                            <strong>{{ $message }}</strong>
-                        </span>
+                        <strong>{{ $message }}</strong>
+                    </span>
                     @enderror
 
                     @if ($user instanceof \Illuminate\Contracts\Auth\MustVerifyEmail && ! $user->hasVerifiedEmail())
@@ -115,7 +66,7 @@
                 </div>
             </div>
 
-<div class="row mb-3">
+            <div class="row mb-3">
                 <label for="phone" class="col-lg-4 col-form-label text-md-end">
                     {{ __('Phone') }}
                 </label>
@@ -144,9 +95,9 @@
             </div>
 
             @if(config('global.account_verify', 0))
-                @include('account.partials.input._verify_code', ['name' => 'verify_code_email'])
-                @include('account.partials.input._new_email')
-                @include('account.partials.input._verify_login')
+                @include('account.settings.fields.verify-code', ['name' => 'verify_code_email'])
+                @include('account.settings.fields.new-email')
+                @include('account.settings.fields.verify-login')
             @endif
 
             <div class="row mb-0">
@@ -162,3 +113,52 @@
         </form>
     </div>
 </div>
+
+@push('styles')
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/intl-tel-input@24/build/css/intlTelInput.css">
+    <style>
+        #phone.iti__input,
+        .iti {
+            width: 100%;
+        }
+        .iti__country-list {
+            z-index: 1100;
+        }
+    </style>
+@endpush
+
+@push('scripts')
+    <script src="https://cdn.jsdelivr.net/npm/intl-tel-input@24/build/js/intlTelInput.min.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            const input = document.querySelector('#phone');
+            if (!input) {
+                return;
+            }
+
+            window.itiPhone = window.intlTelInput(input, {
+                initialCountry: 'auto',
+                geoIpLookup: (callback) => {
+                    fetch('https://ipapi.co/json/')
+                        .then((res) => res.json())
+                        .then((data) => callback(data.country_code))
+                        .catch(() => callback('us'));
+                },
+                utilsScript: 'https://cdn.jsdelivr.net/npm/intl-tel-input@24/build/js/utils.js',
+            });
+
+            const normalize = () => {
+                if (window.itiPhone.isValidNumber()) {
+                    input.value = window.itiPhone.getNumber();
+                }
+            };
+
+            input.addEventListener('blur', normalize);
+
+            const form = input.closest('form');
+            if (form) {
+                form.addEventListener('submit', normalize);
+            }
+        });
+    </script>
+@endpush

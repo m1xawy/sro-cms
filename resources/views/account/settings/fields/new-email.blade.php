@@ -1,5 +1,5 @@
 <div class="row mb-3">
-    <label for="code" class="col-lg-4 col-form-label text-md-end">
+    <label for="new_email" class="col-lg-4 col-form-label text-md-end">
         {{ __('New Email') }}
     </label>
 

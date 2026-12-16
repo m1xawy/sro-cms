@@ -45,11 +45,7 @@
             <div class="table-responsive">
                 <table class="table">
                     <tbody>
-                    @if(!auth()->user()->tbUser)
-                        <tr>
-                            <td class="text-center">{{ __('Cannot load your account information!') }}</td>
-                        </tr>
-                    @else
+                    @if(auth()->user()->tbUser)
                         @if(config('global.server.version') === 'vSRO')
                             <tr>
                                 <th scope="row">{{ __('Username') }}</th>
@@ -116,6 +112,10 @@
                                 </td>
                             </tr>
                         @endif
+                    @else
+                        <tr>
+                            <td class="text-center">{{ __('Cannot load your account information!') }}</td>
+                        </tr>
                     @endif
                     </tbody>
                 </table>

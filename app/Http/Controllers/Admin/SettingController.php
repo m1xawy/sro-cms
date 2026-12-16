@@ -81,7 +81,7 @@ class SettingController extends Controller
             'captcha' => config('captcha', []),
             'whatsapp' => config('services.whatsapp', []),
             'vote' => config('vote', []),
-            'history' => config('global.logs', []),
+            'history' => config('global.history', []),
             'cache' => config('global.cache', []),
         ];
 
@@ -270,7 +270,7 @@ class SettingController extends Controller
             'vote' => config('vote', []),
             'widgets' => config('widgets', []),
             'ranking' => config('ranking', []),
-            'history' => config('global.logs', []),
+            'history' => config('global.history', []),
             'cache' => config('global.cache', []),
             'donate' => config('donate', []),
             'battlepass' => config('ingame.battlepass', []),
