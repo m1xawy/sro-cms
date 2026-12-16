@@ -15,12 +15,12 @@
         <div class="mt-2">
             <p class="mb-0">
                 <button type="submit" form="send-verify-code-{{ $name }}" name="context" value="{{ $name }}" class="btn btn-link p-0">
-                    {{ __('Send Verification code') }}
+                    {{ __('Send Verification Code') }}
                 </button>
             </p>
 
             @if(session('verify_code_sent') === $name)
-                <span>Verification Code sent to your current email.</span>
+                <span>{{ __('Verification code sent to your current email.') }}</span>
             @endif
         </div>
     </div>

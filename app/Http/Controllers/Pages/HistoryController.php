@@ -57,7 +57,7 @@ class HistoryController extends Controller
         return view('pages.history.global', compact('data'));
     }
 
-    public function plus()
+    public function itemPlus()
     {
         abort_if(! config('global.history.item_plus', false), 403);
         $data = LogEventItem::getItemPlus(25);
@@ -65,7 +65,7 @@ class HistoryController extends Controller
         return view('pages.history.item-plus', compact('data'));
     }
 
-    public function drop()
+    public function itemDrop()
     {
         abort_if(! config('global.history.item_drop', false), 403);
         $data = LogEventItem::getItemDrop(25);
@@ -73,7 +73,7 @@ class HistoryController extends Controller
         return view('pages.history.item-drop', compact('data'));
     }
 
-    public function pvp()
+    public function pvpKill()
     {
         abort_if(! config('global.history.pvp_kill', false), 403);
         $data = LogEventChar::getPvpKill(null, 25);
@@ -81,7 +81,7 @@ class HistoryController extends Controller
         return view('pages.history.pvp-kill', compact('data'));
     }
 
-    public function job()
+    public function jobKill()
     {
         abort_if(! config('global.history.job_kill', false), 403);
         $data = LogEventChar::getJobKill(null, 25);

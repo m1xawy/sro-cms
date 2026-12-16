@@ -32,11 +32,11 @@
             <ul class="nav nav-pills flex-column">
                 <li class="nav-item">
                     <a href="{{ route('account') }}" class="nav-link {{ request()->routeIs('account') ? 'active' : '' }}">
-                        {{ __('Account Info') }}
+                        {{ __('Account') }}
                     </a>
                 </li>
                 <li class="nav-item">
-                    <a href="{{ route('account.edit') }}" class="nav-link {{ request()->routeIs('account.edit') ? 'active' : '' }}">
+                    <a href="{{ route('account.settings') }}" class="nav-link {{ request()->routeIs('account.settings') ? 'active' : '' }}">
                         {{ __('Settings') }}
                     </a>
                 </li>

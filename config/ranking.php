@@ -484,7 +484,7 @@ return [
         14885 => "interface/character/char_eu_man11.ddj",
         14886 => "interface/character/char_eu_man12.ddj",
         14887 => "interface/character/char_eu_man13.ddj",
-        14888 => "nterface/character/char_eu_woman1.ddj",
+        14888 => "interface/character/char_eu_woman1.ddj",
         14889 => "interface/character/char_eu_woman2.ddj",
         14890 => "interface/character/char_eu_woman3.ddj",
         14891 => "interface/character/char_eu_woman4.ddj",

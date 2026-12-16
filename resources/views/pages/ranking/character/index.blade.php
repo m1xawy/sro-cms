@@ -41,6 +41,7 @@
                 <div class="col-lg-6">
                     <div class="row mt-5">
                         @if(config('ranking.extra.character_job', false))
+                            @if($data->charJob->JobType > 0)
                             <div class="col">
                                 @if(config('global.server.version') === 'vSRO')
                                     <img class="d-inline-block align-middle" src="{{ asset(config('ranking.job_type_vsro')[$data->charJob->JobType]['image']) }}" width="50" height="" alt=""/>
@@ -57,6 +58,7 @@
                                     <p class="mb-0">{{ __('Job Level:') }} <span>{{ $data->charJob->JobLevel ?? $data->charJob->Level }}</span></p>
                                 </div>
                             </div>
+                            @endif
                         @endif
                         <div class="col">
                             <p class="mb-0">{{ __('Health:') }} <span>{{ $data->HP }}</span></p>

@@ -1,5 +1,5 @@
 @extends('layouts.full')
-@section('title', __('Pvp Kills'))
+@section('title', __('PvP Kills'))
 
 @section('content')
     <section class="card">

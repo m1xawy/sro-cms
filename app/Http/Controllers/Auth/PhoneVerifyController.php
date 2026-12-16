@@ -45,11 +45,11 @@ class PhoneVerifyController extends Controller
         $user = $request->user();
 
         if (! $user->phone) {
-            return redirect()->route('account.edit')->withErrors(['phone' => 'Set a phone number first.']);
+            return redirect()->route('account.settings')->withErrors(['phone' => 'Set a phone number first.']);
         }
 
         if ($user->hasVerifiedPhone()) {
-            return redirect()->route('account.edit');
+            return redirect()->route('account.settings');
         }
 
         $token = Cache::get('phone_verify_code_'.$user->id);
@@ -63,7 +63,7 @@ class PhoneVerifyController extends Controller
         $user->phone_verified_at = now();
         $user->save();
 
-        return redirect()->route('account.edit')->with('status', 'phone-verified');
+        return redirect()->route('account.settings')->with('status', 'phone-verified');
     }
 
     /**

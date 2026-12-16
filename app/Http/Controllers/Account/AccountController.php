@@ -22,7 +22,7 @@ class AccountController extends Controller
         ]);
     }
 
-    public function edit(Request $request): View
+    public function settings(Request $request): View
     {
         return view('account.settings.index', [
             'user' => $request->user(),
@@ -67,7 +67,7 @@ class AccountController extends Controller
 
             Cache::forget('verify_code_'.$originalEmail);
 
-            return Redirect::route('account.edit')->with('status', 'profile-updated');
+            return Redirect::route('account.settings')->with('status', 'profile-updated');
         }
 
         $user = $request->user();
@@ -86,7 +86,7 @@ class AccountController extends Controller
 
         $user->tbUser?->updateEmail($request->email);
 
-        return Redirect::route('account.edit')->with('status', 'profile-updated');
+        return Redirect::route('account.settings')->with('status', 'profile-updated');
     }
 
     public function destroy(Request $request): RedirectResponse

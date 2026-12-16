@@ -46,7 +46,7 @@
                                 <li><a class="dropdown-item" href="{{ route('history.item-drop') }}">{{ __('Item Drop') }}</a></li>
                             @endif
                             @if(config("global.history.pvp_kill"))
-                                <li><a class="dropdown-item" href="{{ route('history.pvp-kill') }}">{{ __('Pvp Kills') }}</a></li>
+                                <li><a class="dropdown-item" href="{{ route('history.pvp-kill') }}">{{ __('PvP Kills') }}</a></li>
                             @endif
                             @if(config("global.history.job_kill"))
                                 <li><a class="dropdown-item" href="{{ route('history.job-kill') }}">{{ __('Job Kills') }}</a></li>
@@ -154,8 +154,8 @@
                             {{ auth()->user()->username }}
                         </a>
                         <ul class="dropdown-menu dropdown-menu-end">
-                            <li><a class="dropdown-item" href="{{ route('account') }}">{{ __('Account Info') }}</a></li>
-                            <li><a class="dropdown-item" href="{{ route('account.edit') }}">{{ __('Settings') }}</a></li>
+                            <li><a class="dropdown-item" href="{{ route('account') }}">{{ __('Account') }}</a></li>
+                            <li><a class="dropdown-item" href="{{ route('account.settings') }}">{{ __('Settings') }}</a></li>
                             <li><a class="dropdown-item" href="{{ route('account.donate') }}">{{ __('Donate') }}</a></li>
                             <li><hr class="dropdown-divider"></li>
                             @if(auth()->user()->role?->is_admin)

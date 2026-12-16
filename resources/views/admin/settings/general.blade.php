@@ -549,10 +549,10 @@
                             'unique_advanced' => __('Advanced Unique Tracker'),
                             'fortress'        => __('Fortress History'),
                             'global'          => __('Global History'),
-                            'pvp_kill'        => __('PvP Kill Logs'),
-                            'job_kill'        => __('Job Kill Logs'),
-                            'item_plus'       => __('Item Plus Logs'),
-                            'item_drop'       => __('Item Drop Logs'),
+                            'pvp_kill'        => __('PvP Kills'),
+                            'job_kill'        => __('Job Kills'),
+                            'item_plus'       => __('Item Plus'),
+                            'item_drop'       => __('Item Drop'),
                         ] as $key => $label)
                             <div class="form-check">
                                 <input class="form-check-input" type="checkbox"

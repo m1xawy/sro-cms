@@ -12,13 +12,14 @@ Route::middleware(array_filter(['auth', config('global.register_confirm') ? 'ver
     Route::get('/account', [AccountController::class, 'index'])->name('account');
 
     Route::prefix('account')->name('account.')->group(function () {
-        Route::get('/edit', [AccountController::class, 'edit'])->name('edit');
-        Route::patch('/edit', [AccountController::class, 'update'])->middleware('throttle:10,1')->name('update');
-        Route::delete('/edit', [AccountController::class, 'destroy'])->name('destroy');
+        Route::redirect('/edit', '/account/settings')->name('settings.legacy');
+        Route::get('/settings', [AccountController::class, 'settings'])->name('settings');
+        Route::patch('/settings', [AccountController::class, 'update'])->middleware('throttle:10,1')->name('update');
+        Route::delete('/settings', [AccountController::class, 'destroy'])->middleware('throttle:10,1')->name('destroy');
 
-        Route::post('/edit/settings', [AccountController::class, 'updateSettings'])->middleware('throttle:20,1')->name('settings.update');
-        Route::post('/edit/send-verify-code', [AccountController::class, 'sendVerifyCode'])->middleware('throttle:5,1')->name('resend.verify.code');
-        Route::post('/edit/reset-secondary-password', [AccountController::class, 'secondaryPasswordReset'])->middleware('throttle:10,1')->name('reset.secondary.password');
+        Route::post('/settings/general', [AccountController::class, 'updateSettings'])->middleware('throttle:20,1')->name('settings.update');
+        Route::post('/settings/send-verify-code', [AccountController::class, 'sendVerifyCode'])->middleware('throttle:5,1')->name('resend.verify.code');
+        Route::post('/settings/reset-secondary-password', [AccountController::class, 'secondaryPasswordReset'])->middleware('throttle:10,1')->name('reset.secondary.password');
 
         Route::get('/donate', [DonateController::class, 'index'])->name('donate');
         Route::get('/donate/history', [DonateController::class, 'history'])->name('donate.history');

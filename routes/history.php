@@ -10,8 +10,8 @@ Route::prefix('history')->name('history.')->group(function () {
     Route::get('/unique-advanced', [HistoryController::class, 'uniqueAdvanced'])->name('unique-advanced');
     Route::get('/fortress', [HistoryController::class, 'fortress'])->name('fortress');
     Route::get('/global', [HistoryController::class, 'global'])->name('global');
-    Route::get('/item-plus', [HistoryController::class, 'plus'])->name('item-plus');
-    Route::get('/item-drop', [HistoryController::class, 'drop'])->name('item-drop');
-    Route::get('/pvp-kill', [HistoryController::class, 'pvp'])->name('pvp-kill');
-    Route::get('/job-kill', [HistoryController::class, 'job'])->name('job-kill');
+    Route::get('/item-plus', [HistoryController::class, 'itemPlus'])->name('item-plus');
+    Route::get('/item-drop', [HistoryController::class, 'itemDrop'])->name('item-drop');
+    Route::get('/pvp-kill', [HistoryController::class, 'pvpKill'])->name('pvp-kill');
+    Route::get('/job-kill', [HistoryController::class, 'jobKill'])->name('job-kill');
 });

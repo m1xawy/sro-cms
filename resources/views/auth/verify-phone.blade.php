@@ -20,7 +20,7 @@
                                 {{ __('You have not set a phone number yet. Add one from your account settings first.') }}
                             </div>
 
-                            <a href="{{ route('account.edit') }}" class="btn btn-primary">
+                            <a href="{{ route('account.settings') }}" class="btn btn-primary">
                                 {{ __('Go to Account Settings') }}
                             </a>
                         @elseif(auth()->user()->hasVerifiedPhone())
@@ -28,7 +28,7 @@
                                 {{ __('Your phone number is verified.') }}
                             </div>
 
-                            <a href="{{ route('account.edit') }}" class="btn btn-primary">
+                            <a href="{{ route('account.settings') }}" class="btn btn-primary">
                                 {{ __('Back to Account Settings') }}
                             </a>
                         @else

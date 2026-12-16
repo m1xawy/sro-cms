@@ -3,7 +3,7 @@
     <label for="verify_login" class="col-lg-4 col-form-label text-md-end">{{ __('Enable Login Verification') }}</label>
 
     <div class="col-lg-6">
-        <select class="form-select @error('verify_login') is-invalid @enderror" name="verify_login" aria-label="Default select example">
+        <select class="form-select @error('verify_login') is-invalid @enderror" name="verify_login">
             <option value="0" {{ !config("global.verify_jid_{$user->tbUser->JID}") ? 'selected' : '' }}>
                 Disabled
             </option>
