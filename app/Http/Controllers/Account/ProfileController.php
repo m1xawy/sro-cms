@@ -39,14 +39,44 @@ class ProfileController extends Controller
     public function update(ProfileUpdateRequest $request): RedirectResponse
     {
         if (config('global.account_verify')) {
-            return $this->updateEmailByCode($request);
+            $request->validate([
+                'verify_code_email' => 'required|string',
+                'new_email' => 'nullable|email|unique:users,email,'.$request->user()->id,
+                'verify_login' => 'nullable|in:0,1',
+            ]);
+
+            $user = $request->user();
+            $originalEmail = $user->email;
+            $token = Cache::get('verify_code_'.$user->email);
+
+            if (! $token || (int) $request->verify_code_email !== $token) {
+                return back()->withErrors(['verify_code_email' => 'The provided verification code is invalid or expired.']);
+            }
+
+            if ($request->filled('new_email')) {
+                $user->email = $request->new_email;
+                $user->email_verified_at = null;
+                $user->save();
+
+                $user->updateGameEmail($request->new_email);
+            }
+
+            if ($request->has('phone') && $request->phone !== $user->phone) {
+                $user->phone = $request->phone;
+                $user->phone_verified_at = null;
+                $user->save();
+            }
+
+            if ($request->has('verify_login')) {
+                $verifyLogin = $request->input('verify_login');
+                Setting::set("verify_jid_{$user->tbUser?->JID}", $verifyLogin);
+            }
+
+            Cache::forget('verify_code_'.$originalEmail);
+
+            return Redirect::route('account.edit')->with('status', 'profile-updated');
         }
 
-        return $this->updateEmailByPassword($request);
-    }
-
-    protected function updateEmailByPassword(ProfileUpdateRequest $request): RedirectResponse
-    {
         $user = $request->user();
 
         $user->fill($request->validated());
@@ -62,46 +92,6 @@ class ProfileController extends Controller
         $user->save();
 
         $user->updateGameEmail($request->email);
-
-        return Redirect::route('account.edit')->with('status', 'profile-updated');
-    }
-
-    protected function updateEmailByCode(ProfileUpdateRequest $request): RedirectResponse
-    {
-        $request->validate([
-            'verify_code_email' => 'required|string',
-            'new_email' => 'nullable|email|unique:users,email,'.$request->user()->id,
-            'verify_login' => 'nullable|in:0,1',
-        ]);
-
-        $user = $request->user();
-        $originalEmail = $user->email;
-        $token = Cache::get('verify_code_'.$user->email);
-
-        if (! $token || (int) $request->verify_code_email !== $token) {
-            return back()->withErrors(['verify_code_email' => 'The provided verification code is invalid or expired.']);
-        }
-
-        if ($request->filled('new_email')) {
-            $user->email = $request->new_email;
-            $user->email_verified_at = null;
-            $user->save();
-
-            $user->updateGameEmail($request->new_email);
-        }
-
-        if ($request->has('phone') && $request->phone !== $user->phone) {
-            $user->phone = $request->phone;
-            $user->phone_verified_at = null;
-            $user->save();
-        }
-
-        if ($request->has('verify_login')) {
-            $verifyLogin = $request->input('verify_login');
-            Setting::set("verify_jid_{$user->tbUser?->JID}", $verifyLogin);
-        }
-
-        Cache::forget('verify_code_'.$originalEmail);
 
         return Redirect::route('account.edit')->with('status', 'profile-updated');
     }
@@ -130,14 +120,26 @@ class ProfileController extends Controller
     public function secondaryPasswordReset(Request $request): RedirectResponse
     {
         if (config('global.account_verify')) {
-            return $this->resetSecondaryPasswordByCode($request);
+            $request->validate([
+                'verify_code_secondary' => 'required|string',
+            ]);
+
+            $user = $request->user();
+            $token = Cache::get('verify_code_'.$user->email);
+
+            if (! $token || (int) $request->verify_code_secondary !== $token) {
+                return back()->withErrors(['verify_code_secondary' => 'The provided verification code is invalid or expired.']);
+            }
+
+            Cache::forget('verify_code_'.$user->email);
+
+            if (SecondaryPassword::where('UserJID', $user->tbUser?->JID)->delete()) {
+                return back()->with('passcode_success', 'Your secondary password has been reset successfully!');
+            }
+
+            return back()->with('passcode_error', 'No secondary password was found for your account.');
         }
 
-        return $this->secondaryPasswordResetByPassword($request);
-    }
-
-    public function secondaryPasswordResetByPassword(Request $request): RedirectResponse
-    {
         $request->validate([
             'password' => 'required|string',
         ]);
@@ -146,28 +148,6 @@ class ProfileController extends Controller
         if (! $user->tbUser || ! hash_equals((string) $user->tbUser?->password, md5($request->password))) {
             return back()->with('passcode_error', 'Invalid password provided. Please try again.');
         }
-
-        if (SecondaryPassword::where('UserJID', $user->tbUser?->JID)->delete()) {
-            return back()->with('passcode_success', 'Your secondary password has been reset successfully!');
-        }
-
-        return back()->with('passcode_error', 'No secondary password was found for your account.');
-    }
-
-    private function resetSecondaryPasswordByCode(Request $request): RedirectResponse
-    {
-        $request->validate([
-            'verify_code_secondary' => 'required|string',
-        ]);
-
-        $user = $request->user();
-        $token = Cache::get('verify_code_'.$user->email);
-
-        if (! $token || (int) $request->verify_code_secondary !== $token) {
-            return back()->withErrors(['verify_code_secondary' => 'The provided verification code is invalid or expired.']);
-        }
-
-        Cache::forget('verify_code_'.$user->email);
 
         if (SecondaryPassword::where('UserJID', $user->tbUser?->JID)->delete()) {
             return back()->with('passcode_success', 'Your secondary password has been reset successfully!');

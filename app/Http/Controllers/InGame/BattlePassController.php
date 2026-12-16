@@ -58,12 +58,33 @@ class BattlePassController extends Controller
                 $freeInfo = $itemsInfo[$tier['freeItem']['itemID']] ?? null;
                 $vipInfo = $itemsInfo[$tier['vipItem']['itemID']] ?? null;
 
-                $tier['freeItem']['tooltipHtml'] = $freeInfo
-                    ? $this->renderItemTooltip($freeInfo, (int) $char->user?->UserJID, $tier['freeItem']['quantity'])
-                    : null;
-                $tier['vipItem']['tooltipHtml'] = $vipInfo
-                    ? $this->renderItemTooltip($vipInfo, (int) $char->user?->UserJID, $tier['vipItem']['quantity'])
-                    : null;
+                $tier['freeItem']['tooltipHtml'] = null;
+                if ($freeInfo) {
+                    try {
+                        $freeInfo->ItemInfo->Data = $tier['freeItem']['quantity'];
+
+                        $tier['freeItem']['tooltipHtml'] = view('pages.ranking.character.partials.inventory.item-blues-whites', [
+                            'item' => $freeInfo->ItemInfo,
+                            'data' => (object) ['jid' => (int) $char->user?->UserJID],
+                        ])->render();
+                    } catch (\Throwable $e) {
+                        $tier['freeItem']['tooltipHtml'] = null;
+                    }
+                }
+
+                $tier['vipItem']['tooltipHtml'] = null;
+                if ($vipInfo) {
+                    try {
+                        $vipInfo->ItemInfo->Data = $tier['vipItem']['quantity'];
+
+                        $tier['vipItem']['tooltipHtml'] = view('pages.ranking.character.partials.inventory.item-blues-whites', [
+                            'item' => $vipInfo->ItemInfo,
+                            'data' => (object) ['jid' => (int) $char->user?->UserJID],
+                        ])->render();
+                    } catch (\Throwable $e) {
+                        $tier['vipItem']['tooltipHtml'] = null;
+                    }
+                }
             }
             unset($tier);
 
@@ -97,7 +118,21 @@ class BattlePassController extends Controller
                 'silkPerPoint' => (int) config('ingame.battlepass.silk_per_point'),
             ]);
         } catch (\Throwable $e) {
-            return $this->errorResponse($e);
+            if ($e instanceof \InvalidArgumentException) {
+                return response()->json([
+                    'success' => false,
+                    'message' => $e->getMessage(),
+                    'error' => null,
+                ], 422);
+            }
+
+            report($e);
+
+            return response()->json([
+                'success' => false,
+                'message' => __('Something went wrong. Please try again.'),
+                'error' => null,
+            ], 422);
         }
     }
 
@@ -124,7 +159,21 @@ class BattlePassController extends Controller
                 throw new \InvalidArgumentException('Invalid request');
             }
 
-            $charID = $this->resolveCharID($request);
+            $charname = Char::resolveCharname($request);
+            if ($charname === null) {
+                throw new \InvalidArgumentException('Unable to resolve character name (guard: '.strtolower(config('global.server.guard', 'isro')).').');
+            }
+
+            $char = Char::where('CharName16', $charname)->first();
+            if (! $char) {
+                throw new \InvalidArgumentException('Character not found: '.$charname);
+            }
+
+            if (auth()->check() && (int) $char->user?->UserJID !== (int) auth()->user()->tbUser?->JID) {
+                throw new \InvalidArgumentException('Forbidden.');
+            }
+
+            $charID = $char->CharID;
 
             BattlePass::claimReward($charID, $tierID, $claimType);
 
@@ -138,7 +187,21 @@ class BattlePassController extends Controller
                 'deliveryMethod' => strtolower(config('global.server.guard')),
             ]);
         } catch (\Throwable $e) {
-            return $this->errorResponse($e);
+            if ($e instanceof \InvalidArgumentException) {
+                return response()->json([
+                    'success' => false,
+                    'message' => $e->getMessage(),
+                    'error' => null,
+                ], 422);
+            }
+
+            report($e);
+
+            return response()->json([
+                'success' => false,
+                'message' => __('Something went wrong. Please try again.'),
+                'error' => null,
+            ], 422);
         }
     }
 
@@ -153,7 +216,21 @@ class BattlePassController extends Controller
         }
 
         try {
-            $charID = $this->resolveCharID($request);
+            $charname = Char::resolveCharname($request);
+            if ($charname === null) {
+                throw new \InvalidArgumentException('Unable to resolve character name (guard: '.strtolower(config('global.server.guard', 'isro')).').');
+            }
+
+            $char = Char::where('CharName16', $charname)->first();
+            if (! $char) {
+                throw new \InvalidArgumentException('Character not found: '.$charname);
+            }
+
+            if (auth()->check() && (int) $char->user?->UserJID !== (int) auth()->user()->tbUser?->JID) {
+                throw new \InvalidArgumentException('Forbidden.');
+            }
+
+            $charID = $char->CharID;
             $remainingSilk = BattlePass::purchasePremium($charID);
 
             return response()->json([
@@ -163,7 +240,21 @@ class BattlePassController extends Controller
                 'remainingSilk' => $remainingSilk,
             ]);
         } catch (\Throwable $e) {
-            return $this->errorResponse($e);
+            if ($e instanceof \InvalidArgumentException) {
+                return response()->json([
+                    'success' => false,
+                    'message' => $e->getMessage(),
+                    'error' => null,
+                ], 422);
+            }
+
+            report($e);
+
+            return response()->json([
+                'success' => false,
+                'message' => __('Something went wrong. Please try again.'),
+                'error' => null,
+            ], 422);
         }
     }
 
@@ -179,7 +270,22 @@ class BattlePassController extends Controller
 
         try {
             $qty = (int) $request->input('qty', 1);
-            $charID = $this->resolveCharID($request);
+
+            $charname = Char::resolveCharname($request);
+            if ($charname === null) {
+                throw new \InvalidArgumentException('Unable to resolve character name (guard: '.strtolower(config('global.server.guard', 'isro')).').');
+            }
+
+            $char = Char::where('CharName16', $charname)->first();
+            if (! $char) {
+                throw new \InvalidArgumentException('Character not found: '.$charname);
+            }
+
+            if (auth()->check() && (int) $char->user?->UserJID !== (int) auth()->user()->tbUser?->JID) {
+                throw new \InvalidArgumentException('Forbidden.');
+            }
+
+            $charID = $char->CharID;
             $remainingSilk = BattlePass::purchasePoints($charID, $qty);
 
             return response()->json([
@@ -190,7 +296,21 @@ class BattlePassController extends Controller
                 'remainingSilk' => $remainingSilk,
             ]);
         } catch (\Throwable $e) {
-            return $this->errorResponse($e);
+            if ($e instanceof \InvalidArgumentException) {
+                return response()->json([
+                    'success' => false,
+                    'message' => $e->getMessage(),
+                    'error' => null,
+                ], 422);
+            }
+
+            report($e);
+
+            return response()->json([
+                'success' => false,
+                'message' => __('Something went wrong. Please try again.'),
+                'error' => null,
+            ], 422);
         }
     }
 
@@ -224,7 +344,22 @@ class BattlePassController extends Controller
             $validated = $request->validate([
                 'points' => 'required|integer|min:1|max:100',
             ]);
-            $charID = $this->resolveCharID($request);
+
+            $charname = Char::resolveCharname($request);
+            if ($charname === null) {
+                throw new \InvalidArgumentException('Unable to resolve character name (guard: '.strtolower(config('global.server.guard', 'isro')).').');
+            }
+
+            $char = Char::where('CharName16', $charname)->first();
+            if (! $char) {
+                throw new \InvalidArgumentException('Character not found: '.$charname);
+            }
+
+            if (auth()->check() && (int) $char->user?->UserJID !== (int) auth()->user()->tbUser?->JID) {
+                throw new \InvalidArgumentException('Forbidden.');
+            }
+
+            $charID = $char->CharID;
 
             $added = BattlePass::addPoints($charID, (int) $validated['points']);
 
@@ -234,7 +369,21 @@ class BattlePassController extends Controller
                 'pointsAdded' => (int) $validated['points'],
             ]);
         } catch (\Throwable $e) {
-            return $this->errorResponse($e);
+            if ($e instanceof \InvalidArgumentException) {
+                return response()->json([
+                    'success' => false,
+                    'message' => $e->getMessage(),
+                    'error' => null,
+                ], 422);
+            }
+
+            report($e);
+
+            return response()->json([
+                'success' => false,
+                'message' => __('Something went wrong. Please try again.'),
+                'error' => null,
+            ], 422);
         }
     }
 
@@ -249,7 +398,21 @@ class BattlePassController extends Controller
         }
 
         try {
-            $charID = $this->resolveCharID($request);
+            $charname = Char::resolveCharname($request);
+            if ($charname === null) {
+                throw new \InvalidArgumentException('Unable to resolve character name (guard: '.strtolower(config('global.server.guard', 'isro')).').');
+            }
+
+            $char = Char::where('CharName16', $charname)->first();
+            if (! $char) {
+                throw new \InvalidArgumentException('Character not found: '.$charname);
+            }
+
+            if (auth()->check() && (int) $char->user?->UserJID !== (int) auth()->user()->tbUser?->JID) {
+                throw new \InvalidArgumentException('Forbidden.');
+            }
+
+            $charID = $char->CharID;
             $jid = Char::find($charID)?->user?->UserJID;
 
             if (! $jid) {
@@ -265,59 +428,21 @@ class BattlePassController extends Controller
                 'jid' => $jid,
             ]);
         } catch (\Throwable $e) {
-            return $this->errorResponse($e);
-        }
-    }
+            if ($e instanceof \InvalidArgumentException) {
+                return response()->json([
+                    'success' => false,
+                    'message' => $e->getMessage(),
+                    'error' => null,
+                ], 422);
+            }
 
-    private function resolveCharID(Request $request): int
-    {
-        $charname = Char::resolveCharname($request);
-        if ($charname === null) {
-            throw new \InvalidArgumentException('Unable to resolve character name (guard: '.strtolower(config('global.server.guard', 'isro')).').');
-        }
+            report($e);
 
-        $char = Char::where('CharName16', $charname)->first();
-        if (! $char) {
-            throw new \InvalidArgumentException('Character not found: '.$charname);
-        }
-
-        if (auth()->check() && (int) $char->user?->UserJID !== (int) auth()->user()->tbUser?->JID) {
-            throw new \InvalidArgumentException('Forbidden.');
-        }
-
-        return $char->CharID;
-    }
-
-    private function errorResponse(\Throwable $e)
-    {
-        if ($e instanceof \InvalidArgumentException) {
             return response()->json([
                 'success' => false,
-                'message' => $e->getMessage(),
+                'message' => __('Something went wrong. Please try again.'),
                 'error' => null,
             ], 422);
-        }
-
-        report($e);
-
-        return response()->json([
-            'success' => false,
-            'message' => __('Something went wrong. Please try again.'),
-            'error' => null,
-        ], 422);
-    }
-
-    private function renderItemTooltip(object $itemInfo, int $jid, int $quantity): ?string
-    {
-        try {
-            $itemInfo->ItemInfo->Data = $quantity;
-
-            return view('pages.ranking.character.partials.inventory.item-blues-whites', [
-                'item' => $itemInfo->ItemInfo,
-                'data' => (object) ['jid' => $jid],
-            ])->render();
-        } catch (\Throwable $e) {
-            return null;
         }
     }
 }

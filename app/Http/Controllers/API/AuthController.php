@@ -28,16 +28,55 @@ class AuthController extends Controller
 {
     public function register(Request $request)
     {
-        $request->validate($this->validationRules($request));
+        $rules = [
+            'username' => ['required', 'regex:/^[A-Za-z0-9]*$/', 'min:6', 'max:16', 'unique:'.User::class],
+            'email' => ['required', 'email', 'max:70', 'unique:'.User::class],
+            'password' => ['required', 'min:6', 'max:32', 'confirmed'],
+            'g-recaptcha-response' => config('captcha.enabled', false) ? ['required', new Recaptcha] : ['nullable'],
+            'terms' => config('global.agree_terms', false) ? ['required', 'accepted'] : ['nullable'],
+            'invite' => ['nullable', 'string', 'max:32'],
+            'fingerprint' => ['nullable', 'string', 'max:64'],
+        ];
+
+        if (config('global.server.version') === 'vSRO') {
+            $rules['username'][] = 'unique:'.TbUser::class.',StrUserID';
+        } else {
+            $rules['username'][] = 'unique:'.MuUser::class.',UserID';
+            $rules['username'][] = 'unique:'.TbUser::class.',StrUserID';
+            $rules['email'][] = 'unique:'.MuEmail::class.',EmailAddr';
+        }
+
+        $request->validate($rules);
 
         $ip = filter_var($request->ip(), FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) ?: '0.0.0.0';
 
         try {
             DB::beginTransaction();
 
-            $jid = config('global.server.version') === 'vSRO'
-                ? $this->createVSROAccount($request, $ip)
-                : $this->createISROAccount($request, $ip);
+            if (config('global.server.version') === 'vSRO') {
+                $jid = DB::transaction(function () use ($request, $ip) {
+                    $tbUser = TbUser::setVSROAccount(null, $request->username, $request->password, $request->email, $ip);
+                    TbUser::updateSilk($tbUser->JID, 3, 0);
+
+                    return $tbUser->JID;
+                });
+            } else {
+                $jid = DB::transaction(function () use ($request, $ip) {
+                    $userBinIP = ip2long($ip);
+
+                    $portalUser = MuUser::setPortalAccount($request->username, $request->password);
+
+                    MuEmail::setEmail($portalUser->JID, $request->email);
+                    MuhAlteredInfo::setAlteredInfo($portalUser->JID, $request->username, $request->email, $userBinIP);
+                    AuhAgreedService::setAgreedService($portalUser->JID, $userBinIP);
+                    MuJoiningInfo::setJoiningInfo($portalUser->JID, $userBinIP);
+                    MuVIPInfo::setVIPInfo($portalUser->JID);
+                    AphChangedSilk::setChangedSilk($portalUser->JID, 3, 0);
+                    TbUser::setISROAccount($portalUser->JID, $request->username, $request->password, $request->email, $ip);
+
+                    return $portalUser->JID;
+                });
+            }
 
             $user = User::create([
                 'jid' => $jid,
@@ -46,7 +85,9 @@ class AuthController extends Controller
                 'password' => $request->password,
             ]);
 
-            $this->handleReferral($user, $request);
+            if (config('global.referral.enabled', false) && $request->filled('invite')) {
+                Referral::inviteReferral($user, $request->invite, $request->input('fingerprint'), $request->ip());
+            }
 
             DB::commit();
 
@@ -67,76 +108,8 @@ class AuthController extends Controller
 
             report($e);
 
-            return response()->json(['message' => 'Registration failed',], 500);
+            return response()->json(['message' => 'Registration failed'], 500);
         }
-    }
-
-    private function validationRules(Request $request): array
-    {
-        $rules = [
-            'username' => ['required', 'regex:/^[A-Za-z0-9]*$/', 'min:6', 'max:16', 'unique:'.User::class],
-            'email' => ['required', 'email', 'max:70', 'unique:'.User::class],
-            'password' => ['required', 'min:6', 'max:32', 'confirmed'],
-            'g-recaptcha-response' => config('captcha.enabled', false) ? ['required', new Recaptcha] : ['nullable'],
-            'terms' => config('global.agree_terms', false) ? ['required', 'accepted'] : ['nullable'],
-            'invite' => ['nullable', 'string', 'max:32'],
-            'fingerprint' => ['nullable', 'string', 'max:64'],
-        ];
-
-        if (config('global.server.version') === 'vSRO') {
-            $rules['username'][] = 'unique:'.TbUser::class.',StrUserID';
-        } else {
-            $rules['username'][] = 'unique:'.MuUser::class.',UserID';
-            $rules['username'][] = 'unique:'.TbUser::class.',StrUserID';
-            $rules['email'][] = 'unique:'.MuEmail::class.',EmailAddr';
-        }
-
-        return $rules;
-    }
-
-    private function createVSROAccount(Request $request, string $ip): int
-    {
-        return DB::transaction(function () use ($request, $ip) {
-            $tbUser = TbUser::setVSROAccount(null, $request->username, $request->password, $request->email, $ip);
-            TbUser::updateSilk($tbUser->JID, 3, 0);
-
-            return $tbUser->JID;
-        });
-    }
-
-    private function createISROAccount(Request $request, string $ip): int
-    {
-        return DB::transaction(function () use ($request, $ip) {
-            $userBinIP = ip2long($ip);
-
-            $portalUser = MuUser::setPortalAccount($request->username, $request->password);
-
-            MuEmail::setEmail($portalUser->JID, $request->email);
-            MuhAlteredInfo::setAlteredInfo($portalUser->JID, $request->username, $request->email, $userBinIP);
-            AuhAgreedService::setAgreedService($portalUser->JID, $userBinIP);
-            MuJoiningInfo::setJoiningInfo($portalUser->JID, $userBinIP);
-            MuVIPInfo::setVIPInfo($portalUser->JID);
-            AphChangedSilk::setChangedSilk($portalUser->JID, 3, 0);
-            TbUser::setISROAccount($portalUser->JID, $request->username, $request->password, $request->email, $ip);
-
-            return $portalUser->JID;
-        });
-    }
-
-    private function handleReferral(User $user, Request $request): void
-    {
-        if (! config('global.referral.enabled', false)) {
-            return;
-        }
-
-        if ($request->filled('invite')) {
-            Referral::inviteReferral($user, $request->invite, $request->input('fingerprint'), $request->ip());
-        }
-    }
-
-    private function timingSafeDummyHash(): string
-    {
-        return cache()->remember('auth.dummy_hash', 86400, fn () => Hash::make('timing-safe-dummy'));
     }
 
     public function login(Request $request)
@@ -152,11 +125,11 @@ class AuthController extends Controller
 
         if ($user) {
             if (! Hash::check($request->password, $user->password)) {
-                return response()->json(['message' => 'Invalid credentials',], 401);
+                return response()->json(['message' => 'Invalid credentials'], 401);
             }
         } elseif ($tbUser) {
             if (! hash_equals((string) $tbUser->password, md5($request->password))) {
-                return response()->json(['message' => 'Invalid credentials',], 401);
+                return response()->json(['message' => 'Invalid credentials'], 401);
             }
 
             $jid = $tbUser->JID;
@@ -172,17 +145,21 @@ class AuthController extends Controller
             );
 
             if (! $user->wasRecentlyCreated) {
-                return response()->json(['message' => 'Invalid credentials',], 401);
+                return response()->json(['message' => 'Invalid credentials'], 401);
             }
         } else {
-            Hash::check($request->password, $this->timingSafeDummyHash());
+            Hash::check($request->password, cache()->remember('auth.dummy_hash', 86400, fn () => Hash::make('timing-safe-dummy')));
 
-            return response()->json(['message' => 'Invalid credentials',], 401);
+            return response()->json(['message' => 'Invalid credentials'], 401);
         }
 
-        $result = $this->sendVerifyCode($user);
+        if (config("global.verify_jid_{$user->tbUser?->JID}")) {
+            $code = random_int(100000, 999999);
 
-        if ($result) {
+            Cache::put('verify_code_'.$user->email, $code, now()->addMinutes(30));
+
+            $user->notify(new SendVerifyCode($code));
+
             $challenge = $user->createToken('api-verify-challenge', ['verify-code'], now()->addMinutes(30))->plainTextToken;
 
             return response()->json([
@@ -199,25 +176,6 @@ class AuthController extends Controller
             'token' => $token,
             'user' => $user,
         ]);
-    }
-
-    protected function sendVerifyCode(User $user): array
-    {
-        if (! config("global.verify_jid_{$user->tbUser?->JID}")) {
-            return [];
-        }
-
-        $code = random_int(100000, 999999);
-
-        Cache::put('verify_code_'.$user->email, $code, now()->addMinutes(30));
-
-        $user->notify(new SendVerifyCode($code));
-
-        return [
-            'message' => 'Verify code sent',
-            'verify_required' => true,
-            'user' => $user,
-        ];
     }
 
     public function verify(Request $request)

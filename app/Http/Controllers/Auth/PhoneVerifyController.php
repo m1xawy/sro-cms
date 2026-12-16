@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
-use App\Models\User;
 use App\Notifications\SendVerifyCode;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -24,23 +23,14 @@ class PhoneVerifyController extends Controller
         }
 
         if (! Cache::has('phone_verify_code_'.$user->id)) {
-            $this->issueCode($user);
+            $code = random_int(100000, 999999);
+
+            Cache::put('phone_verify_code_'.$user->id, $code, now()->addMinutes(30));
+
+            $user->notify(new SendVerifyCode($code));
         }
 
         return view('auth.verify-phone');
-    }
-
-    /**
-     * Generate and deliver a phone verification code by WhatsApp when
-     * available, otherwise by email.
-     */
-    public function issueCode(User $user): void
-    {
-        $code = random_int(100000, 999999);
-
-        Cache::put('phone_verify_code_'.$user->id, $code, now()->addMinutes(30));
-
-        $user->notify(new SendVerifyCode($code));
     }
 
     /**
@@ -87,7 +77,11 @@ class PhoneVerifyController extends Controller
             return back()->withErrors(['phone' => 'Set a phone number first.']);
         }
 
-        $this->issueCode($user);
+        $code = random_int(100000, 999999);
+
+        Cache::put('phone_verify_code_'.$user->id, $code, now()->addMinutes(30));
+
+        $user->notify(new SendVerifyCode($code));
 
         return back()->with('status', 'verification-code-sent');
     }

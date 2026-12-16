@@ -43,43 +43,6 @@ class RegisteredUserController extends Controller
             return back()->withErrors(['username' => ['Register page is disabled!']]);
         }
 
-        $request->validate($this->getValidationRules($request));
-
-        try {
-            DB::beginTransaction();
-
-            if (config('global.server.version') === 'vSRO') {
-                $jid = $this->createAccountVSRO($request);
-            } else {
-                $jid = $this->createAccountISRO($request);
-            }
-
-            $user = User::create([
-                'jid' => $jid,
-                'username' => $request->username,
-                'email' => $request->email,
-                'phone' => config('services.whatsapp.enabled', false) ? $request->phone : null,
-                'password' => $request->password,
-            ]);
-
-            $this->handleReferral($user, $request);
-
-            DB::commit();
-        } catch (\Exception $e) {
-            DB::rollBack();
-
-            return back()->withErrors(['error' => 'Registration failed. Please try again.']);
-        }
-
-        Auth::login($user);
-
-        $this->handleRegistrationMessages($user, $request);
-
-        return redirect(route('account', absolute: false));
-    }
-
-    private function getValidationRules(Request $request): array
-    {
         $rules = [
             'username' => ['required', 'regex:/^[A-Za-z0-9]*$/', 'min:6', 'max:16', 'unique:'.User::class],
             'email' => ['required', 'string', 'email', 'max:70', 'unique:'.User::class],
@@ -100,42 +63,66 @@ class RegisteredUserController extends Controller
             $rules['email'][] = 'unique:'.MuEmail::class.',EmailAddr';
         }
 
-        return $rules;
-    }
+        $request->validate($rules);
 
-    private function createAccountVSRO(Request $request): int
-    {
-        return DB::transaction(function () use ($request) {
-            $ip = filter_var($request->ip(), FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) ?: '0.0.0.0';
+        try {
+            DB::beginTransaction();
 
-            $tbUser = TbUser::setVSROAccount(null, $request->username, $request->password, $request->email, $ip);
-            TbUser::updateSilk($tbUser->JID, 0, 0);
+            if (config('global.server.version') === 'vSRO') {
+                $jid = DB::transaction(function () use ($request) {
+                    $ip = filter_var($request->ip(), FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) ?: '0.0.0.0';
 
-            return $tbUser->JID;
-        });
-    }
+                    $tbUser = TbUser::setVSROAccount(null, $request->username, $request->password, $request->email, $ip);
+                    TbUser::updateSilk($tbUser->JID, 0, 0);
 
-    private function createAccountISRO(Request $request): int
-    {
-        return DB::transaction(function () use ($request) {
-            $ip = filter_var($request->ip(), FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) ?: '0.0.0.0';
+                    return $tbUser->JID;
+                });
+            } else {
+                $jid = DB::transaction(function () use ($request) {
+                    $ip = filter_var($request->ip(), FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) ?: '0.0.0.0';
 
-            $portalUser = MuUser::setPortalAccount($request->username, $request->password);
+                    $portalUser = MuUser::setPortalAccount($request->username, $request->password);
 
-            MuEmail::setEmail($portalUser->JID, $request->email);
-            MuhAlteredInfo::setAlteredInfo($portalUser->JID, $request->username, $request->email, ip2long($ip));
-            AuhAgreedService::setAgreedService($portalUser->JID, ip2long($ip));
-            MuJoiningInfo::setJoiningInfo($portalUser->JID, ip2long($ip));
-            MuVIPInfo::setVIPInfo($portalUser->JID);
-            AphChangedSilk::setChangedSilk($portalUser->JID, 3, 0);
-            TbUser::setISROAccount($portalUser->JID, $request->username, $request->password, $request->email, $ip);
+                    MuEmail::setEmail($portalUser->JID, $request->email);
+                    MuhAlteredInfo::setAlteredInfo($portalUser->JID, $request->username, $request->email, ip2long($ip));
+                    AuhAgreedService::setAgreedService($portalUser->JID, ip2long($ip));
+                    MuJoiningInfo::setJoiningInfo($portalUser->JID, ip2long($ip));
+                    MuVIPInfo::setVIPInfo($portalUser->JID);
+                    AphChangedSilk::setChangedSilk($portalUser->JID, 3, 0);
+                    TbUser::setISROAccount($portalUser->JID, $request->username, $request->password, $request->email, $ip);
 
-            return $portalUser->JID;
-        });
-    }
+                    return $portalUser->JID;
+                });
+            }
 
-    private function handleRegistrationMessages(User $user, Request $request): void
-    {
+            $user = User::create([
+                'jid' => $jid,
+                'username' => $request->username,
+                'email' => $request->email,
+                'phone' => config('services.whatsapp.enabled', false) ? $request->phone : null,
+                'password' => $request->password,
+            ]);
+
+            if (config('global.referral.enabled', false)) {
+                parse_str((string) parse_url((string) $request->headers->get('referer'), PHP_URL_QUERY), $query);
+                $invite = $request->input('invite') ?? ($query['invite'] ?? null);
+
+                Referral::createReferral($user, $request->input('fingerprint'), $request->ip());
+
+                if (is_string($invite)) {
+                    Referral::inviteReferral($user, $invite, $request->input('fingerprint'), $request->ip());
+                }
+            }
+
+            DB::commit();
+        } catch (\Exception $e) {
+            DB::rollBack();
+
+            return back()->withErrors(['error' => 'Registration failed. Please try again.']);
+        }
+
+        Auth::login($user);
+
         $whatsapp = app(WhatsAppService::class);
         $hasPhone = $request->filled('phone');
 
@@ -149,32 +136,14 @@ class RegisteredUserController extends Controller
             );
         }
 
-        if (! config('global.register_confirm')) {
-            return;
+        if (config('global.register_confirm')) {
+            if ($hasPhone && $whatsapp->enabled() && config('services.whatsapp.confirm_enabled', false)) {
+                $whatsapp->sendVerificationLink($user);
+            } else {
+                event(new Registered($user));
+            }
         }
 
-        if ($hasPhone && $whatsapp->enabled() && config('services.whatsapp.confirm_enabled', false)) {
-            $whatsapp->sendVerificationLink($user);
-
-            return;
-        }
-
-        event(new Registered($user));
-    }
-
-    private function handleReferral(User $user, Request $request): void
-    {
-        if (! config('global.referral.enabled', false)) {
-            return;
-        }
-
-        parse_str((string) parse_url((string) $request->headers->get('referer'), PHP_URL_QUERY), $query);
-        $invite = $request->input('invite') ?? ($query['invite'] ?? null);
-
-        Referral::createReferral($user, $request->input('fingerprint'), $request->ip());
-
-        if (is_string($invite)) {
-            Referral::inviteReferral($user, $invite, $request->input('fingerprint'), $request->ip());
-        }
+        return redirect(route('account', absolute: false));
     }
 }

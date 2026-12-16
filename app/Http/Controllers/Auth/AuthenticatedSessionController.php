@@ -42,11 +42,22 @@ class AuthenticatedSessionController extends Controller
 
         $user = Auth::user();
 
-        if ($this->requiresTwoFactor($user)) {
+        if ((bool) config("global.verify_jid_{$user->tbUser?->JID}")) {
             Auth::guard('web')->logout();
             $request->session()->regenerate();
 
-            return $this->startTwoFactorChallenge($request, $user);
+            $code = random_int(100000, 999999);
+
+            Cache::put('verify_code_'.$user->email, $code, now()->addMinutes(30));
+
+            $user->notify(new SendVerifyCode($code));
+
+            $request->session()->put([
+                'login_verify_user' => $user->id,
+                'login_verify_time' => now()->timestamp,
+            ]);
+
+            return redirect()->route('login.show');
         }
 
         $request->session()->regenerate();
@@ -70,55 +81,34 @@ class AuthenticatedSessionController extends Controller
 
     public function show(Request $request)
     {
-        if (! $this->hasPendingChallenge($request)) {
+        $userId = $request->session()->get('login_verify_user');
+        $issuedAt = (int) $request->session()->get('login_verify_time');
+
+        if (! $userId || ! $issuedAt) {
+            return redirect()->route('login');
+        }
+
+        if (now()->timestamp - $issuedAt > 1800) {
+            $request->session()->forget(['login_verify_user', 'login_verify_time']);
+
             return redirect()->route('login');
         }
 
         return view('auth.verify-login');
     }
 
-    private function requiresTwoFactor(User $user): bool
-    {
-        return (bool) config("global.verify_jid_{$user->tbUser?->JID}");
-    }
-
-    private function startTwoFactorChallenge(Request $request, User $user): RedirectResponse
-    {
-        $code = random_int(100000, 999999);
-
-        Cache::put('verify_code_'.$user->email, $code, now()->addMinutes(30));
-
-        $user->notify(new SendVerifyCode($code));
-
-        $request->session()->put([
-            'login_verify_user' => $user->id,
-            'login_verify_time' => now()->timestamp,
-        ]);
-
-        return redirect()->route('login.show');
-    }
-
-    private function hasPendingChallenge(Request $request): bool
+    public function resendVerify(Request $request): RedirectResponse
     {
         $userId = $request->session()->get('login_verify_user');
         $issuedAt = (int) $request->session()->get('login_verify_time');
 
         if (! $userId || ! $issuedAt) {
-            return false;
+            return redirect()->route('login');
         }
 
         if (now()->timestamp - $issuedAt > 1800) {
             $request->session()->forget(['login_verify_user', 'login_verify_time']);
 
-            return false;
-        }
-
-        return true;
-    }
-
-    public function resendVerify(Request $request): RedirectResponse
-    {
-        if (! $this->hasPendingChallenge($request)) {
             return redirect()->route('login');
         }
 
@@ -153,7 +143,16 @@ class AuthenticatedSessionController extends Controller
             'code' => 'required|string',
         ]);
 
-        if (! $this->hasPendingChallenge($request)) {
+        $userId = $request->session()->get('login_verify_user');
+        $issuedAt = (int) $request->session()->get('login_verify_time');
+
+        if (! $userId || ! $issuedAt) {
+            return redirect()->route('login');
+        }
+
+        if (now()->timestamp - $issuedAt > 1800) {
+            $request->session()->forget(['login_verify_user', 'login_verify_time']);
+
             return redirect()->route('login');
         }
 

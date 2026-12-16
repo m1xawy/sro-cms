@@ -18,7 +18,24 @@ class RankingController extends Controller
         $data = [];
         $errors = [];
         foreach ($ranking as $key => $item) {
-            [$data[$key], $errors[$key]] = $this->loadRankingData($key, $item);
+            $cacheKey = "ingame_ranking_{$key}";
+
+            if (Cache::has($cacheKey)) {
+                [$data[$key], $errors[$key]] = Cache::get($cacheKey);
+
+                continue;
+            }
+
+            try {
+                $rows = collect(DB::connection('shard')->select((string) ($item['query'] ?? '')));
+                Cache::put($cacheKey, [$rows, null], 600);
+
+                [$data[$key], $errors[$key]] = [$rows, null];
+            } catch (\Throwable $e) {
+                report($e);
+
+                [$data[$key], $errors[$key]] = [collect(), $e->getMessage()];
+            }
         }
 
         return view('ingame.ranking.index', [
@@ -27,32 +44,5 @@ class RankingController extends Controller
             'errors' => $errors,
             'topImage' => config('ranking.top_image', []),
         ]);
-    }
-
-    /**
-     * Run a single custom ranking query against the shard connection.
-     *
-     * Successful results are cached briefly, query errors are never cached so
-     * a fixed query becomes visible immediately after clearing/changing it.
-     *
-     * @return array{0: \Illuminate\Support\Collection, 1: ?string}
-     */
-    private function loadRankingData(string $key, array $item): array
-    {
-        $cacheKey = "ingame_ranking_{$key}";
-        if (Cache::has($cacheKey)) {
-            return Cache::get($cacheKey);
-        }
-
-        try {
-            $rows = collect(DB::connection('shard')->select((string) ($item['query'] ?? '')));
-            Cache::put($cacheKey, [$rows, null], 600);
-
-            return [$rows, null];
-        } catch (\Throwable $e) {
-            report($e);
-
-            return [collect(), $e->getMessage()];
-        }
     }
 }

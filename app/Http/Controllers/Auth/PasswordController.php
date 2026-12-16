@@ -15,14 +15,29 @@ class PasswordController extends Controller
     public function update(Request $request): RedirectResponse
     {
         if (config('global.account_verify')) {
-            return $this->updatePasswordByCode($request);
+            $validated = $request->validateWithBag('updatePassword', [
+                'verify_code_password' => ['required', 'string'],
+                'password' => ['required', 'min:6', 'max:32', 'confirmed'],
+            ]);
+
+            $user = $request->user();
+            $token = Cache::get('verify_code_'.$user->email);
+
+            if (! $token || (int) $request->verify_code_password !== $token) {
+                return back()->withErrors([
+                    'verify_code_password' => 'The provided verification code is invalid or expired.',
+                ]);
+            }
+
+            $user->updateGamePassword($validated['password']);
+
+            $user->update(['password' => $validated['password']]);
+
+            Cache::forget('verify_code_'.$user->email);
+
+            return back()->with('status', 'password-updated');
         }
 
-        return $this->updatePasswordByCurrent($request);
-    }
-
-    protected function updatePasswordByCurrent(Request $request): RedirectResponse
-    {
         $validated = $request->validateWithBag('updatePassword', [
             'current_password' => ['required', 'current_password'],
             'password' => ['required', 'min:6', 'max:32', 'confirmed'],
@@ -33,31 +48,6 @@ class PasswordController extends Controller
         $user->updateGamePassword($validated['password']);
 
         $user->update(['password' => $validated['password']]);
-
-        return back()->with('status', 'password-updated');
-    }
-
-    protected function updatePasswordByCode(Request $request): RedirectResponse
-    {
-        $validated = $request->validateWithBag('updatePassword', [
-            'verify_code_password' => ['required', 'string'],
-            'password' => ['required', 'min:6', 'max:32', 'confirmed'],
-        ]);
-
-        $user = $request->user();
-        $token = Cache::get('verify_code_'.$user->email);
-
-        if (!$token || (int) $request->verify_code_password !== $token) {
-            return back()->withErrors([
-                'verify_code_password' => 'The provided verification code is invalid or expired.',
-            ]);
-        }
-
-        $user->updateGamePassword($validated['password']);
-
-        $user->update(['password' => $validated['password']]);
-
-        Cache::forget('verify_code_'.$user->email);
 
         return back()->with('status', 'password-updated');
     }
