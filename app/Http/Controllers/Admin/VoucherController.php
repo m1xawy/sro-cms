@@ -50,9 +50,7 @@ class VoucherController extends Controller
         }
 
         $voucher->update([
-            'status' => $voucher->status === Voucher::STATUS_UNUSED
-                ? Voucher::STATUS_DISABLED
-                : Voucher::STATUS_UNUSED,
+            'status' => $voucher->status === Voucher::STATUS_UNUSED ? Voucher::STATUS_DISABLED : Voucher::STATUS_UNUSED,
         ]);
 
         $action = $voucher->status === Voucher::STATUS_UNUSED ? 'enabled' : 'disabled';

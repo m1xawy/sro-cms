@@ -24,9 +24,7 @@ class EmailVerificationNotificationController extends Controller
 
         $user = $request->user();
 
-        if (! empty($user->phone)
-            && app(WhatsAppService::class)->enabled()
-            && config('services.whatsapp.confirm_enabled', false)) {
+        if (! empty($user->phone) && app(WhatsAppService::class)->enabled() && config('services.whatsapp.confirm_enabled', false)) {
             app(WhatsAppService::class)->sendVerificationLink($user);
         } else {
             $user->sendEmailVerificationNotification();

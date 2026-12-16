@@ -473,12 +473,7 @@ class TbUser extends Model
         return DB::connection('account')->transaction(function () use ($reason, $durationHours, $customReason) {
             $finalReason = $reason === 'Custom' ? ($customReason ?: $reason) : $reason;
             $punishment = Punishment::setPunishment($this->JID, $finalReason, now(), now()->copy()->addHours($durationHours));
-            $blocked = BlockedUser::where('UserJID', $this->JID)
-                ->where('Type', 1)
-                ->where('timeEnd', '>', now())
-                ->orderByDesc('timeEnd')
-                ->first();
-
+            $blocked = BlockedUser::where('UserJID', $this->JID)->where('Type', 1)->where('timeEnd', '>', now())->orderByDesc('timeEnd')->first();
             if ($blocked) {
                 $blocked->update([
                     'SerialNo' => $punishment->SerialNo,
@@ -501,13 +496,7 @@ class TbUser extends Model
     public function unblockAccount()
     {
         return DB::connection('account')->transaction(function () {
-            $serials = BlockedUser::where('UserJID', $this->JID)
-                ->where('Type', 1)
-                ->where('timeEnd', '>', now())
-                ->pluck('SerialNo')
-                ->filter()
-                ->all();
-
+            $serials = BlockedUser::where('UserJID', $this->JID)->where('Type', 1)->where('timeEnd', '>', now())->pluck('SerialNo')->filter()->all();
             if (empty($serials)) {
                 return false;
             }

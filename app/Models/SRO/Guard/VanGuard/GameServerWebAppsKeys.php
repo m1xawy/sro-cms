@@ -115,7 +115,10 @@ class GameServerWebAppsKeys extends Model
         try {
             $stmt = DB::connection('vanguard')->statement(
                 'EXEC [dbo].[_SharedUpdateSilkAmount] @JID = :jid, @SilkAmount = :amount',
-                ['jid' => $jid, 'amount' => $amount]
+                [
+                    'jid' => $jid,
+                    'amount' => $amount
+                ]
             );
 
             return $stmt;
@@ -132,7 +135,10 @@ class GameServerWebAppsKeys extends Model
         try {
             $stmt = DB::connection('vanguard')->statement(
                 'EXEC [dbo].[_SharedUpdatePremiumSilkAmount] @JID = :jid, @SilkAmount = :amount',
-                ['jid' => $jid, 'amount' => $amount]
+                [
+                    'jid' => $jid,
+                    'amount' => $amount
+                ]
             );
 
             return $stmt;
@@ -163,7 +169,9 @@ class GameServerWebAppsKeys extends Model
         try {
             $result = DB::connection('vanguard')->selectOne(
                 'SET NOCOUNT ON; DECLARE @ret INT; EXEC @ret = _SharedGetSilkAmount :jid; SELECT @ret AS CurrentSilkAmount',
-                ['jid' => $jid]
+                [
+                    'jid' => $jid
+                ]
             );
 
             return $result ? (int) $result->CurrentSilkAmount : 0;
@@ -180,7 +188,9 @@ class GameServerWebAppsKeys extends Model
         try {
             $result = DB::connection('vanguard')->selectOne(
                 'SET NOCOUNT ON; DECLARE @ret INT; EXEC @ret = _SharedGetPremiumSilkAmount :jid; SELECT @ret AS CurrentPremiumSilkAmount',
-                ['jid' => $jid]
+                [
+                    'jid' => $jid
+                ]
             );
 
             return $result ? (int) $result->CurrentPremiumSilkAmount : 0;

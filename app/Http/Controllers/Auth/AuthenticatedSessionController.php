@@ -52,10 +52,7 @@ class AuthenticatedSessionController extends Controller
 
             $user->notify(new SendVerifyCode($code));
 
-            $request->session()->put([
-                'login_verify_user' => $user->id,
-                'login_verify_time' => now()->timestamp,
-            ]);
+            $request->session()->put(['login_verify_user' => $user->id, 'login_verify_time' => now()->timestamp,]);
 
             return redirect()->route('login.show');
         }
