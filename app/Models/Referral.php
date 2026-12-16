@@ -64,7 +64,7 @@ class Referral extends Model
     /**
      * Return the user's existing invite, or create a new one.
      */
-    public static function createReferral(User $user, ?string $fingerprint = null, ?string $ip = null): self
+    public static function createReferral(User $user, ?string $deviceId = null, ?string $ip = null): self
     {
         $invite = $user->invitesCreated()->orderBy('id')->first();
         if ($invite) {
@@ -80,7 +80,7 @@ class Referral extends Model
             'name' => $user->username,
             'jid' => $user->jid,
             'ip' => $ip ?? '0.0.0.0',
-            'fingerprint' => $fingerprint,
+            'fingerprint' => $deviceId,
         ]);
 
         $user->clearInvitesCache();
@@ -91,7 +91,7 @@ class Referral extends Model
     /**
      * Record a registration made with the given invite code.
      */
-    public static function inviteReferral(User $user, string $inviteCode, ?string $fingerprint, string $ip): ?self
+    public static function inviteReferral(User $user, string $inviteCode, ?string $deviceId, string $ip): ?self
     {
         $inviteCode = Str::upper(trim($inviteCode));
         if ($inviteCode === '' || strlen($inviteCode) > 32) {
@@ -114,7 +114,7 @@ class Referral extends Model
             return null;
         }
 
-        $sameOrigin = $inviter->ip !== '0.0.0.0' && $inviter->ip === $ip && $fingerprint !== null && $inviter->fingerprint === $fingerprint;
+        $sameOrigin = $inviter->ip !== '0.0.0.0' && $inviter->ip === $ip && $deviceId !== null && $inviter->fingerprint === $deviceId;
         $points = $sameOrigin ? 0 : (int) config('global.referral.reward_points', 0);
 
         $referral = self::create([
@@ -124,7 +124,7 @@ class Referral extends Model
             'invited_jid' => $user->jid,
             'points' => $points,
             'ip' => $points === 0 ? null : $ip,
-            'fingerprint' => $fingerprint,
+            'fingerprint' => $deviceId,
         ]);
 
         $inviter->creator?->clearInvitesCache();

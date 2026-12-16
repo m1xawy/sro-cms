@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Account;
 
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\DeviceIdentity;
 use App\Models\Error;
 use App\Models\Vote;
 use App\Services\VoteService;
@@ -13,7 +14,7 @@ class VoteController extends Controller
     public function index(Request $request)
     {
         abort_if(! config('global.vote.enabled', false), 403);
-        $data = Vote::getVotes($request->ip(), session('fingerprint'));
+        $data = Vote::getVotes($request->ip(), $request->attributes->get(DeviceIdentity::ATTRIBUTE));
 
         return view('account.vote.index', compact('data'));
     }
@@ -25,18 +26,15 @@ class VoteController extends Controller
 
         $config = $voteSites[$site];
         $user = $request->user();
+        $deviceId = $request->attributes->get(DeviceIdentity::ATTRIBUTE);
 
-        $fingerprint = $request->input('fingerprint') ?? session('fingerprint');
+        if (! $deviceId) {
+            Error::log(['subject' => $config['route'].' voting', 'message' => 'Device ID not detected | User ID: '.($user?->jid ?? 'guest').' | IP: '.$request->ip()]);
 
-        if (! $fingerprint) {
-            Error::log(['subject' => $config['route'].' voting', 'message' => 'Fingerprint not detected | User ID: '.($user?->jid ?? 'guest').' | IP: '.$request->ip()]);
-
-            return back()->with('error', 'Fingerprint not detected.');
+            return back()->with('error', 'Device not detected. Please refresh the page and try again.');
         }
 
-        session(['fingerprint' => $fingerprint]);
-
-        if ($voteLog = Vote::activeVote($config['route'], $request->ip(), $fingerprint)) {
+        if ($voteLog = Vote::activeVote($config['route'], $request->ip(), $deviceId)) {
             return back()->with('error', "You have already voted. Please wait until {$voteLog->expire} to vote again for {$config['name']}.");
         }
 
@@ -44,7 +42,7 @@ class VoteController extends Controller
             ['jid' => $user->jid, 'site' => $config['route']],
             [
                 'ip' => $request->ip(),
-                'fingerprint' => $fingerprint,
+                'fingerprint' => $deviceId,
                 // 'expire' => now()->addHours($config['timeout']),
             ]
         );

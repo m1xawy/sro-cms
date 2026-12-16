@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\DeviceIdentity;
 use App\Models\Referral;
 use App\Models\SRO\Account\TbUser;
 use App\Models\SRO\Portal\AphChangedSilk;
@@ -52,7 +53,6 @@ class RegisteredUserController extends Controller
             'g-recaptcha-response' => config('captcha.enabled', false) ? ['required', new Recaptcha] : ['nullable'],
             'terms' => config('global.agree_terms', false) ? ['required', 'accepted'] : ['nullable'],
             'invite' => ['nullable', 'string', 'max:32'],
-            'fingerprint' => ['nullable', 'string', 'max:64'],
         ];
 
         if (config('global.server.version') === 'vSRO') {
@@ -104,13 +104,14 @@ class RegisteredUserController extends Controller
             ]);
 
             if (config('global.referral.enabled', false)) {
+                $deviceId = $request->attributes->get(DeviceIdentity::ATTRIBUTE);
                 parse_str((string) parse_url((string) $request->headers->get('referer'), PHP_URL_QUERY), $query);
                 $invite = $request->input('invite') ?? ($query['invite'] ?? null);
 
-                Referral::createReferral($user, $request->input('fingerprint'), $request->ip());
+                Referral::createReferral($user, $deviceId, $request->ip());
 
                 if (is_string($invite)) {
-                    Referral::inviteReferral($user, $invite, $request->input('fingerprint'), $request->ip());
+                    Referral::inviteReferral($user, $invite, $deviceId, $request->ip());
                 }
             }
 

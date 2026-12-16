@@ -67,11 +67,11 @@ class Vote extends Model
      *
      * @return \Illuminate\Support\Collection<string, object>
      */
-    public static function getVotes(?string $ip = null, ?string $fingerprint = null): Collection
+    public static function getVotes(?string $ip = null, ?string $deviceId = null): Collection
     {
         $voteSites = collect(config('vote'));
 
-        if (! $ip || ! $fingerprint) {
+        if (! $ip || ! $deviceId) {
             return $voteSites->map(fn (array $site) => (object) [
                 ...$site,
                 'expire' => null,
@@ -79,9 +79,9 @@ class Vote extends Model
         }
 
         $logs = self::whereIn('site', $voteSites->pluck('route'))
-            ->where(function ($query) use ($ip, $fingerprint) {
+            ->where(function ($query) use ($ip, $deviceId) {
                 $query->where('ip', $ip)
-                    ->orWhere('fingerprint', $fingerprint);
+                    ->orWhere('fingerprint', $deviceId);
             })
             ->where('expire', '>', now())
             ->orderBy('expire')
@@ -97,16 +97,16 @@ class Vote extends Model
     /**
      * The visitor's active cooldown for a vote site, if any.
      */
-    public static function activeVote(string $site, ?string $ip, ?string $fingerprint): ?self
+    public static function activeVote(string $site, ?string $ip, ?string $deviceId): ?self
     {
-        if (! $ip || ! $fingerprint) {
+        if (! $ip || ! $deviceId) {
             return null;
         }
 
         return self::where('site', $site)
-            ->where(function ($query) use ($ip, $fingerprint) {
+            ->where(function ($query) use ($ip, $deviceId) {
                 $query->where('ip', $ip)
-                    ->orWhere('fingerprint', $fingerprint);
+                    ->orWhere('fingerprint', $deviceId);
             })
             ->where('expire', '>', now())
             ->orderByDesc('expire')

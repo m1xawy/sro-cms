@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\API;
 
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\DeviceIdentity;
 use App\Models\Referral;
 use App\Models\SRO\Account\TbUser;
 use App\Models\SRO\Portal\AphChangedSilk;
@@ -35,7 +36,6 @@ class AuthController extends Controller
             'g-recaptcha-response' => config('captcha.enabled', false) ? ['required', new Recaptcha] : ['nullable'],
             'terms' => config('global.agree_terms', false) ? ['required', 'accepted'] : ['nullable'],
             'invite' => ['nullable', 'string', 'max:32'],
-            'fingerprint' => ['nullable', 'string', 'max:64'],
         ];
 
         if (config('global.server.version') === 'vSRO') {
@@ -86,7 +86,7 @@ class AuthController extends Controller
             ]);
 
             if (config('global.referral.enabled', false) && $request->filled('invite')) {
-                Referral::inviteReferral($user, $request->invite, $request->input('fingerprint'), $request->ip());
+                Referral::inviteReferral($user, $request->invite, $request->attributes->get(DeviceIdentity::ATTRIBUTE), $request->ip());
             }
 
             DB::commit();
@@ -117,7 +117,6 @@ class AuthController extends Controller
         $request->validate([
             'username' => ['required', 'string'],
             'password' => ['required', 'string'],
-            'fingerprint' => ['nullable', 'string'],
         ]);
 
         $user = User::where('username', $request->username)->first();

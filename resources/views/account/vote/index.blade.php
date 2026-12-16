@@ -31,7 +31,7 @@
                                 @elseif($row->expire)
                                     {{ __('Wait until') }} {{ $row->expire?->format('Y-m-d H:i') }}
                                 @else
-                                    <a href="#" target="_blank" class="btn btn-primary vote-btn" data-site="{{ $key }}" data-url="{{ route('account.vote.voting', $key) }}">Vote Now</a>
+                                    <a href="{{ route('account.vote.voting', $key) }}" target="_blank" rel="noopener" class="btn btn-primary">Vote Now</a>
                                 @endif
                             </div>
                         </div>
@@ -41,21 +41,3 @@
         </div>
     </section>
 @endsection
-@push('scripts')
-    <script src="https://cdn.jsdelivr.net/npm/@fingerprintjs/fingerprintjs@3/dist/fp.min.js"></script>
-    <script>
-        (async () => {
-            const fp = await FingerprintJS.load();
-            const result = await fp.get();
-            const fingerprint = result.visitorId;
-
-            document.querySelectorAll('.vote-btn').forEach(btn => {
-                btn.addEventListener('click', e => {
-                    e.preventDefault();
-                    const url = btn.dataset.url + '?fingerprint=' + fingerprint;
-                    window.open(url, '_blank');
-                });
-            });
-        })();
-    </script>
-@endpush

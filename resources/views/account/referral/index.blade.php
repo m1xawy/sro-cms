@@ -117,36 +117,3 @@
         </div>
     </section>
 @endsection
-@push('scripts')
-    <script src="https://cdn.jsdelivr.net/npm/@fingerprintjs/fingerprintjs@3/dist/fp.min.js" referrerpolicy="no-referrer"></script>
-    <script>
-        (function () {
-            if (typeof FingerprintJS === 'undefined') {
-                return;
-            }
-
-            var token = document.querySelector('meta[name="csrf-token"]');
-            if (!token) {
-                return;
-            }
-
-            FingerprintJS.load()
-                .then(function (fp) { return fp.get(); })
-                .then(function (result) {
-                    return fetch('{{ route('account.referral.fingerprint') }}', {
-                        method: 'POST',
-                        credentials: 'same-origin',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'Accept': 'application/json',
-                            'X-CSRF-TOKEN': token.getAttribute('content')
-                        },
-                        body: JSON.stringify({ fingerprint: result.visitorId })
-                    });
-                })
-                .catch(function () {
-                    // Fingerprinting is optional; ignore CDN/network failures.
-                });
-        })();
-    </script>
-@endpush

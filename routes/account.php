@@ -1,17 +1,17 @@
 <?php
 
+use App\Http\Controllers\Account\DonateController;
 use App\Http\Controllers\Account\ProfileController;
 use App\Http\Controllers\Account\ReferralController;
 use App\Http\Controllers\Account\TicketController;
 use App\Http\Controllers\Account\VoteController;
 use App\Http\Controllers\Account\VoucherController;
-use App\Http\Controllers\Account\DonateController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(array_filter(['auth', config('global.register_confirm') ? 'verified' : null]))->group(function () {
     Route::get('/account', [ProfileController::class, 'index'])->name('account');
 
-    Route::prefix('account')->name('account.')->group(function() {
+    Route::prefix('account')->name('account.')->group(function () {
         Route::get('/edit', [ProfileController::class, 'edit'])->name('edit');
         Route::patch('/edit', [ProfileController::class, 'update'])->middleware('throttle:10,1')->name('update');
         Route::delete('/edit', [ProfileController::class, 'destroy'])->name('destroy');
@@ -34,7 +34,6 @@ Route::middleware(array_filter(['auth', config('global.register_confirm') ? 'ver
         Route::post('/voucher/redeem', [VoucherController::class, 'redeem'])->middleware('throttle:10,1')->name('voucher.redeem');
 
         Route::get('/referral', [ReferralController::class, 'index'])->name('referral');
-        Route::post('/referral/fingerprint', [ReferralController::class, 'storeFingerprint'])->middleware('throttle:20,1')->name('referral.fingerprint');
         Route::post('/referral-redeem', [ReferralController::class, 'redeem'])->middleware('throttle:10,1')->name('referral.redeem');
 
         Route::get('/vote', [VoteController::class, 'index'])->name('vote');

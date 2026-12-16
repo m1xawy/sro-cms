@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\AdminMiddleware;
+use App\Http\Middleware\DeviceIdentity;
 use App\Http\Middleware\LocaleMiddleware;
 use App\Http\Middleware\NoCache;
 use App\Http\Middleware\SecurityHeaders;
@@ -33,6 +34,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->web(append: [
             LocaleMiddleware::class,
+            DeviceIdentity::class,
         ]);
         $middleware->append(SecurityHeaders::class);
         $middleware->append(SessionSecurity::class);

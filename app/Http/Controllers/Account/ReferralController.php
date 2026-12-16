@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Account;
 
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\DeviceIdentity;
 use App\Models\Donate;
+use App\Models\Error;
 use App\Models\Referral;
 use App\Models\SRO\Account\TbUser;
 use Illuminate\Contracts\Cache\LockTimeoutException;
@@ -17,10 +19,14 @@ class ReferralController extends Controller
     {
         abort_if(! config('global.referral.enabled', false), 403);
         $user = $request->user();
+        $deviceId = $request->attributes->get(DeviceIdentity::ATTRIBUTE);
 
-        $invite = Referral::createReferral($user, null, $request->ip());
-        if (($invite->ip === null || $invite->ip === '0.0.0.0') && $request->ip()) {
-            $invite->update(['ip' => $request->ip()]);
+        $invite = Referral::createReferral($user, $deviceId, $request->ip());
+        if ((($invite->ip === null || $invite->ip === '0.0.0.0') && $request->ip()) || (is_null($invite->fingerprint) && $deviceId)) {
+            $invite->update([
+                'ip' => $invite->ip === null || $invite->ip === '0.0.0.0' ? $request->ip() : $invite->ip,
+                'fingerprint' => $invite->fingerprint ?? $deviceId,
+            ]);
             $user->clearInvitesCache();
         }
 
@@ -37,35 +43,16 @@ class ReferralController extends Controller
         ]);
     }
 
-    public function storeFingerprint(Request $request)
-    {
-        if (! config('global.referral.enabled', false)) {
-            return response()->json(['ok' => false], 403);
-        }
-
-        $validated = $request->validate([
-            'fingerprint' => ['required', 'string', 'max:64'],
-        ]);
-
-        $user = $request->user();
-        $invite = Referral::createReferral($user, $validated['fingerprint'], $request->ip());
-
-        // Set once. A later visit must not overwrite the stored value.
-        if (is_null($invite->fingerprint)) {
-            $invite->update(['fingerprint' => $validated['fingerprint']]);
-            $user->clearInvitesCache();
-        }
-
-        return response()->json(['ok' => true]);
-    }
-
     public function redeem(Request $request)
     {
+        $user = $request->user();
+
         if (! config('global.referral.enabled', false)) {
+            Error::log(['subject' => 'referral redeem', 'message' => 'Referral is disabled | User ID: '.$user->jid.' | IP: '.$request->ip(), 'jid' => $user->jid, 'ip' => $request->ip()]);
+
             return back()->with('error', 'Redeemed invites disabled.');
         }
 
-        $user = $request->user();
         $minimumRedeem = (int) config('global.referral.minimum_redeem', 25);
         $rewardType = (int) config('global.referral.reward_type', 0);
 
@@ -93,9 +80,17 @@ class ReferralController extends Controller
                 });
             });
         } catch (LockTimeoutException $e) {
+            Error::log(['subject' => 'referral redeem', 'message' => 'A redemption is already in progress | User ID: '.$user->jid.' | IP: '.$request->ip(), 'jid' => $user->jid, 'ip' => $request->ip()]);
+
             return back()->with('error', 'A redemption is already in progress. Please try again.');
         } catch (\RuntimeException $e) {
+            Error::log(['subject' => 'referral redeem', 'message' => $e->getMessage().' | User ID: '.$user->jid.' | IP: '.$request->ip(), 'jid' => $user->jid, 'ip' => $request->ip()]);
+
             return back()->with('error', $e->getMessage());
+        } catch (\Throwable $e) {
+            Error::log(['subject' => 'referral redeem', 'message' => 'Failed to complete referral redemption: '.$e->getMessage().' | User ID: '.$user->jid.' | IP: '.$request->ip(), 'jid' => $user->jid, 'ip' => $request->ip()]);
+
+            throw $e;
         }
 
         $user->clearInvitesCache();

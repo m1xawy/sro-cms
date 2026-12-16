@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Account;
 
 use App\Http\Controllers\Controller;
 use App\Models\Donate;
+use App\Models\Error;
 use App\Models\SRO\Account\TbUser;
 use App\Models\Voucher;
 use Illuminate\Http\Request;
@@ -66,7 +67,13 @@ class VoucherController extends Controller
                 $voucher->update(['jid' => $user->jid, 'status' => Voucher::STATUS_USED]);
             });
         } catch (\RuntimeException $e) {
+            Error::log(['subject' => 'voucher redeem', 'message' => $e->getMessage().' | Code: '.$code.' | User ID: '.$user->jid.' | IP: '.$request->ip(), 'jid' => $user->jid, 'ip' => $request->ip()]);
+
             return redirect()->back()->with('error', $e->getMessage());
+        } catch (\Throwable $e) {
+            Error::log(['subject' => 'voucher redeem', 'message' => 'Failed to redeem voucher: '.$e->getMessage().' | Code: '.$code.' | User ID: '.$user->jid.' | IP: '.$request->ip(), 'jid' => $user->jid, 'ip' => $request->ip()]);
+
+            throw $e;
         }
 
         return redirect()->back()->with('success', 'Voucher redeemed successfully!');
