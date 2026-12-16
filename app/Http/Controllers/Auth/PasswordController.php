@@ -29,7 +29,7 @@ class PasswordController extends Controller
                 ]);
             }
 
-            $user->updateGamePassword($validated['password']);
+            $user->tbUser?->updatePassword($validated['password']);
 
             $user->update(['password' => $validated['password']]);
 
@@ -45,7 +45,7 @@ class PasswordController extends Controller
 
         $user = $request->user();
 
-        $user->updateGamePassword($validated['password']);
+        $user->tbUser?->updatePassword($validated['password']);
 
         $user->update(['password' => $validated['password']]);
 

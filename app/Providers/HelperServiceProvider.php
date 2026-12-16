@@ -11,9 +11,9 @@ class HelperServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        $allHelperFiles = glob(app_path('Helpers') . '/*.php');
+        $allHelperFiles = glob(app_path('Helpers').'/*.php') ?: [];
 
-        foreach ($allHelperFiles as $key => $helperFile) {
+        foreach ($allHelperFiles as $helperFile) {
             require_once $helperFile;
         }
     }

@@ -2,6 +2,7 @@
 
 namespace App\Models\SRO\Shard;
 
+use App\Models\SRO\Account\TbUser;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -44,6 +45,20 @@ class BuyCashItemListByWeb extends Model
     protected $fillable = [
 
     ];
+
+    // ---------------------------------------------------------------------
+    // Relations
+    // ---------------------------------------------------------------------
+
+    /**
+     * The game account that owns this web chest entry.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
+     */
+    public function tbUser()
+    {
+        return $this->belongsTo(TbUser::class, 'JID', 'JID');
+    }
 
     // ---------------------------------------------------------------------
     // Static write (create / update)

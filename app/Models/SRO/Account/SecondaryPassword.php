@@ -58,7 +58,7 @@ class SecondaryPassword extends Model
      *
      * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
      */
-    public function user()
+    public function tbUser()
     {
         return $this->belongsTo(TbUser::class, 'UserJID', 'JID');
     }

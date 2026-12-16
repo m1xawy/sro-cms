@@ -13,10 +13,10 @@ use App\Models\SRO\Shard\Guild;
 use App\Models\SRO\Shard\SiegeFortress;
 use App\Services\ScheduleService;
 use Illuminate\Database\QueryException;
-use Illuminate\Foundation\Support\Providers\RouteServiceProvider as ServiceProvider;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\View;
+use Illuminate\Support\ServiceProvider;
 
 class ViewServiceProvider extends ServiceProvider
 {

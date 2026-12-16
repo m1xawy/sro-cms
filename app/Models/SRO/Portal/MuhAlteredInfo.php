@@ -74,6 +74,20 @@ class MuhAlteredInfo extends Model
      */
     protected $hidden = [];
 
+    // ---------------------------------------------------------------------
+    // Relations
+    // ---------------------------------------------------------------------
+
+    /**
+     * The portal account these altered details belong to.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
+     */
+    public function muUser()
+    {
+        return $this->belongsTo(MuUser::class, 'JID', 'JID');
+    }
+
     /**
      * Record the profile details altered during registration.
      *

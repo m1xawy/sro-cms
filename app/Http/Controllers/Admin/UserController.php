@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Donate;
 use App\Models\SRO\Account\TbUser;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -24,7 +25,12 @@ class UserController extends Controller
 
     public function view(TbUser $user)
     {
-        return view('admin.users.view', ['data' => $user]);
+        $donationLogs = Donate::where('jid', $user->JID)->latest()->take(10)->get();
+
+        return view('admin.users.view', [
+            'data' => $user,
+            'donationLogs' => $donationLogs,
+        ]);
     }
 
     public function update()
@@ -46,7 +52,7 @@ class UserController extends Controller
                 'method' => 'AdminPanel',
                 'type' => $validated['type'],
                 'value' => $validated['amount'],
-                'jid' => $user->user?->jid,
+                'jid' => $user->JID,
             ]);
         });
 
@@ -81,34 +87,34 @@ class UserController extends Controller
             'password' => 'required|min:6',
         ]);
 
-        $userModel = $user->user()->first();
-        if (!$userModel) {
+        $userModel = User::where('jid', $user->JID)->first();
+        if (! $userModel) {
             return back()->with('error', 'User account not found.');
         }
 
         $userModel->update(['password' => $validated['password']]);
 
-        $userModel->updateGamePassword($validated['password']);
+        $user->updatePassword($validated['password']);
 
         return back()->with('success', 'Password has been changed successfully.');
     }
 
     public function changeEmail(Request $request, TbUser $user)
     {
-        $userModel = $user->user()->first();
-        if (!$userModel) {
+        $userModel = User::where('jid', $user->JID)->first();
+        if (! $userModel) {
             return back()->with('error', 'User account not found.');
         }
 
         $validated = $request->validate([
-            'email' => 'required|email|unique:users,email,' . $userModel->id,
+            'email' => 'required|email|unique:users,email,'.$userModel->id,
         ]);
 
         $userModel->email = $validated['email'];
         $userModel->email_verified_at = null;
         $userModel->save();
 
-        $userModel->updateGameEmail($validated['email']);
+        $user->updateEmail($validated['email']);
 
         return back()->with('success', 'Email has been changed successfully.');
     }

@@ -64,6 +64,20 @@ class SkSilk extends Model
         static::deleted(fn () => Cache::forget('vsro_silk_sum'));
     }
 
+    // ---------------------------------------------------------------------
+    // Relations
+    // ---------------------------------------------------------------------
+
+    /**
+     * The game account that owns this silk balance.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
+     */
+    public function tbUser()
+    {
+        return $this->belongsTo(TbUser::class, 'JID', 'JID');
+    }
+
     /**
      * Create the balance row when missing, then increment the requested silk type.
      *

@@ -9,7 +9,6 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\HasApiTokens;
 
@@ -156,6 +155,46 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->hasMany(Referral::class, 'invited_jid', 'jid');
     }
 
+    /**
+     * Donation log entries recorded for this user.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\HasMany
+     */
+    public function donates()
+    {
+        return $this->hasMany(Donate::class, 'jid', 'jid');
+    }
+
+    /**
+     * Vouchers redeemed by this user.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\HasMany
+     */
+    public function vouchers()
+    {
+        return $this->hasMany(Voucher::class, 'jid', 'jid');
+    }
+
+    /**
+     * Votes cast by this user.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\HasMany
+     */
+    public function votes()
+    {
+        return $this->hasMany(Vote::class, 'jid', 'jid');
+    }
+
+    /**
+     * Error log entries related to this user.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\HasMany
+     */
+    public function errors()
+    {
+        return $this->hasMany(Error::class, 'jid', 'jid');
+    }
+
     // ---------------------------------------------------------------------
     // Accessors
     // ---------------------------------------------------------------------
@@ -202,69 +241,6 @@ class User extends Authenticatable implements MustVerifyEmail
     public function hasVerifiedPhone(): bool
     {
         return ! is_null($this->phone_verified_at);
-    }
-
-    /**
-     * Update the email address stored in the game account.
-     */
-    public function updateGameEmail(string $email): void
-    {
-        if (config('global.server.version') === 'vSRO') {
-            DB::connection('account')->transaction(function () use ($email) {
-                $this->tbUser?->update(['Email' => $email]);
-            });
-
-            Cache::forget("user_tbUser_{$this->jid}");
-
-            return;
-        }
-
-        DB::connection('portal')->transaction(function () use ($email) {
-            $this->muUser?->muEmail()->first()?->update(['EmailAddr' => $email]);
-
-            $this->muUser?->muAlteredInfo()->first()?->update([
-                'EmailAddr' => $email,
-                'EmailReceptionStatus' => config('global.register_confirm') ? 'N' : 'Y',
-                'EmailCertificationStatus' => config('global.register_confirm') ? 'N' : 'Y',
-            ]);
-        });
-
-        $portalJID = $this->tbUser?->PortalJID;
-        if ($portalJID) {
-            Cache::forget("mu_user_email_{$portalJID}");
-        }
-
-        Cache::forget("user_muUser_{$this->jid}");
-    }
-
-    /**
-     * Update the password stored in the game account.
-     */
-    public function updateGamePassword(string $password): void
-    {
-        $hash = md5($password);
-
-        if (config('global.server.version') === 'vSRO') {
-            DB::connection('account')->transaction(function () use ($hash) {
-                $this->tbUser?->update(['password' => $hash]);
-            });
-
-            Cache::forget("user_tbUser_{$this->jid}");
-
-            return;
-        }
-
-        DB::connection('portal')->transaction(function () use ($hash) {
-            $this->muUser?->update(['UserPwd' => $hash]);
-        });
-
-        Cache::forget("user_muUser_{$this->jid}");
-
-        DB::connection('account')->transaction(function () use ($hash) {
-            $this->tbUser?->update(['password' => $hash]);
-        });
-
-        Cache::forget("user_tbUser_{$this->jid}");
     }
 
     /**

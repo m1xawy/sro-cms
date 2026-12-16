@@ -58,7 +58,7 @@ class ProfileController extends Controller
                 $user->email_verified_at = null;
                 $user->save();
 
-                $user->updateGameEmail($request->new_email);
+                $user->tbUser?->updateEmail($request->new_email);
             }
 
             if ($request->has('phone') && $request->phone !== $user->phone) {
@@ -91,7 +91,7 @@ class ProfileController extends Controller
 
         $user->save();
 
-        $user->updateGameEmail($request->email);
+        $user->tbUser?->updateEmail($request->email);
 
         return Redirect::route('account.edit')->with('status', 'profile-updated');
     }

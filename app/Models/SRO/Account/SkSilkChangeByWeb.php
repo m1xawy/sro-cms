@@ -47,6 +47,20 @@ class SkSilkChangeByWeb extends Model
         'reason',
     ];
 
+    // ---------------------------------------------------------------------
+    // Relations
+    // ---------------------------------------------------------------------
+
+    /**
+     * The game account that owns this silk change.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
+     */
+    public function tbUser()
+    {
+        return $this->belongsTo(TbUser::class, 'JID', 'JID');
+    }
+
     /**
      * Record a silk balance change made through the website.
      *

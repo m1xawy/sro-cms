@@ -73,6 +73,20 @@ class SkSilkBuyList extends Model
         static::deleted(fn (self $model) => Cache::forget("account_info_vsro_donate_history_{$model->UserJID}"));
     }
 
+    // ---------------------------------------------------------------------
+    // Relations
+    // ---------------------------------------------------------------------
+
+    /**
+     * The game account that owns this silk purchase.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
+     */
+    public function tbUser()
+    {
+        return $this->belongsTo(TbUser::class, 'UserJID', 'JID');
+    }
+
     /**
      * Record a silk purchase for the account.
      *

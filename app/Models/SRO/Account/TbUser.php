@@ -2,11 +2,9 @@
 
 namespace App\Models\SRO\Account;
 
-use App\Models\Donate;
 use App\Models\SRO\Portal\AphChangedSilk;
 use App\Models\SRO\Portal\MuUser;
 use App\Models\SRO\Shard\Char;
-use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
@@ -166,16 +164,6 @@ class TbUser extends Model
     }
 
     /**
-     * Donation log entries recorded for the account.
-     *
-     * @return \Illuminate\Database\Eloquent\Relations\HasMany
-     */
-    public function donationLogs()
-    {
-        return $this->hasMany(Donate::class, 'jid', 'JID');
-    }
-
-    /**
      * Silk purchase history stored for the account.
      *
      * @return \Illuminate\Database\Eloquent\Relations\HasMany
@@ -223,16 +211,6 @@ class TbUser extends Model
     public function SkSilk()
     {
         return $this->hasOne(SkSilk::class, 'JID', 'JID');
-    }
-
-    /**
-     * The website user linked through JID.
-     *
-     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
-     */
-    public function user()
-    {
-        return $this->belongsTo(User::class, 'JID', 'jid');
     }
 
     // ---------------------------------------------------------------------
@@ -378,6 +356,69 @@ class TbUser extends Model
     // ---------------------------------------------------------------------
     // Instance actions
     // ---------------------------------------------------------------------
+
+    /**
+     * Update the email address stored in the game/portal account.
+     */
+    public function updateEmail(string $email): void
+    {
+        if (config('global.server.version') === 'vSRO') {
+            DB::connection('account')->transaction(function () use ($email) {
+                $this->update(['Email' => $email]);
+            });
+
+            Cache::forget("user_tbUser_{$this->JID}");
+
+            return;
+        }
+
+        DB::connection('portal')->transaction(function () use ($email) {
+            $this->muUser?->muEmail()->first()?->update(['EmailAddr' => $email]);
+
+            $this->muUser?->muAlteredInfo()->first()?->update([
+                'EmailAddr' => $email,
+                'EmailReceptionStatus' => config('global.register_confirm') ? 'N' : 'Y',
+                'EmailCertificationStatus' => config('global.register_confirm') ? 'N' : 'Y',
+            ]);
+        });
+
+        if ($this->PortalJID) {
+            Cache::forget("mu_user_email_{$this->PortalJID}");
+        }
+
+        Cache::forget("user_muUser_{$this->JID}");
+        Cache::forget("user_tbUser_{$this->JID}");
+    }
+
+    /**
+     * Update the password stored in the game/portal account.
+     */
+    public function updatePassword(string $password): void
+    {
+        $hash = md5($password);
+
+        if (config('global.server.version') === 'vSRO') {
+            DB::connection('account')->transaction(function () use ($hash) {
+                $this->update(['password' => $hash]);
+            });
+
+            Cache::forget("user_tbUser_{$this->JID}");
+
+            return;
+        }
+
+        DB::connection('portal')->transaction(function () use ($hash) {
+            $this->muUser?->update(['UserPwd' => $hash]);
+        });
+
+        Cache::forget("user_muUser_{$this->JID}");
+
+        DB::connection('account')->transaction(function () use ($hash) {
+            $this->update(['password' => $hash]);
+        });
+
+        Cache::forget("user_tbUser_{$this->JID}");
+    }
 
     /**
      * Suspend the account, creating or refreshing its punishment and block rows atomically.

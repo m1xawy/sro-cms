@@ -60,6 +60,20 @@ class AuhAgreedService extends Model
         'UserIP',
     ];
 
+    // ---------------------------------------------------------------------
+    // Relations
+    // ---------------------------------------------------------------------
+
+    /**
+     * The portal account that accepted the service agreement.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
+     */
+    public function muUser()
+    {
+        return $this->belongsTo(MuUser::class, 'JID', 'JID');
+    }
+
     /**
      * Record that the portal account accepted the service agreement.
      *

@@ -57,6 +57,20 @@ class MuJoiningInfo extends Model
         'JoiningPath',
     ];
 
+    // ---------------------------------------------------------------------
+    // Relations
+    // ---------------------------------------------------------------------
+
+    /**
+     * The portal account these joining details belong to.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
+     */
+    public function muUser()
+    {
+        return $this->belongsTo(MuUser::class, 'JID', 'JID');
+    }
+
     /**
      * Store the registration source details for a portal account.
      *

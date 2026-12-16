@@ -43,6 +43,20 @@ class Error extends Model
     }
 
     // ---------------------------------------------------------------------
+    // Relations
+    // ---------------------------------------------------------------------
+
+    /**
+     * The website user related to the logged error.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
+     */
+    public function user()
+    {
+        return $this->belongsTo(User::class, 'jid', 'jid');
+    }
+
+    // ---------------------------------------------------------------------
     // Static write
     // ---------------------------------------------------------------------
 

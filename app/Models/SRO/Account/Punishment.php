@@ -57,6 +57,16 @@ class Punishment extends Model
     ];
 
     /**
+     * The game account that owns this punishment.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
+     */
+    public function tbUser()
+    {
+        return $this->belongsTo(TbUser::class, 'UserJID', 'JID');
+    }
+
+    /**
      * Create a website-issued punishment row for the account.
      *
      * @return static

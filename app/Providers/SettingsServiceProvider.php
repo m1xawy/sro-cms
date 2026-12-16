@@ -103,10 +103,14 @@ class SettingsServiceProvider extends ServiceProvider
 
         $nullable = static fn ($v) => ($v === '' || $v === 'null' || $v === null) ? null : $v;
 
+        $scheme = $nullable($mail['MAIL_SCHEME'] ?? null);
+
         Config::set('mail.default', $mail['MAIL_MAILER'] ?? config('mail.default'));
         Config::set('mail.mailers.smtp.host', $mail['MAIL_HOST'] ?? config('mail.mailers.smtp.host'));
         Config::set('mail.mailers.smtp.port', $mail['MAIL_PORT'] ?? config('mail.mailers.smtp.port'));
-        Config::set('mail.mailers.smtp.encryption', $nullable($mail['MAIL_SCHEME'] ?? config('mail.mailers.smtp.encryption')));
+        Config::set('mail.mailers.smtp.scheme', $scheme === 'ssl' ? 'smtps' : 'smtp');
+        Config::set('mail.mailers.smtp.auto_tls', $scheme === 'tls');
+        Config::set('mail.mailers.smtp.encryption', $scheme);
         Config::set('mail.mailers.smtp.username', $nullable($mail['MAIL_USERNAME'] ?? config('mail.mailers.smtp.username')));
         Config::set('mail.mailers.smtp.password', $nullable($mail['MAIL_PASSWORD'] ?? config('mail.mailers.smtp.password')));
         Config::set('mail.from.address', $mail['MAIL_FROM_ADDRESS'] ?? config('mail.from.address'));

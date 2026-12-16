@@ -63,6 +63,16 @@ class BlockedUser extends Model
     ];
 
     /**
+     * The game account that owns this block.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
+     */
+    public function tbUser()
+    {
+        return $this->belongsTo(TbUser::class, 'UserJID', 'JID');
+    }
+
+    /**
      * The punishment that produced this block.
      *
      * @return \Illuminate\Database\Eloquent\Relations\BelongsTo

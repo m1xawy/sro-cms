@@ -2,6 +2,7 @@
 
 namespace App\Models\SRO\Shard;
 
+use App\Models\SRO\Account\TbUser;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
 
@@ -45,6 +46,20 @@ class Chest extends Model
         'Slot',
         'ItemID',
     ];
+
+    // ---------------------------------------------------------------------
+    // Relations
+    // ---------------------------------------------------------------------
+
+    /**
+     * The game account that owns this chest.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
+     */
+    public function tbUser()
+    {
+        return $this->belongsTo(TbUser::class, 'UserJID', 'JID');
+    }
 
     // ---------------------------------------------------------------------
     // Static read

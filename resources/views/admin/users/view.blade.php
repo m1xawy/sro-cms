@@ -158,7 +158,7 @@
                                 </tr>
                                 </thead>
                                 <tbody>
-                                @forelse($data->donationLogs()->latest()->take(10)->get() as $row)
+                                @forelse($donationLogs as $row)
                                     <tr>
                                         <td>{{ $row->created_at }}</td>
                                         <td>{{ $row->method }}</td>
