@@ -950,25 +950,22 @@ async function mountViewer(canvas) {
             }
         }
 
-        // Camera framed on the body; the box is sized so a held weapon still fits. Frame 0 of the
-        // animation is applied first so the pose (and the weapon) is where it will be.
+        // Frame 0 of the animation is applied first so the pose is where it will be.
         character.update(0);
         character.group.updateMatrixWorld(true);
-        const bodyBox = new THREE.Box3();
+        // Frame the character itself, leaving held items (weapon and shield slots) out so a
+        // large weapon can extend past the frame instead of zooming the character out.
+        const frameBox = new THREE.Box3();
         const allBox = new THREE.Box3();
         for (const part of character.parts) {
             allBox.expandByObject(part.mesh);
-            if (!part.attachedTo) {
-                bodyBox.expandByObject(part.mesh);
+            if (part.slot !== WEAPON_SLOT && part.slot !== SHIELD_SLOT) {
+                frameBox.expandByObject(part.mesh);
             }
         }
-        const bodyCenter = bodyBox.getCenter(new THREE.Vector3());
-        const center = new THREE.Vector3(bodyCenter.x, allBox.getCenter(new THREE.Vector3()).y, bodyCenter.z);
-        const size = new THREE.Vector3(
-            Math.max(allBox.max.x - bodyCenter.x, bodyCenter.x - allBox.min.x) * 2,
-            allBox.max.y - allBox.min.y,
-            allBox.max.z - allBox.min.z,
-        );
+        if (frameBox.isEmpty()) frameBox.copy(allBox);
+        const center = frameBox.getCenter(new THREE.Vector3());
+        const size = frameBox.getSize(new THREE.Vector3());
 
         const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 500);
         const controls = new OrbitControls(camera, canvas);
@@ -1004,9 +1001,9 @@ async function mountViewer(canvas) {
 
             const halfFov = THREE.MathUtils.degToRad(camera.fov / 2);
             const distanceForHeight = (size.y / 2) / Math.tan(halfFov);
-            const distanceForWidth = (size.x / 2) / (Math.tan(halfFov) * camera.aspect);
-            const frameMargin = 0.8;
-            const distance = Math.max(distanceForHeight, Math.min(distanceForWidth, distanceForHeight * 1.6)) * frameMargin + size.z * 0.5;
+            // max(x, z) keeps the body inside the frame at any rotation angle.
+            const distanceForWidth = (Math.max(size.x, size.z) / 2) / (Math.tan(halfFov) * camera.aspect);
+            const distance = Math.max(distanceForHeight, distanceForWidth) * 1.05;
             camera.position.set(center.x, center.y, center.z + distance);
             camera.near = distance / 50;
             camera.far = distance * 10;

@@ -13,6 +13,7 @@ use App\Models\SRO\Portal\MuJoiningInfo;
 use App\Models\SRO\Portal\MuUser;
 use App\Models\SRO\Portal\MuVIPInfo;
 use App\Models\User;
+use App\Rules\Recaptcha;
 use App\Services\WhatsAppService;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\RedirectResponse;
@@ -85,7 +86,7 @@ class RegisteredUserController extends Controller
             'phone' => config('services.whatsapp.enabled', false) ? ['required', 'string', 'max:32', 'regex:/^\+?[0-9]{7,15}$/'] : ['nullable'],
 
             'password' => ['required', 'min:6', 'max:32', 'confirmed'],
-            'g-recaptcha-response' => config('captcha.enabled', false) ? ['required', 'captcha'] : ['nullable'],
+            'g-recaptcha-response' => config('captcha.enabled', false) ? ['required', new Recaptcha] : ['nullable'],
             'terms' => config('global.agree_terms', false) ? ['required', 'accepted'] : ['nullable'],
             'invite' => ['nullable', 'string', 'max:32'],
             'fingerprint' => ['nullable', 'string', 'max:64'],

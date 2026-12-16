@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\News;
 use Illuminate\Http\Request;
-use Mews\Purifier\Facades\Purifier;
 
 class NewsController extends Controller
 {
@@ -35,7 +34,6 @@ class NewsController extends Controller
         $validated['author_id'] = auth()->id();
         $validated['active'] = $request->boolean('active');
         $validated['slug'] = News::uniqueSlug($validated['title']);
-        $validated['content'] = Purifier::clean($validated['content'], 'full');
 
         News::create($validated);
 
@@ -63,8 +61,6 @@ class NewsController extends Controller
         if ($validated['title'] !== $news->title) {
             $validated['slug'] = News::uniqueSlug($validated['title'], $news->id);
         }
-
-        $validated['content'] = Purifier::clean($validated['content'], 'full');
 
         $news->update($validated);
 

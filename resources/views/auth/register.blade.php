@@ -67,8 +67,8 @@
                             @if(config('captcha.enabled', false))
                                 <!-- google recaptch -->
                                 <div class="mb-3">
-                                    {!! NoCaptcha::renderJs() !!}
-                                    {!! NoCaptcha::display() !!}
+                                    <script src="https://www.google.com/recaptcha/api.js?hl={{ app()->getLocale() }}" async defer></script>
+                                    <div class="g-recaptcha" data-sitekey="{{ config('captcha.sitekey') }}"></div>
                                     @error('g-recaptcha-response')
                                         <span class="invalid-feedback" role="alert">
                                             <strong>{{ $message }}</strong>

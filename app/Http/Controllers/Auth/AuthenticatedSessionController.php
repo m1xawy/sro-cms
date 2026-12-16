@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Models\User;
 use App\Notifications\SendVerifyCode;
+use App\Rules\Recaptcha;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -34,7 +35,7 @@ class AuthenticatedSessionController extends Controller
             'password' => ['required'],
             'g-recaptcha-response' => [Rule::requiredIf(function () {
                 return config('captcha.enabled', false);
-            }), 'captcha'],
+            }), new Recaptcha],
         ]);
 
         $request->authenticate();

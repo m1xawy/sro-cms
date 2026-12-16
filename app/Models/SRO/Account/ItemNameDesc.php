@@ -57,9 +57,7 @@ class ItemNameDesc extends Model
      */
     public static function getItemName($CodeName128): string
     {
-        $version = config('global.server.version', 'iSRO');
-
-        return Cache::remember("character_info_ItemNameDesc_{$version}_{$CodeName128}", config('global.cache.character_info', 86400), static function () use ($CodeName128) {
+        return Cache::remember("character_info_ItemNameDesc_{$CodeName128}_".config('global.server.version', 'iSRO'), config('global.cache.character_info', 86400), static function () use ($CodeName128) {
             if (config('global.server.version') === 'vSRO') {
                 return self::where('NameStrID', $CodeName128)->value('RealName') ?: $CodeName128;
             }

@@ -104,28 +104,28 @@ class BuyCashItemListByWeb extends Model
      */
     public static function getWebChest($JID, $page = null)
     {
-        $page ??= request()->get('page', 1);
-
-        return Cache::remember("character_info_web_chest_{$JID}_page_{$page}", config('global.cache.character_info', 86400), function () use ($JID, $page) {
-            $isVsro = config('global.server.version') === 'vSRO';
-            $nameTable = $isVsro ? '_ItemNameDesc' : '_Rigid_ItemNameDesc';
-            $nameKey = $isVsro ? 'NameStrID' : 'StrID';
-            $nameColumn = $isVsro ? 'RealName' : 'ENG';
-
-            return self::select(
+        return Cache::remember(
+            'character_info_web_chest_'.$JID.'_page_'.($page ?? request()->get('page', 1)),
+            config('global.cache.character_info', 86400),
+            fn () => self::select(
                 '_BuyCashItemList_By_Web.*',
-                DB::raw("{$nameTable}.{$nameColumn} as ItemName"),
+                DB::raw((config('global.server.version') === 'vSRO' ? '_ItemNameDesc.RealName' : '_Rigid_ItemNameDesc.ENG').' as ItemName'),
                 DB::raw("REPLACE(REPLACE(_RefObjCommon.AssocFileIcon128, '\\\\', '/'), '.ddj', '') as IconPath")
             )
                 ->join('_RefObjCommon', '_BuyCashItemList_By_Web.RefItemID', '=', '_RefObjCommon.ID')
-                ->leftJoin(DB::raw(DB::connection('account')->getDatabaseName().".dbo.{$nameTable}"), "{$nameTable}.{$nameKey}", '=', '_RefObjCommon.NameStrID128')
+                ->leftJoin(
+                    DB::raw(DB::connection('account')->getDatabaseName().'.dbo.'.(config('global.server.version') === 'vSRO' ? '_ItemNameDesc' : '_Rigid_ItemNameDesc')),
+                    (config('global.server.version') === 'vSRO' ? '_ItemNameDesc.NameStrID' : '_Rigid_ItemNameDesc.StrID'),
+                    '=',
+                    '_RefObjCommon.NameStrID128'
+                )
                 ->join('_RefObjItem', '_RefObjCommon.Link', '=', '_RefObjItem.ID')
                 ->join('_User', '_BuyCashItemList_By_Web.JID', '=', '_User.UserJID')
                 ->join('_Char', '_User.CharID', '=', '_Char.CharID')
                 ->where('_BuyCashItemList_By_Web.JID', $JID)
                 ->where('_BuyCashItemList_By_Web.RefItemID', '!=', 0)
                 ->orderBy('_BuyCashItemList_By_Web.RegDate', 'desc')
-                ->paginate(10, ['*'], 'page', $page);
-        });
+                ->paginate(10, ['*'], 'page', $page ?? request()->get('page', 1))
+        );
     }
 }

@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Pages;
 use Illuminate\Http\Request;
-use Mews\Purifier\Facades\Purifier;
 
 class PagesController extends Controller
 {
@@ -31,7 +30,6 @@ class PagesController extends Controller
 
         $validated['active'] = $request->boolean('active');
         $validated['slug'] = Pages::uniqueSlug($validated['title']);
-        $validated['content'] = Purifier::clean($validated['content'], 'full');
 
         Pages::create($validated);
 
@@ -56,8 +54,6 @@ class PagesController extends Controller
         if ($validated['title'] !== $pages->title) {
             $validated['slug'] = Pages::uniqueSlug($validated['title'], $pages->id);
         }
-
-        $validated['content'] = Purifier::clean($validated['content'], 'full');
 
         $pages->update($validated);
 
