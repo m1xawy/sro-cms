@@ -1,5 +1,5 @@
-import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/+esm';
+import { OrbitControls } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/OrbitControls.js/+esm';
 import {
     parseBsr, parseBms, parseBmt, parseDdj, parseBsk, parseBan,
     createSkeleton, createSkinnedMesh, createAnimationClip,
@@ -821,6 +821,13 @@ async function mountViewer(canvas) {
     canvas.dataset.state = 'loading';
     canvas.setAttribute('aria-busy', 'true');
 
+    const loading = document.createElement('div');
+    loading.className = 'position-absolute top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center z-3 pe-none';
+    loading.setAttribute('role', 'status');
+    loading.setAttribute('aria-label', 'Loading 3D character view');
+    loading.innerHTML = '<div class="spinner-border" aria-hidden="true"></div>';
+    canvas.parentElement?.appendChild(loading);
+
     let renderer = null;
     let frameId = 0;
     const cleanups = [];
@@ -829,6 +836,7 @@ async function mountViewer(canvas) {
     try {
         renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
     } catch (error) {
+        loading.remove();
         canvas.dataset.state = 'error';
         canvas.dataset.error = 'WebGL is not available in this browser';
         canvas.setAttribute('aria-busy', 'false');
@@ -1063,6 +1071,7 @@ async function mountViewer(canvas) {
             },
         };
 
+        loading.remove();
         canvas.dataset.state = 'ready';
         canvas.setAttribute('aria-busy', 'false');
         canvas.dispatchEvent(new CustomEvent('charviewer:ready', { bubbles: true, detail: {
@@ -1076,6 +1085,7 @@ async function mountViewer(canvas) {
 
     } catch (error) {
         console.error('[char-viewer]', error);
+        loading.remove();
         cancelAnimationFrame(frameId);
         for (const effect of itemEffects) effect.dispose();
         cleanups.forEach((cleanup) => cleanup());

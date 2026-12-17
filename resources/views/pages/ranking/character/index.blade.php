@@ -322,14 +322,6 @@
     ]) !!};
 </script>
 
-<script type="importmap">
-    {
-        "imports": {
-            "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
-        }
-    }
-</script>
 <script type="module" src="{{ asset('js/char-viewer.js') }}"></script>
 @endpush
 

@@ -13,7 +13,7 @@
  * SROLoader.js (file format parsers) and char-viewer.js (canvas + init).
  */
 
-import * as THREE from 'three';
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/+esm';
 
 // =====================================================================================
 // 1. .efp reader

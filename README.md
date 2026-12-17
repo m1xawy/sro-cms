@@ -1,5 +1,5 @@
 
-## About SRO CMS v3
+## About SRO CMS v3.1
 
 SRO CMS v3 is A free and open-source project for the MMORPG Silkroad Online (iSRO & vSRO) Server files
 
@@ -34,10 +34,13 @@ Whats new?-:
 ## Quick Installation
 
 -First be sure you have already installed iSRO-R | vSRO Databases
-- Install Laragon Full [https://laragon.org](https://laragon.org)
-- Add PHP ^8.2 or higher [https://php.net](https://windows.php.net/download)
-- Add PHP Sql Server Drivers [https://microsoft.com](https://learn.microsoft.com/en-us/sql/connect/php/download-drivers-php-sql-server)
+- Install Apache 2.4 [x64 VS17] [https://www.apachelounge.com/download/](https://www.apachelounge.com/download/)
+- Add PHP ^8.4 or higher [VS17 x64 Thread Safe] [https://php.net](https://windows.php.net/download)
+- Add PHP Sql Server Drivers [PHP8.4 x64 TS] [https://microsoft.com](https://learn.microsoft.com/en-us/sql/connect/php/download-drivers-php-sql-server)
 - And Sometimes you should install ODBC Driver 17 [https://microsoft.com](https://learn.microsoft.com/en-us/sql/connect/odbc/download-odbc-driver-for-sql-server)
+
+Ready to use solution for Windows:
+- **[Download](https://drive.google.com/file/d/12wePf9bQmmqsPi49S7PifLnvATeLjL_8/view?usp=sharing)**
 
 _Lets begin:
 1. Clone the repo for SRO-CMS

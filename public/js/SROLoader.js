@@ -1,5 +1,5 @@
-import * as THREE from 'three';
-import { DDSLoader } from 'three/addons/loaders/DDSLoader.js';
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/+esm';
+import { DDSLoader } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/DDSLoader.js/+esm';
 
 const decoder = new TextDecoder('latin1');
 
