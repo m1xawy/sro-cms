@@ -17,24 +17,24 @@
                         <p class="m-0">{{ __('Item Points:') }} <span>{{ $data->ItemPoint }}</span></p>
 
                         @if(config('ranking.extra.character_build', false))
-                        <ul class="list-unstyled d-flex mb-0">
-                            @foreach($data->buildInfo as $key => $row)
-                                <li class="me-1">
-                                    @if(isset(config('ranking.skill_mastery')[$row->MasteryID]))
-                                        <span>{{ config('ranking.skill_mastery')[$row->MasteryID]['name'] }}</span> @if($key < count($data->buildInfo) - 1) / @endif
-                                    @endif
-                                </li>
-                            @endforeach
-                        </ul>
+                            <ul class="list-unstyled d-flex mb-0">
+                                @foreach($data->buildInfo as $key => $row)
+                                    <li class="me-1">
+                                        @if(isset(config('ranking.skill_mastery')[$row->MasteryID]))
+                                            <span>{{ config('ranking.skill_mastery')[$row->MasteryID]['name'] }}</span> @if($key < count($data->buildInfo) - 1) / @endif
+                                        @endif
+                                    </li>
+                                @endforeach
+                            </ul>
                         @endif
                         @if(config('ranking.extra.character_buff', false))
-                        <ul class="list-unstyled d-flex mb-0">
-                            @foreach($data->buffInfo as $row)
-                                <li class="me-1">
-                                    <img src="{{ asset('SRO/Media/icon/'.$row->UI_IconFile_PNG) }}" title="{{ $row->UI_SkillName }}" alt="" width="24" height="24">
-                                </li>
-                            @endforeach
-                        </ul>
+                            <ul class="list-unstyled d-flex mb-0">
+                                @foreach($data->buffInfo as $row)
+                                    <li class="me-1">
+                                        <img src="{{ asset('SRO/Media/icon/'.$row->UI_IconFile_PNG) }}" title="{{ $row->UI_SkillName }}" alt="" width="24" height="24">
+                                    </li>
+                                @endforeach
+                            </ul>
                         @endif
                     </div>
                 </div>
@@ -42,22 +42,22 @@
                     <div class="row mt-5">
                         @if(config('ranking.extra.character_job', false))
                             @if($data->charJob->JobType > 0)
-                            <div class="col">
-                                @if(config('global.server.version') === 'vSRO')
-                                    <img class="d-inline-block align-middle" src="{{ asset(config('ranking.job_type_vsro')[$data->charJob->JobType]['image']) }}" width="50" height="" alt=""/>
-                                @else
-                                    <img class="d-inline-block align-middle" src="{{ asset(config('ranking.job_type')[$data->charJob->JobType]['image']) }}" width="50" height="" alt=""/>
-                                @endif
-
-                                <div class="d-inline-block align-middle">
+                                <div class="col">
                                     @if(config('global.server.version') === 'vSRO')
-                                        <p class="mb-0">{{ config('ranking.job_type_vsro')[$data->charJob->JobType]['name'] }}</p>
+                                        <img class="d-inline-block align-middle" src="{{ asset(config('ranking.job_type_vsro')[$data->charJob->JobType]['image']) }}" width="50" height="" alt=""/>
                                     @else
-                                        <p class="mb-0">{{ config('ranking.job_type')[$data->charJob->JobType]['name'] }}</p>
+                                        <img class="d-inline-block align-middle" src="{{ asset(config('ranking.job_type')[$data->charJob->JobType]['image']) }}" width="50" height="" alt=""/>
                                     @endif
-                                    <p class="mb-0">{{ __('Job Level:') }} <span>{{ $data->charJob->JobLevel ?? $data->charJob->Level }}</span></p>
+
+                                    <div class="d-inline-block align-middle">
+                                        @if(config('global.server.version') === 'vSRO')
+                                            <p class="mb-0">{{ config('ranking.job_type_vsro')[$data->charJob->JobType]['name'] }}</p>
+                                        @else
+                                            <p class="mb-0">{{ config('ranking.job_type')[$data->charJob->JobType]['name'] }}</p>
+                                        @endif
+                                        <p class="mb-0">{{ __('Job Level:') }} <span>{{ $data->charJob->JobLevel ?? $data->charJob->Level }}</span></p>
+                                    </div>
                                 </div>
-                            </div>
                             @endif
                         @endif
                         <div class="col">
@@ -79,30 +79,30 @@
                             <button class="nav-link active" id="info-tab" data-bs-toggle="tab" data-bs-target="#info-tab-pane" type="button" role="tab" aria-controls="info-tab-pane" aria-selected="true">{{ __('Information') }}</button>
                         </li>
                         @if(config('ranking.extra.character_global_history'))
-                        <li class="nav-item" role="presentation">
-                            <button class="nav-link" id="global-tab" data-bs-toggle="tab" data-bs-target="#global-tab-pane" type="button" role="tab" aria-controls="global-tab-pane" aria-selected="false">{{ __('Global Chat') }}</button>
-                        </li>
+                            <li class="nav-item" role="presentation">
+                                <button class="nav-link" id="global-tab" data-bs-toggle="tab" data-bs-target="#global-tab-pane" type="button" role="tab" aria-controls="global-tab-pane" aria-selected="false">{{ __('Global Chat') }}</button>
+                            </li>
                         @endif
                         @if(config('ranking.extra.character_unique_history'))
-                        <li class="nav-item" role="presentation">
-                            <button class="nav-link" id="unique-tab" data-bs-toggle="tab" data-bs-target="#unique-tab-pane" type="button" role="tab" aria-controls="unique-tab-pane" aria-selected="false">{{ __('Unique Kills') }}</button>
-                        </li>
+                            <li class="nav-item" role="presentation">
+                                <button class="nav-link" id="unique-tab" data-bs-toggle="tab" data-bs-target="#unique-tab-pane" type="button" role="tab" aria-controls="unique-tab-pane" aria-selected="false">{{ __('Unique Kills') }}</button>
+                            </li>
                         @endif
                         @if(config('ranking.extra.character_job_kill'))
-                        <li class="nav-item" role="presentation">
-                            <button class="nav-link" id="job-tab" data-bs-toggle="tab" data-bs-target="#job-tab-pane" type="button" role="tab" aria-controls="job-tab-pane" aria-selected="false">{{ __('Job Kills') }}</button>
-                        </li>
+                            <li class="nav-item" role="presentation">
+                                <button class="nav-link" id="job-tab" data-bs-toggle="tab" data-bs-target="#job-tab-pane" type="button" role="tab" aria-controls="job-tab-pane" aria-selected="false">{{ __('Job Kills') }}</button>
+                            </li>
                         @endif
                         @if(config('ranking.extra.character_pvp_kill'))
-                        <li class="nav-item" role="presentation">
-                            <button class="nav-link" id="pvp-tab" data-bs-toggle="tab" data-bs-target="#pvp-tab-pane" type="button" role="tab" aria-controls="pvp-tab-pane" aria-selected="false">{{ __('Pvp Kills') }}</button>
-                        </li>
+                            <li class="nav-item" role="presentation">
+                                <button class="nav-link" id="pvp-tab" data-bs-toggle="tab" data-bs-target="#pvp-tab-pane" type="button" role="tab" aria-controls="pvp-tab-pane" aria-selected="false">{{ __('Pvp Kills') }}</button>
+                            </li>
                         @endif
                         @if(config('widgets.custom.owned_titles.enabled'))
-                        <li class="nav-item" role="presentation">
-                            <button class="nav-link" id="titles-tab" data-bs-toggle="tab" data-bs-target="#titles-tab-pane" type="button" role="tab" aria-controls="titles-tab-pane" aria-selected="false">{{ __('Owned Titles') }}</button>
-                        </li>
-                       @endif
+                            <li class="nav-item" role="presentation">
+                                <button class="nav-link" id="titles-tab" data-bs-toggle="tab" data-bs-target="#titles-tab-pane" type="button" role="tab" aria-controls="titles-tab-pane" aria-selected="false">{{ __('Owned Titles') }}</button>
+                            </li>
+                        @endif
                     </ul>
                     <div class="tab-content" id="myTabContent">
                         <div class="tab-pane fade show active" id="info-tab-pane" role="tabpanel" aria-labelledby="info-tab" tabindex="0">
@@ -144,7 +144,13 @@
 
                             <canvas id="char-viewer-canvas" class="position-absolute top-0 start-0 w-100 h-100" aria-label="3D character view" tabindex="0" data-auto-rotate="false"></canvas>
 
-                            <button id="display-inventory-switch" data-type="set" class="btn btn-secondary d-block mx-auto mt-auto position-relative z-1">{{ __('Switch') }}</button>
+                            <div class="d-flex justify-content-center gap-2 mt-auto position-relative z-1">
+                                <button type="button" class="btn btn-secondary active" data-inventory-tab="set" aria-pressed="true">{{ __('Set') }}</button>
+                                <button type="button" class="btn btn-secondary" data-inventory-tab="avatar" aria-pressed="false">{{ __('Avatar') }}</button>
+                                @if(config('global.server.version') !== 'vSRO')
+                                    <button type="button" class="btn btn-secondary" data-inventory-tab="job" aria-pressed="false">{{ __('Job') }}</button>
+                                @endif
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -224,78 +230,68 @@
 @endpush
 
 @push('scripts')
-<script>
-    document.addEventListener('DOMContentLoaded', () => {
-        document.querySelectorAll('[data-iteminfo]').forEach(el => {
-            const info = el.parentElement.querySelector('.info');
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            document.querySelectorAll('[data-iteminfo]').forEach(el => {
+                const info = el.parentElement.querySelector('.info');
 
-            if (info.innerHTML === '') return;
+                if (info.innerHTML === '') return;
 
-            const tip = document.createElement('div');
-            tip.classList.add('tooltip');
-            tip.innerHTML = info.innerHTML;
+                const tip = document.createElement('div');
+                tip.classList.add('tooltip');
+                tip.innerHTML = info.innerHTML;
 
-            el.appendChild(tip);
+                el.appendChild(tip);
 
-            el.addEventListener('mousemove', e => {
-                const gap = 15;
-                const margin = 8;
-                tip.style.maxHeight = `${Math.max(120, window.innerHeight - margin * 2)}px`;
-                tip.style.maxWidth = `${Math.max(160, window.innerWidth - margin * 2)}px`;
-                tip.style.overflowY = 'auto';
-                const width = tip.offsetWidth;
-                const height = tip.offsetHeight;
+                el.addEventListener('mousemove', e => {
+                    const gap = 15;
+                    const margin = 8;
+                    tip.style.maxHeight = `${Math.max(120, window.innerHeight - margin * 2)}px`;
+                    tip.style.maxWidth = `${Math.max(160, window.innerWidth - margin * 2)}px`;
+                    tip.style.overflowY = 'auto';
+                    const width = tip.offsetWidth;
+                    const height = tip.offsetHeight;
 
-                let left = el.hasAttribute('tip-left') ? e.clientX - width - gap : e.clientX + gap;
-                let top = el.hasAttribute('tip-top') ? e.clientY - height : e.clientY;
-                const maxLeft = Math.max(margin, window.innerWidth - width - margin);
-                const maxTop = Math.max(margin, window.innerHeight - height - margin);
+                    let left = el.hasAttribute('tip-left') ? e.clientX - width - gap : e.clientX + gap;
+                    let top = el.hasAttribute('tip-top') ? e.clientY - height : e.clientY;
+                    const maxLeft = Math.max(margin, window.innerWidth - width - margin);
+                    const maxTop = Math.max(margin, window.innerHeight - height - margin);
 
-                left = Math.min(Math.max(left, margin), maxLeft);
-                top = Math.min(Math.max(top, margin), maxTop);
+                    left = Math.min(Math.max(left, margin), maxLeft);
+                    top = Math.min(Math.max(top, margin), maxTop);
 
-                tip.style.left = `${left}px`;
-                tip.style.top = `${top}px`;
+                    tip.style.left = `${left}px`;
+                    tip.style.top = `${top}px`;
+                });
             });
         });
+    </script>
 
-        const switchBtn = document.getElementById('display-inventory-switch');
-        if (switchBtn) {
-            switchBtn.addEventListener('click', function () {
-                const current = this.dataset.type;
-                const stages = ['set'];
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const tabs = document.querySelectorAll('[data-inventory-tab]');
+            if (!tabs.length) return;
 
-                @if(config('global.server.version') !== 'vSRO')
-                    stages.push('job');
-                @endif
-                stages.push('avatar');
+            const showPanel = (type) => {
+                tabs.forEach((tab) => {
+                    const panelType = tab.dataset.inventoryTab;
+                    const active = panelType === type;
+                    const panel = document.getElementById('display-inventory-' + panelType);
 
-                const currentIndex = stages.indexOf(current);
-                const nextIndex = (currentIndex + 1) % stages.length;
-                const change = stages[nextIndex];
+                    tab.classList.toggle('active', active);
+                    tab.setAttribute('aria-pressed', active);
+                    panel?.classList.toggle(panelType === 'set' ? 'invisible' : 'd-none', !active);
+                });
+            };
 
-                const setPanel = document.getElementById('display-inventory-set');
+            tabs.forEach((tab) => tab.addEventListener('click', () => showPanel(tab.dataset.inventoryTab)));
+        });
+    </script>
 
-                if (current === 'set') {
-                    setPanel.classList.add('invisible');
-                } else {
-                    document.getElementById('display-inventory-' + current).classList.add('d-none');
-                }
-
-                if (change === 'set') {
-                    setPanel.classList.remove('invisible');
-                } else {
-                    document.getElementById('display-inventory-' + change).classList.remove('d-none');
-                }
-
-                this.dataset.type = change;
-            });
-        }
-    });
-</script>
-
-<script>
-    window.CHAR_VIEWER_DATA = {!! json_encode([
+    <script>
+        window.CHAR_VIEWER_DATA = {!! json_encode([
+        'zoom' => 1,
+        'avatarView' => false,
         'clientUrl' => '/SRO',
         'base' => $data->getChar3D,
         'refObjID' => (int) $data->RefObjID,
@@ -320,8 +316,8 @@
             ->values()
             ->all(),
     ]) !!};
-</script>
+    </script>
 
-<script type="module" src="{{ asset('js/char-viewer.js') }}"></script>
+    <script type="module" src="{{ asset('js/char-viewer.js') }}?v={{ filemtime(public_path('js/char-viewer.js')) }}"></script>
 @endpush
 

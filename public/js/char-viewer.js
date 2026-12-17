@@ -33,12 +33,12 @@ const HEAD_SLOT_IDS = [0, 1]; // hair, face
 
 // Hand mount bones of the character skeleton, by the .bsr attach kind (first one that exists is used).
 // Kind 7 = right hand is confirmed by how the sword sits. For kind 6 (left hand) 'L HandMid2' is at the
-// palm and 'L HandMid' on the forearm; shields are assumed to use the forearm one. Both unverified.
+// palm; shields declare 'Bip01 L Hand' in their .bsr, so using the forearm bone would flip them.
 const HAND_BONES = {
     7: ['Bip01 R HandMid', 'Bip01 R Hand'],
     6: ['Bip01 L HandMid2', 'Bip01 L Hand'],
 };
-const SHIELD_BONES = ['Bip01 L HandMid', 'Bip01 L Hand'];
+const SHIELD_BONES = ['Bip01 L Hand', 'Bip01 L HandMid'];
 
 // Database columns (AssocFileObj128, the base .bsr) omit the "res/" root folder:
 // "char\china\chinaman_warrior.bsr" lives at "<baseUrl>/res/char/china/chinaman_warrior.bsr".
@@ -149,7 +149,7 @@ function safeParseBms(buffer, options, path, warnings) {
  *
  * Material flag bit 0 is treated as "alpha cut-out" (hair has it, body does not).
  *
- * Returns { group, skeleton, parts, replacements, warnings, animation, update(deltaSeconds) }.
+ * Returns { group, skeleton, parts, replacements, warnings, animation, update(deltaSeconds), setOutfit(outfit) }.
  * Call update() every frame.
  */
 export async function loadCharacter({
@@ -367,41 +367,52 @@ export async function loadCharacter({
         if (avatarHatsOnly) return part.attachKind === 0;
         return true;
     });
-    itemParts = itemParts.filter((part) => !hiddenByAvatar.includes(part));
 
-    // Which base meshes does each item part cover?
-    const replacedNames = new Set();
+    // Keep both layers in the scene so the viewer can switch between equipment and avatar outfits.
+    for (const part of itemParts) {
+        part.outfits = part.layer === 'avatar'
+            ? ['avatar']
+            : hiddenByAvatar.includes(part) ? ['set'] : ['set', 'avatar'];
+    }
+
+    // Which base meshes does each item part cover, separately for each outfit?
+    const replacedByOutfit = { set: new Set(), avatar: new Set() };
     const replacements = hiddenByAvatar.map((part) => ({ item: part.name, rule: 'hidden: an avatar is worn', replaces: [] }));
-    for (const itemPart of itemParts) {
-        let targets = [];
-        let rule = 'none';
+    for (const mode of ['set', 'avatar']) {
+        for (const itemPart of itemParts) {
+            if (!itemPart.outfits.includes(mode)) continue;
+            let targets = [];
+            let rule = 'none';
 
-        if (itemPart.replaces) {
-            targets = baseParts.filter((part) => itemPart.replaces.includes(part.name));
-            rule = 'replaces option';
-        }
-        if (!itemPart.replaces && itemPart.method === 'replace' && !HAND_BONES[itemPart.attachKind]) {
-            targets = baseParts.filter((part) => part.slotIds.some((slotId) => itemPart.slotIds.includes(slotId)));
-            rule = 'attach slots';
-        }
-        if (!itemPart.replaces && itemPart.method === 'add' && !HAND_BONES[itemPart.attachKind]) {
-            rule = 'add (layered over the body)';
-        }
-        if (HAND_BONES[itemPart.attachKind]) {
-            rule = `held in the hand (attach kind ${itemPart.attachKind})`;
-        }
-        if (!itemPart.replaces && itemPart.method === null && !HAND_BONES[itemPart.attachKind]) {
-            const itemBones = itemPart.geometry.userData.boneNames;
-            const candidates = baseParts.filter((part) => itemBones.every((bone) => part.geometry.userData.boneNames.includes(bone)));
-            candidates.sort((a, b) => a.geometry.userData.boneNames.length - b.geometry.userData.boneNames.length);
-            targets = candidates.slice(0, 1);
-            rule = 'fewest-bones guess (no attach block)';
-        }
+            if (itemPart.replaces) {
+                targets = baseParts.filter((part) => itemPart.replaces.includes(part.name));
+                rule = 'replaces option';
+            }
+            if (!itemPart.replaces && itemPart.method === 'replace' && !HAND_BONES[itemPart.attachKind]) {
+                targets = baseParts.filter((part) => part.slotIds.some((slotId) => itemPart.slotIds.includes(slotId)));
+                rule = 'attach slots';
+            }
+            if (!itemPart.replaces && itemPart.method === 'add' && !HAND_BONES[itemPart.attachKind]) {
+                rule = 'add (layered over the body)';
+            }
+            if (HAND_BONES[itemPart.attachKind]) {
+                rule = `held in the hand (attach kind ${itemPart.attachKind})`;
+            }
+            if (!itemPart.replaces && itemPart.method === null && !HAND_BONES[itemPart.attachKind]) {
+                const itemBones = itemPart.geometry.userData.boneNames;
+                const candidates = baseParts.filter((part) => itemBones.every((bone) => part.geometry.userData.boneNames.includes(bone)));
+                candidates.sort((a, b) => a.geometry.userData.boneNames.length - b.geometry.userData.boneNames.length);
+                targets = candidates.slice(0, 1);
+                rule = 'fewest-bones guess (no attach block)';
+            }
 
-        for (const target of targets) {
-            replacedNames.add(target.name);
+            for (const target of targets) {
+                replacedByOutfit[mode].add(target.name);
+            }
+            if (mode === 'set') {
+                replacements.push({ item: itemPart.name, rule, replaces: targets.map((target) => target.name) });
+            }
         }
-        replacements.push({ item: itemPart.name, rule, replaces: targets.map((target) => target.name) });
     }
 
     // Animation: pick the .ban for the weapon group and stance.
@@ -469,7 +480,11 @@ export async function loadCharacter({
     // Materials and skinned meshes
     const textureCache = new Map();
     const parts = [];
-    for (const part of [...baseParts.filter((p) => !replacedNames.has(p.name)), ...itemParts]) {
+    for (const part of [...baseParts, ...itemParts]) {
+        if (!part.outfits) {
+            part.outfits = ['set', 'avatar'].filter((mode) => !replacedByOutfit[mode].has(part.name));
+            if (part.outfits.length === 0) continue;
+        }
         const materialName = part.geometry.userData.materialName;
         const known = materialsByName.get(materialName.toLowerCase());
 
@@ -542,7 +557,7 @@ export async function loadCharacter({
             }
             holder.add(heldMesh);
             skeletonData.boneByName.get(boneName).add(holder);
-            parts.push({ name: part.name, origin: part.origin, material: materialName, attachedTo: boneName, mesh: heldMesh, holder, layer: 'equipment', attachKind: part.attachKind, slot: part.slot, itemSkeleton: part.itemSkeleton });
+            parts.push({ name: part.name, origin: part.origin, material: materialName, attachedTo: boneName, mesh: heldMesh, holder, layer: 'equipment', attachKind: part.attachKind, slot: part.slot, itemSkeleton: part.itemSkeleton, outfits: part.outfits });
             continue;
         }
 
@@ -610,7 +625,7 @@ export async function loadCharacter({
                 }
                 holder.add(mounted);
                 skeletonData.boneByName.get(part.mountBone).add(holder);
-                parts.push({ name: part.name, origin: part.origin, material: materialName, attachedTo: part.mountBone, mesh: mounted, holder, layer: part.layer, attachKind: part.attachKind, slot: part.slot });
+                parts.push({ name: part.name, origin: part.origin, material: materialName, attachedTo: part.mountBone, mesh: mounted, holder, layer: part.layer, attachKind: part.attachKind, slot: part.slot, outfits: part.outfits });
                 warnings.push(`Mounted ${part.name} on ${part.mountBone} (its own skeleton is not the body skeleton)`);
                 return mounted;
             }
@@ -639,7 +654,7 @@ export async function loadCharacter({
             group.add(mesh);
         }
 
-        parts.push({ name: part.name, origin: part.origin, material: materialName, attachedTo: part.attachedTo ?? null, mesh, holder, layer: part.layer, slot: part.slot });
+        parts.push({ name: part.name, origin: part.origin, material: materialName, attachedTo: part.attachedTo ?? null, mesh, holder, layer: part.layer, slot: part.slot, outfits: part.outfits });
     }
 
     return {
@@ -651,6 +666,13 @@ export async function loadCharacter({
         animation,
         update(deltaSeconds) {
             mixer?.update(deltaSeconds);
+        },
+        setOutfit(mode) {
+            const selected = mode === 'avatar' ? 'avatar' : 'set';
+            for (const part of parts) {
+                part.mesh.visible = part.outfits.includes(selected);
+            }
+            return selected;
         },
     };
 }
@@ -672,7 +694,10 @@ export async function loadCharacter({
  *     equipment: [ { slot: 3, bsr: '<item .bsr path>', code: 'ITEM_EU_...', level: 8 }, ... ],
  *     weaponEffect: 'system_enchant_b_01.efp',         // optional override of the +N .efp row
  *     avatar:    [ { slot: 0, bsr: '<item .bsr path>' }, ... ],
- *     aniGroup: 'twohand_sword'                        // optional override, see below
+ *     aniGroup: 'twohand_sword',                       // optional override, see below
+ *     outfit: 'set',                                   // 'set' (default) or 'avatar'
+ *     avatarView: false,                               // true = always show avatar; false = tabs switch set/avatar
+ *     zoom: 1                                          // > 1 zooms in, < 1 zooms out
  *   }
  * clientUrl covers every asset folder: <clientUrl>/Data (meshes, textures), <clientUrl>/Particles
  * (system/*.efp, textures/*.ddj) and <clientUrl>/Media/resinfo (the item effect tables).
@@ -689,6 +714,9 @@ export async function loadCharacter({
  *   data-particles     "false" to turn off only the .efp particle effects
  *   data-glow-type     item type row of the glow table, overriding the item's itemoption.txt row
  *   data-pose          only without an animation: "relaxed" (default, arms lowered) or "t"
+ *   data-outfit        "set" (default) or "avatar": initial outfit when avatarView is false
+ *   data-avatar-view   "false" (default) switches outfits with tabs; "true" always shows avatar
+ *   data-zoom          zoom factor (default 1): > 1 zooms in, < 1 zooms out
  *
  * The canvas gets data-state = loading | ready | error (style it from CSS) and fires
  * 'charviewer:ready' / 'charviewer:error' events (they bubble, so listen on document).
@@ -822,6 +850,7 @@ async function mountViewer(canvas) {
     canvas.setAttribute('aria-busy', 'true');
 
     const loading = document.createElement('div');
+    loading.id = 'char-viewer-loading';
     loading.className = 'position-absolute top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center z-3 pe-none';
     loading.setAttribute('role', 'status');
     loading.setAttribute('aria-label', 'Loading 3D character view');
@@ -883,6 +912,14 @@ async function mountViewer(canvas) {
             aniGroup = animationGroupsFor(source, weapon);
         }
 
+        const avatarView = String(canvas.dataset.avatarView ?? source.avatarView ?? false) === 'true';
+        const initialOutfit = avatarView
+            ? 'avatar'
+            : ((canvas.dataset.outfit ?? source.outfit) === 'avatar' ? 'avatar' : 'set');
+        canvas.dataset.outfit = initialOutfit;
+        const rawZoom = Number.parseFloat(canvas.dataset.zoom ?? source.zoom ?? 1);
+        const zoom = Number.isFinite(rawZoom) && rawZoom > 0 ? Math.min(rawZoom, 4) : 1;
+
         const character = await loadCharacter({
             baseUrl: assetsUrl,
             bsrPath: baseBsr,
@@ -892,6 +929,25 @@ async function mountViewer(canvas) {
             stance: canvas.dataset.stance ?? 'auto',
             animate: canvas.dataset.animate !== 'false',
         });
+        const applyDesiredOutfit = () => character.setOutfit(
+            avatarView ? 'avatar' : (canvas.dataset.outfit === 'avatar' ? 'avatar' : 'set')
+        );
+        applyDesiredOutfit();
+
+        // Keep the 3D outfit in sync with inventory tabs without coupling the tab script to the viewer.
+        const onInventoryClick = (event) => {
+            const tab = event.target.closest?.('[data-inventory-tab], #btn-inventory-avatar, #btn-inventory-job, #btn-inventory-inventory');
+            if (!tab) return;
+            if (avatarView) return;
+            const mode = tab.dataset.inventoryTab
+                ? (tab.dataset.inventoryTab === 'avatar' ? 'avatar' : 'set')
+                : (tab.id === 'btn-inventory-avatar' ? 'avatar' : 'set');
+            canvas.dataset.outfit = mode;
+            canvas.charViewer?.setOutfit(mode);
+        };
+        document.addEventListener('click', onInventoryClick);
+        cleanups.push(() => document.removeEventListener('click', onInventoryClick));
+
         for (const warning of character.warnings) {
             console.warn(`[char-viewer] ${warning}`);
         }
@@ -958,6 +1014,8 @@ async function mountViewer(canvas) {
             }
         }
 
+        applyDesiredOutfit();
+
         // Frame 0 of the animation is applied first so the pose is where it will be.
         character.update(0);
         character.group.updateMatrixWorld(true);
@@ -966,6 +1024,7 @@ async function mountViewer(canvas) {
         const frameBox = new THREE.Box3();
         const allBox = new THREE.Box3();
         for (const part of character.parts) {
+            if (!part.mesh.visible) continue;
             allBox.expandByObject(part.mesh);
             if (part.slot !== WEAPON_SLOT && part.slot !== SHIELD_SLOT) {
                 frameBox.expandByObject(part.mesh);
@@ -1011,7 +1070,8 @@ async function mountViewer(canvas) {
             const distanceForHeight = (size.y / 2) / Math.tan(halfFov);
             // max(x, z) keeps the body inside the frame at any rotation angle.
             const distanceForWidth = (Math.max(size.x, size.z) / 2) / (Math.tan(halfFov) * camera.aspect);
-            const distance = Math.max(distanceForHeight, distanceForWidth) * 1.05;
+            const fitDistance = Math.max(distanceForHeight, distanceForWidth) * 1.3;
+            const distance = fitDistance / zoom;
             camera.position.set(center.x, center.y, center.z + distance);
             camera.near = distance / 50;
             camera.far = distance * 10;
@@ -1054,6 +1114,11 @@ async function mountViewer(canvas) {
             camera,
             controls,
             effects: itemEffects,
+            setOutfit(mode) {
+                const selected = avatarView ? 'avatar' : (mode === 'avatar' ? 'avatar' : 'set');
+                canvas.dataset.outfit = selected;
+                return character.setOutfit(selected);
+            },
             dispose() {
                 cancelAnimationFrame(frameId);
                 for (const effect of itemEffects) effect.dispose();
@@ -1075,13 +1140,13 @@ async function mountViewer(canvas) {
         canvas.dataset.state = 'ready';
         canvas.setAttribute('aria-busy', 'false');
         canvas.dispatchEvent(new CustomEvent('charviewer:ready', { bubbles: true, detail: {
-            parts: character.parts.map((part) => part.name),
-            animation: character.animation,
-            aniGroup,
-            glow: itemEffects.find((effect) => effect.row)?.row ?? null,
-            effects: itemEffects.map((effect) => ({ row: effect.row, files: effect.particleFiles })),
-            warnings: character.warnings,
-        } }));
+                parts: character.parts.map((part) => part.name),
+                animation: character.animation,
+                aniGroup,
+                glow: itemEffects.find((effect) => effect.row)?.row ?? null,
+                effects: itemEffects.map((effect) => ({ row: effect.row, files: effect.particleFiles })),
+                warnings: character.warnings,
+            } }));
 
     } catch (error) {
         console.error('[char-viewer]', error);
