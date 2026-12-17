@@ -175,6 +175,7 @@ class SettingsServiceProvider extends ServiceProvider
             return;
         }
 
+        $vote = array_replace_recursive(config('vote', []), $vote);
         $hasEnabledSite = false;
 
         foreach ($vote as $site) {

@@ -8,7 +8,6 @@ use App\Models\User;
 use App\Models\Vote;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 class VoteService
 {
@@ -18,9 +17,9 @@ class VoteService
         // Only the TrustProxies-resolved IP; CF-Connecting-IP is client-spoofable.
         $remoteIp = $request->ip() ?? '0.0.0.0';
 
-        $allowedIps = array_map('trim', explode(',', $config['ip']));
+        $allowedIps = array_map('trim', explode(',', (string) ($config['ip'] ?? '')));
         if (! in_array($remoteIp, $allowedIps, true)) {
-            Error::log(['subject' => $config['route'].' postback', 'message' => 'Unauthorized IP: '.$remoteIp.' | Allowed IPs: '.$config['ip'], 'ip' => $remoteIp]);
+            Error::log(['subject' => $config['route'].' postback', 'message' => 'Unauthorized IP: '.$remoteIp.' | Allowed IPs: '.($config['ip'] ?? ''), 'ip' => $remoteIp]);
 
             return response("Unauthorized IP: {$remoteIp}", 401);
         }
@@ -32,32 +31,44 @@ class VoteService
             return response('Missing user ID', 400);
         }
 
-        $user = User::where('jid', (int) $jid)->first();
+        $jid = (int) $jid;
+        $user = User::where('jid', $jid)->first();
         if (! $user) {
-            Error::log(['subject' => $config['route'].' postback', 'message' => 'User not found. User ID: '.$jid.' | IP: '.$remoteIp, 'jid' => (int) $jid, 'ip' => $remoteIp]);
+            Error::log(['subject' => $config['route'].' postback', 'message' => 'User not found. User ID: '.$jid.' | IP: '.$remoteIp, 'jid' => $jid, 'ip' => $remoteIp]);
 
             return response('User not found', 200);
         }
 
-        // Pre-check the cooldown so the transaction only wraps the writes.
-        $timeout = $config['timeout'] ?? 12;
+        $tbUser = $user->tbUser;
+        if (! $tbUser) {
+            Error::log(['subject' => $config['route'].' postback', 'message' => 'Game account not found for user JID '.$user->jid.' | Site: '.$config['route'].' | IP: '.$remoteIp, 'jid' => $user->jid, 'ip' => $remoteIp]);
+
+            return response('Game account not found.', 200);
+        }
+
+        $timeout = max(1, (int) ($config['timeout'] ?? 12));
         $rewardAmount = $config['reward'] ?? 0;
         $now = Carbon::now();
 
-        $voteLog = Vote::where('jid', $jid)->where('site', $config['route'])->first();
-        if ($voteLog && $voteLog->expire && $now->lessThan(Carbon::parse($voteLog->expire))) {
+        $voteLog = Vote::where('jid', $user->jid)->where('site', $config['route'])->first();
+        if ($voteLog && $voteLog->expire && $now->lessThan($voteLog->expire)) {
             Error::log(['subject' => $config['route'].' postback', 'message' => 'Cooldown active | User ID: '.$user->jid.' | Site: '.$config['route'].' | Expire: '.$voteLog->expire.' | IP: '.$remoteIp, 'jid' => $user->jid, 'ip' => $remoteIp]);
 
             return response('Cooldown active until '.$voteLog->expire, 200);
         }
 
         try {
-            DB::transaction(function () use ($user, $rewardAmount, $config, $jid, $remoteIp, $timeout, $now) {
-                TbUser::updateSilk($user->tbUser?->JID, $config['type'] ?? 0, $rewardAmount);
+            $vote = Vote::updateOrCreate(
+                ['jid' => $user->jid, 'site' => $config['route']],
+                ['ip' => $remoteIp, 'expire' => $now->copy()->addHours($timeout)]
+            );
 
-                Vote::updateOrCreate(['jid' => $jid, 'site' => $config['route']], ['ip' => $remoteIp, 'expire' => $now->copy()->addHours($timeout)]);
-            });
+            TbUser::updateSilk($tbUser->JID, $config['type'] ?? 0, $rewardAmount);
         } catch (\Throwable $e) {
+            if (isset($vote)) {
+                $vote->update(['expire' => null]);
+            }
+
             Error::log(['subject' => $config['route'].' postback', 'message' => 'Failed to complete vote: '.$e->getMessage().' | User ID: '.$user->jid.' | Site: '.$config['route'].' | Reward: '.$rewardAmount.' | IP: '.$remoteIp, 'jid' => $user->jid, 'ip' => $remoteIp]);
 
             throw $e;
@@ -72,9 +83,9 @@ class VoteService
         // Only the TrustProxies-resolved IP; CF-Connecting-IP is client-spoofable.
         $remoteIp = $request->ip() ?? '0.0.0.0';
 
-        $allowedIps = array_map('trim', explode(',', $config['ip']));
+        $allowedIps = array_map('trim', explode(',', (string) ($config['ip'] ?? '')));
         if (! in_array($remoteIp, $allowedIps, true)) {
-            Error::log(['subject' => $config['route'].' postback', 'message' => 'Unauthorized IP: '.$remoteIp.' | Allowed IPs: '.$config['ip'], 'ip' => $remoteIp]);
+            Error::log(['subject' => $config['route'].' postback', 'message' => 'Unauthorized IP: '.$remoteIp.' | Allowed IPs: '.($config['ip'] ?? ''), 'ip' => $remoteIp]);
 
             return response("Unauthorized IP: {$remoteIp}", 401);
         }
@@ -92,32 +103,44 @@ class VoteService
             return response($request->input('Reason') ?? 'Vote not successful', 200);
         }
 
-        $user = User::where('jid', (int) $jid)->first();
+        $jid = (int) $jid;
+        $user = User::where('jid', $jid)->first();
         if (! $user) {
-            Error::log(['subject' => $config['route'].' postback', 'message' => 'User not found. User ID: '.$jid.' | IP: '.$remoteIp, 'jid' => (int) $jid, 'ip' => $remoteIp]);
+            Error::log(['subject' => $config['route'].' postback', 'message' => 'User not found. User ID: '.$jid.' | IP: '.$remoteIp, 'jid' => $jid, 'ip' => $remoteIp]);
 
             return response('User not found', 200);
         }
 
-        // Pre-check the cooldown so the transaction only wraps the writes.
-        $timeout = $config['timeout'] ?? 12;
+        $tbUser = $user->tbUser;
+        if (! $tbUser) {
+            Error::log(['subject' => $config['route'].' postback', 'message' => 'Game account not found for user JID '.$user->jid.' | Site: '.$config['route'].' | IP: '.$remoteIp, 'jid' => $user->jid, 'ip' => $remoteIp]);
+
+            return response('Game account not found.', 200);
+        }
+
+        $timeout = max(1, (int) ($config['timeout'] ?? 12));
         $rewardAmount = $config['reward'] ?? 0;
         $now = Carbon::now();
 
-        $voteLog = Vote::where('jid', $jid)->where('site', $config['route'])->first();
-        if ($voteLog && $voteLog->expire && $now->lessThan(Carbon::parse($voteLog->expire))) {
+        $voteLog = Vote::where('jid', $user->jid)->where('site', $config['route'])->first();
+        if ($voteLog && $voteLog->expire && $now->lessThan($voteLog->expire)) {
             Error::log(['subject' => $config['route'].' postback', 'message' => 'Cooldown active | User ID: '.$user->jid.' | Site: '.$config['route'].' | Expire: '.$voteLog->expire.' | IP: '.$remoteIp, 'jid' => $user->jid, 'ip' => $remoteIp]);
 
             return response('Cooldown active until '.$voteLog->expire, 200);
         }
 
         try {
-            DB::transaction(function () use ($user, $rewardAmount, $config, $jid, $remoteIp, $timeout, $now) {
-                TbUser::updateSilk($user->tbUser?->JID, $config['type'] ?? 0, $rewardAmount);
+            $vote = Vote::updateOrCreate(
+                ['jid' => $user->jid, 'site' => $config['route']],
+                ['ip' => $remoteIp, 'expire' => $now->copy()->addHours($timeout)]
+            );
 
-                Vote::updateOrCreate(['jid' => $jid, 'site' => $config['route']], ['ip' => $remoteIp, 'expire' => $now->copy()->addHours($timeout)]);
-            });
+            TbUser::updateSilk($tbUser->JID, $config['type'] ?? 0, $rewardAmount);
         } catch (\Throwable $e) {
+            if (isset($vote)) {
+                $vote->update(['expire' => null]);
+            }
+
             Error::log(['subject' => $config['route'].' postback', 'message' => 'Failed to complete vote: '.$e->getMessage().' | User ID: '.$user->jid.' | Site: '.$config['route'].' | Reward: '.$rewardAmount.' | IP: '.$remoteIp, 'jid' => $user->jid, 'ip' => $remoteIp]);
 
             throw $e;
@@ -132,9 +155,9 @@ class VoteService
         // Only the TrustProxies-resolved IP; CF-Connecting-IP is client-spoofable.
         $remoteIp = $request->ip() ?? '0.0.0.0';
 
-        $allowedIps = array_map('trim', explode(',', $config['ip']));
+        $allowedIps = array_map('trim', explode(',', (string) ($config['ip'] ?? '')));
         if (! in_array($remoteIp, $allowedIps, true)) {
-            Error::log(['subject' => $config['route'].' postback', 'message' => 'Unauthorized IP: '.$remoteIp.' | Allowed IPs: '.$config['ip'], 'ip' => $remoteIp]);
+            Error::log(['subject' => $config['route'].' postback', 'message' => 'Unauthorized IP: '.$remoteIp.' | Allowed IPs: '.($config['ip'] ?? ''), 'ip' => $remoteIp]);
 
             return response("Unauthorized IP: {$remoteIp}", 401);
         }
@@ -146,32 +169,44 @@ class VoteService
             return response('Missing user ID', 400);
         }
 
-        $user = User::where('jid', (int) $jid)->first();
+        $jid = (int) $jid;
+        $user = User::where('jid', $jid)->first();
         if (! $user) {
-            Error::log(['subject' => $config['route'].' postback', 'message' => 'User not found. User ID: '.$jid.' | IP: '.$remoteIp, 'jid' => (int) $jid, 'ip' => $remoteIp]);
+            Error::log(['subject' => $config['route'].' postback', 'message' => 'User not found. User ID: '.$jid.' | IP: '.$remoteIp, 'jid' => $jid, 'ip' => $remoteIp]);
 
             return response('User not found', 200);
         }
 
-        // Pre-check the cooldown so the transaction only wraps the writes.
-        $timeout = $config['timeout'] ?? 12;
+        $tbUser = $user->tbUser;
+        if (! $tbUser) {
+            Error::log(['subject' => $config['route'].' postback', 'message' => 'Game account not found for user JID '.$user->jid.' | Site: '.$config['route'].' | IP: '.$remoteIp, 'jid' => $user->jid, 'ip' => $remoteIp]);
+
+            return response('Game account not found.', 200);
+        }
+
+        $timeout = max(1, (int) ($config['timeout'] ?? 12));
         $rewardAmount = $config['reward'] ?? 0;
         $now = Carbon::now();
 
-        $voteLog = Vote::where('jid', $jid)->where('site', $config['route'])->first();
-        if ($voteLog && $voteLog->expire && $now->lessThan(Carbon::parse($voteLog->expire))) {
+        $voteLog = Vote::where('jid', $user->jid)->where('site', $config['route'])->first();
+        if ($voteLog && $voteLog->expire && $now->lessThan($voteLog->expire)) {
             Error::log(['subject' => $config['route'].' postback', 'message' => 'Cooldown active | User ID: '.$user->jid.' | Site: '.$config['route'].' | Expire: '.$voteLog->expire.' | IP: '.$remoteIp, 'jid' => $user->jid, 'ip' => $remoteIp]);
 
             return response('Cooldown active until '.$voteLog->expire, 200);
         }
 
         try {
-            DB::transaction(function () use ($user, $rewardAmount, $config, $jid, $remoteIp, $timeout, $now) {
-                TbUser::updateSilk($user->tbUser?->JID, $config['type'] ?? 0, $rewardAmount);
+            $vote = Vote::updateOrCreate(
+                ['jid' => $user->jid, 'site' => $config['route']],
+                ['ip' => $remoteIp, 'expire' => $now->copy()->addHours($timeout)]
+            );
 
-                Vote::updateOrCreate(['jid' => $jid, 'site' => $config['route']], ['ip' => $remoteIp, 'expire' => $now->copy()->addHours($timeout)]);
-            });
+            TbUser::updateSilk($tbUser->JID, $config['type'] ?? 0, $rewardAmount);
         } catch (\Throwable $e) {
+            if (isset($vote)) {
+                $vote->update(['expire' => null]);
+            }
+
             Error::log(['subject' => $config['route'].' postback', 'message' => 'Failed to complete vote: '.$e->getMessage().' | User ID: '.$user->jid.' | Site: '.$config['route'].' | Reward: '.$rewardAmount.' | IP: '.$remoteIp, 'jid' => $user->jid, 'ip' => $remoteIp]);
 
             throw $e;
@@ -186,9 +221,9 @@ class VoteService
         // Only the TrustProxies-resolved IP; CF-Connecting-IP is client-spoofable.
         $remoteIp = $request->ip() ?? '0.0.0.0';
 
-        $allowedIps = array_map('trim', explode(',', $config['ip']));
+        $allowedIps = array_map('trim', explode(',', (string) ($config['ip'] ?? '')));
         if (! in_array($remoteIp, $allowedIps, true)) {
-            Error::log(['subject' => $config['route'].' postback', 'message' => 'Unauthorized IP: '.$remoteIp.' | Allowed IPs: '.$config['ip'], 'ip' => $remoteIp]);
+            Error::log(['subject' => $config['route'].' postback', 'message' => 'Unauthorized IP: '.$remoteIp.' | Allowed IPs: '.($config['ip'] ?? ''), 'ip' => $remoteIp]);
 
             return response("Unauthorized IP: {$remoteIp}", 401);
         }
@@ -200,32 +235,44 @@ class VoteService
             return response('Missing user ID', 400);
         }
 
-        $user = User::where('jid', (int) $jid)->first();
+        $jid = (int) $jid;
+        $user = User::where('jid', $jid)->first();
         if (! $user) {
-            Error::log(['subject' => $config['route'].' postback', 'message' => 'User not found. User ID: '.$jid.' | IP: '.$remoteIp, 'jid' => (int) $jid, 'ip' => $remoteIp]);
+            Error::log(['subject' => $config['route'].' postback', 'message' => 'User not found. User ID: '.$jid.' | IP: '.$remoteIp, 'jid' => $jid, 'ip' => $remoteIp]);
 
             return response('User not found', 200);
         }
 
-        // Pre-check the cooldown so the transaction only wraps the writes.
-        $timeout = $config['timeout'] ?? 12;
+        $tbUser = $user->tbUser;
+        if (! $tbUser) {
+            Error::log(['subject' => $config['route'].' postback', 'message' => 'Game account not found for user JID '.$user->jid.' | Site: '.$config['route'].' | IP: '.$remoteIp, 'jid' => $user->jid, 'ip' => $remoteIp]);
+
+            return response('Game account not found.', 200);
+        }
+
+        $timeout = max(1, (int) ($config['timeout'] ?? 12));
         $rewardAmount = $config['reward'] ?? 0;
         $now = Carbon::now();
 
-        $voteLog = Vote::where('jid', $jid)->where('site', $config['route'])->first();
-        if ($voteLog && $voteLog->expire && $now->lessThan(Carbon::parse($voteLog->expire))) {
+        $voteLog = Vote::where('jid', $user->jid)->where('site', $config['route'])->first();
+        if ($voteLog && $voteLog->expire && $now->lessThan($voteLog->expire)) {
             Error::log(['subject' => $config['route'].' postback', 'message' => 'Cooldown active | User ID: '.$user->jid.' | Site: '.$config['route'].' | Expire: '.$voteLog->expire.' | IP: '.$remoteIp, 'jid' => $user->jid, 'ip' => $remoteIp]);
 
             return response('Cooldown active until '.$voteLog->expire, 200);
         }
 
         try {
-            DB::transaction(function () use ($user, $rewardAmount, $config, $jid, $remoteIp, $timeout, $now) {
-                TbUser::updateSilk($user->tbUser?->JID, $config['type'] ?? 0, $rewardAmount);
+            $vote = Vote::updateOrCreate(
+                ['jid' => $user->jid, 'site' => $config['route']],
+                ['ip' => $remoteIp, 'expire' => $now->copy()->addHours($timeout)]
+            );
 
-                Vote::updateOrCreate(['jid' => $jid, 'site' => $config['route']], ['ip' => $remoteIp, 'expire' => $now->copy()->addHours($timeout)]);
-            });
+            TbUser::updateSilk($tbUser->JID, $config['type'] ?? 0, $rewardAmount);
         } catch (\Throwable $e) {
+            if (isset($vote)) {
+                $vote->update(['expire' => null]);
+            }
+
             Error::log(['subject' => $config['route'].' postback', 'message' => 'Failed to complete vote: '.$e->getMessage().' | User ID: '.$user->jid.' | Site: '.$config['route'].' | Reward: '.$rewardAmount.' | IP: '.$remoteIp, 'jid' => $user->jid, 'ip' => $remoteIp]);
 
             throw $e;
@@ -240,9 +287,9 @@ class VoteService
         // Only the TrustProxies-resolved IP; CF-Connecting-IP is client-spoofable.
         $remoteIp = $request->ip() ?? '0.0.0.0';
 
-        $allowedIps = array_map('trim', explode(',', $config['ip']));
+        $allowedIps = array_map('trim', explode(',', (string) ($config['ip'] ?? '')));
         if (! in_array($remoteIp, $allowedIps, true)) {
-            Error::log(['subject' => $config['route'].' postback', 'message' => 'Unauthorized IP: '.$remoteIp.' | Allowed IPs: '.$config['ip'], 'ip' => $remoteIp]);
+            Error::log(['subject' => $config['route'].' postback', 'message' => 'Unauthorized IP: '.$remoteIp.' | Allowed IPs: '.($config['ip'] ?? ''), 'ip' => $remoteIp]);
 
             return response("Unauthorized IP: {$remoteIp}", 401);
         }
@@ -260,32 +307,44 @@ class VoteService
             return response("User $jid voted already today!", 200);
         }
 
-        $user = User::where('jid', (int) $jid)->first();
+        $jid = (int) $jid;
+        $user = User::where('jid', $jid)->first();
         if (! $user) {
-            Error::log(['subject' => $config['route'].' postback', 'message' => 'User not found. User ID: '.$jid.' | IP: '.$remoteIp, 'jid' => (int) $jid, 'ip' => $remoteIp]);
+            Error::log(['subject' => $config['route'].' postback', 'message' => 'User not found. User ID: '.$jid.' | IP: '.$remoteIp, 'jid' => $jid, 'ip' => $remoteIp]);
 
             return response('User not found', 200);
         }
 
-        // Pre-check the cooldown so the transaction only wraps the writes.
-        $timeout = $config['timeout'] ?? 12;
+        $tbUser = $user->tbUser;
+        if (! $tbUser) {
+            Error::log(['subject' => $config['route'].' postback', 'message' => 'Game account not found for user JID '.$user->jid.' | Site: '.$config['route'].' | IP: '.$remoteIp, 'jid' => $user->jid, 'ip' => $remoteIp]);
+
+            return response('Game account not found.', 200);
+        }
+
+        $timeout = max(1, (int) ($config['timeout'] ?? 12));
         $rewardAmount = $config['reward'] ?? 0;
         $now = Carbon::now();
 
-        $voteLog = Vote::where('jid', $jid)->where('site', $config['route'])->first();
-        if ($voteLog && $voteLog->expire && $now->lessThan(Carbon::parse($voteLog->expire))) {
+        $voteLog = Vote::where('jid', $user->jid)->where('site', $config['route'])->first();
+        if ($voteLog && $voteLog->expire && $now->lessThan($voteLog->expire)) {
             Error::log(['subject' => $config['route'].' postback', 'message' => 'Cooldown active | User ID: '.$user->jid.' | Site: '.$config['route'].' | Expire: '.$voteLog->expire.' | IP: '.$remoteIp, 'jid' => $user->jid, 'ip' => $remoteIp]);
 
             return response('Cooldown active until '.$voteLog->expire, 200);
         }
 
         try {
-            DB::transaction(function () use ($user, $rewardAmount, $config, $jid, $remoteIp, $timeout, $now) {
-                TbUser::updateSilk($user->tbUser?->JID, $config['type'] ?? 0, $rewardAmount);
+            $vote = Vote::updateOrCreate(
+                ['jid' => $user->jid, 'site' => $config['route']],
+                ['ip' => $remoteIp, 'expire' => $now->copy()->addHours($timeout)]
+            );
 
-                Vote::updateOrCreate(['jid' => $jid, 'site' => $config['route']], ['ip' => $remoteIp, 'expire' => $now->copy()->addHours($timeout)]);
-            });
+            TbUser::updateSilk($tbUser->JID, $config['type'] ?? 0, $rewardAmount);
         } catch (\Throwable $e) {
+            if (isset($vote)) {
+                $vote->update(['expire' => null]);
+            }
+
             Error::log(['subject' => $config['route'].' postback', 'message' => 'Failed to complete vote: '.$e->getMessage().' | User ID: '.$user->jid.' | Site: '.$config['route'].' | Reward: '.$rewardAmount.' | IP: '.$remoteIp, 'jid' => $user->jid, 'ip' => $remoteIp]);
 
             throw $e;
@@ -300,9 +359,9 @@ class VoteService
         // Only the TrustProxies-resolved IP; CF-Connecting-IP is client-spoofable.
         $remoteIp = $request->ip() ?? '0.0.0.0';
 
-        $allowedIps = array_map('trim', explode(',', $config['ip']));
+        $allowedIps = array_map('trim', explode(',', (string) ($config['ip'] ?? '')));
         if (! in_array($remoteIp, $allowedIps, true)) {
-            Error::log(['subject' => $config['route'].' postback', 'message' => 'Unauthorized IP: '.$remoteIp.' | Allowed IPs: '.$config['ip'], 'ip' => $remoteIp]);
+            Error::log(['subject' => $config['route'].' postback', 'message' => 'Unauthorized IP: '.$remoteIp.' | Allowed IPs: '.($config['ip'] ?? ''), 'ip' => $remoteIp]);
 
             return response("Unauthorized IP: {$remoteIp}", 401);
         }
@@ -314,32 +373,44 @@ class VoteService
             return response('Missing user ID', 400);
         }
 
-        $user = User::where('jid', (int) $jid)->first();
+        $jid = (int) $jid;
+        $user = User::where('jid', $jid)->first();
         if (! $user) {
-            Error::log(['subject' => $config['route'].' postback', 'message' => 'User not found. User ID: '.$jid.' | IP: '.$remoteIp, 'jid' => (int) $jid, 'ip' => $remoteIp]);
+            Error::log(['subject' => $config['route'].' postback', 'message' => 'User not found. User ID: '.$jid.' | IP: '.$remoteIp, 'jid' => $jid, 'ip' => $remoteIp]);
 
             return response('User not found', 200);
         }
 
-        // Pre-check the cooldown so the transaction only wraps the writes.
-        $timeout = $config['timeout'] ?? 12;
+        $tbUser = $user->tbUser;
+        if (! $tbUser) {
+            Error::log(['subject' => $config['route'].' postback', 'message' => 'Game account not found for user JID '.$user->jid.' | Site: '.$config['route'].' | IP: '.$remoteIp, 'jid' => $user->jid, 'ip' => $remoteIp]);
+
+            return response('Game account not found.', 200);
+        }
+
+        $timeout = max(1, (int) ($config['timeout'] ?? 12));
         $rewardAmount = $config['reward'] ?? 0;
         $now = Carbon::now();
 
-        $voteLog = Vote::where('jid', $jid)->where('site', $config['route'])->first();
-        if ($voteLog && $voteLog->expire && $now->lessThan(Carbon::parse($voteLog->expire))) {
+        $voteLog = Vote::where('jid', $user->jid)->where('site', $config['route'])->first();
+        if ($voteLog && $voteLog->expire && $now->lessThan($voteLog->expire)) {
             Error::log(['subject' => $config['route'].' postback', 'message' => 'Cooldown active | User ID: '.$user->jid.' | Site: '.$config['route'].' | Expire: '.$voteLog->expire.' | IP: '.$remoteIp, 'jid' => $user->jid, 'ip' => $remoteIp]);
 
             return response('Cooldown active until '.$voteLog->expire, 200);
         }
 
         try {
-            DB::transaction(function () use ($user, $rewardAmount, $config, $jid, $remoteIp, $timeout, $now) {
-                TbUser::updateSilk($user->tbUser?->JID, $config['type'] ?? 0, $rewardAmount);
+            $vote = Vote::updateOrCreate(
+                ['jid' => $user->jid, 'site' => $config['route']],
+                ['ip' => $remoteIp, 'expire' => $now->copy()->addHours($timeout)]
+            );
 
-                Vote::updateOrCreate(['jid' => $jid, 'site' => $config['route']], ['ip' => $remoteIp, 'expire' => $now->copy()->addHours($timeout)]);
-            });
+            TbUser::updateSilk($tbUser->JID, $config['type'] ?? 0, $rewardAmount);
         } catch (\Throwable $e) {
+            if (isset($vote)) {
+                $vote->update(['expire' => null]);
+            }
+
             Error::log(['subject' => $config['route'].' postback', 'message' => 'Failed to complete vote: '.$e->getMessage().' | User ID: '.$user->jid.' | Site: '.$config['route'].' | Reward: '.$rewardAmount.' | IP: '.$remoteIp, 'jid' => $user->jid, 'ip' => $remoteIp]);
 
             throw $e;
@@ -354,9 +425,9 @@ class VoteService
         // Only the TrustProxies-resolved IP; CF-Connecting-IP is client-spoofable.
         $remoteIp = $request->ip() ?? '0.0.0.0';
 
-        $allowedIps = array_map('trim', explode(',', $config['ip']));
+        $allowedIps = array_map('trim', explode(',', (string) ($config['ip'] ?? '')));
         if (! in_array($remoteIp, $allowedIps, true)) {
-            Error::log(['subject' => $config['route'].' postback', 'message' => 'Unauthorized IP: '.$remoteIp.' | Allowed IPs: '.$config['ip'], 'ip' => $remoteIp]);
+            Error::log(['subject' => $config['route'].' postback', 'message' => 'Unauthorized IP: '.$remoteIp.' | Allowed IPs: '.($config['ip'] ?? ''), 'ip' => $remoteIp]);
 
             return response("Unauthorized IP: {$remoteIp}", 401);
         }
@@ -368,32 +439,44 @@ class VoteService
             return response('Missing user ID', 400);
         }
 
-        $user = User::where('jid', (int) $jid)->first();
+        $jid = (int) $jid;
+        $user = User::where('jid', $jid)->first();
         if (! $user) {
-            Error::log(['subject' => $config['route'].' postback', 'message' => 'User not found. User ID: '.$jid.' | IP: '.$remoteIp, 'jid' => (int) $jid, 'ip' => $remoteIp]);
+            Error::log(['subject' => $config['route'].' postback', 'message' => 'User not found. User ID: '.$jid.' | IP: '.$remoteIp, 'jid' => $jid, 'ip' => $remoteIp]);
 
             return response('User not found', 200);
         }
 
-        // Pre-check the cooldown so the transaction only wraps the writes.
-        $timeout = $config['timeout'] ?? 12;
+        $tbUser = $user->tbUser;
+        if (! $tbUser) {
+            Error::log(['subject' => $config['route'].' postback', 'message' => 'Game account not found for user JID '.$user->jid.' | Site: '.$config['route'].' | IP: '.$remoteIp, 'jid' => $user->jid, 'ip' => $remoteIp]);
+
+            return response('Game account not found.', 200);
+        }
+
+        $timeout = max(1, (int) ($config['timeout'] ?? 12));
         $rewardAmount = $config['reward'] ?? 0;
         $now = Carbon::now();
 
-        $voteLog = Vote::where('jid', $jid)->where('site', $config['route'])->first();
-        if ($voteLog && $voteLog->expire && $now->lessThan(Carbon::parse($voteLog->expire))) {
+        $voteLog = Vote::where('jid', $user->jid)->where('site', $config['route'])->first();
+        if ($voteLog && $voteLog->expire && $now->lessThan($voteLog->expire)) {
             Error::log(['subject' => $config['route'].' postback', 'message' => 'Cooldown active | User ID: '.$user->jid.' | Site: '.$config['route'].' | Expire: '.$voteLog->expire.' | IP: '.$remoteIp, 'jid' => $user->jid, 'ip' => $remoteIp]);
 
             return response('Cooldown active until '.$voteLog->expire, 200);
         }
 
         try {
-            DB::transaction(function () use ($user, $rewardAmount, $config, $jid, $remoteIp, $timeout, $now) {
-                TbUser::updateSilk($user->tbUser?->JID, $config['type'] ?? 0, $rewardAmount);
+            $vote = Vote::updateOrCreate(
+                ['jid' => $user->jid, 'site' => $config['route']],
+                ['ip' => $remoteIp, 'expire' => $now->copy()->addHours($timeout)]
+            );
 
-                Vote::updateOrCreate(['jid' => $jid, 'site' => $config['route']], ['ip' => $remoteIp, 'expire' => $now->copy()->addHours($timeout)]);
-            });
+            TbUser::updateSilk($tbUser->JID, $config['type'] ?? 0, $rewardAmount);
         } catch (\Throwable $e) {
+            if (isset($vote)) {
+                $vote->update(['expire' => null]);
+            }
+
             Error::log(['subject' => $config['route'].' postback', 'message' => 'Failed to complete vote: '.$e->getMessage().' | User ID: '.$user->jid.' | Site: '.$config['route'].' | Reward: '.$rewardAmount.' | IP: '.$remoteIp, 'jid' => $user->jid, 'ip' => $remoteIp]);
 
             throw $e;
@@ -408,9 +491,9 @@ class VoteService
         // Only the TrustProxies-resolved IP; CF-Connecting-IP is client-spoofable.
         $remoteIp = $request->ip() ?? '0.0.0.0';
 
-        $allowedIps = array_map('trim', explode(',', $config['ip']));
+        $allowedIps = array_map('trim', explode(',', (string) ($config['ip'] ?? '')));
         if (! in_array($remoteIp, $allowedIps, true)) {
-            Error::log(['subject' => $config['route'].' postback', 'message' => 'Unauthorized IP: '.$remoteIp.' | Allowed IPs: '.$config['ip'], 'ip' => $remoteIp]);
+            Error::log(['subject' => $config['route'].' postback', 'message' => 'Unauthorized IP: '.$remoteIp.' | Allowed IPs: '.($config['ip'] ?? ''), 'ip' => $remoteIp]);
 
             return response("Unauthorized IP: {$remoteIp}", 401);
         }
@@ -431,32 +514,44 @@ class VoteService
             return response('Missing user ID', 400);
         }
 
-        $user = User::where('jid', (int) $jid)->first();
+        $jid = (int) $jid;
+        $user = User::where('jid', $jid)->first();
         if (! $user) {
-            Error::log(['subject' => $config['route'].' postback', 'message' => 'User not found. User ID: '.$jid.' | IP: '.$remoteIp, 'jid' => (int) $jid, 'ip' => $remoteIp]);
+            Error::log(['subject' => $config['route'].' postback', 'message' => 'User not found. User ID: '.$jid.' | IP: '.$remoteIp, 'jid' => $jid, 'ip' => $remoteIp]);
 
             return response('User not found', 200);
         }
 
-        // Pre-check the cooldown so the transaction only wraps the writes.
-        $timeout = $config['timeout'] ?? 6;
+        $tbUser = $user->tbUser;
+        if (! $tbUser) {
+            Error::log(['subject' => $config['route'].' postback', 'message' => 'Game account not found for user JID '.$user->jid.' | Site: '.$config['route'].' | IP: '.$remoteIp, 'jid' => $user->jid, 'ip' => $remoteIp]);
+
+            return response('Game account not found.', 200);
+        }
+
+        $timeout = max(1, (int) ($config['timeout'] ?? 6));
         $rewardAmount = $config['reward'] ?? 0;
         $now = Carbon::now();
 
-        $voteLog = Vote::where('jid', $jid)->where('site', $config['route'])->first();
-        if ($voteLog && $voteLog->expire && $now->lessThan(Carbon::parse($voteLog->expire))) {
+        $voteLog = Vote::where('jid', $user->jid)->where('site', $config['route'])->first();
+        if ($voteLog && $voteLog->expire && $now->lessThan($voteLog->expire)) {
             Error::log(['subject' => $config['route'].' postback', 'message' => 'Cooldown active | User ID: '.$user->jid.' | Site: '.$config['route'].' | Expire: '.$voteLog->expire.' | IP: '.$remoteIp, 'jid' => $user->jid, 'ip' => $remoteIp]);
 
             return response('Cooldown active until '.$voteLog->expire, 200);
         }
 
         try {
-            DB::transaction(function () use ($user, $rewardAmount, $config, $jid, $remoteIp, $timeout, $now) {
-                TbUser::updateSilk($user->tbUser?->JID, $config['type'] ?? 0, $rewardAmount);
+            $vote = Vote::updateOrCreate(
+                ['jid' => $user->jid, 'site' => $config['route']],
+                ['ip' => $remoteIp, 'expire' => $now->copy()->addHours($timeout)]
+            );
 
-                Vote::updateOrCreate(['jid' => $jid, 'site' => $config['route']], ['ip' => $remoteIp, 'expire' => $now->copy()->addHours($timeout)]);
-            });
+            TbUser::updateSilk($tbUser->JID, $config['type'] ?? 0, $rewardAmount);
         } catch (\Throwable $e) {
+            if (isset($vote)) {
+                $vote->update(['expire' => null]);
+            }
+
             Error::log(['subject' => $config['route'].' postback', 'message' => 'Failed to complete vote: '.$e->getMessage().' | User ID: '.$user->jid.' | Site: '.$config['route'].' | Reward: '.$rewardAmount.' | IP: '.$remoteIp, 'jid' => $user->jid, 'ip' => $remoteIp]);
 
             throw $e;

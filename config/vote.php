@@ -2,7 +2,7 @@
 
 return [
     'xtremetop100' => [
-        'enabled' => false, //Postback url: https://localhost/postback/xtremetop100
+        'enabled' => false, // Postback url: https://localhost/postback/xtremetop100
         'name' => 'XtremeTop100',
         'route' => 'xtremetop100',
         'image' => 'https://www.xtremetop100.com/votenew.jpg',
@@ -13,7 +13,7 @@ return [
         'timeout' => 12,
     ],
     'gtop100' => [
-        'enabled' => false, //Postback url: https://localhost/postback/gtop100
+        'enabled' => false, // Postback url: https://localhost/postback/gtop100
         'name' => 'GTop100',
         'route' => 'gtop100',
         'image' => 'https://gtop100.com/images/votebutton.jpg',
@@ -24,7 +24,7 @@ return [
         'timeout' => 12,
     ],
     'topg' => [
-        'enabled' => false, //Postback url: https://localhost/postback/topg
+        'enabled' => false, // Postback url: https://localhost/postback/topg
         'name' => 'TopG',
         'route' => 'topg',
         'image' => 'https://topg.org/topg.gif',
@@ -35,7 +35,7 @@ return [
         'timeout' => 12,
     ],
     'top100arena' => [
-        'enabled' => false, //Postback url: https://localhost/postback/top100arena
+        'enabled' => false, // Postback url: https://localhost/postback/top100arena
         'name' => 'Top100 Arena',
         'route' => 'top100arena',
         'image' => 'https://www.top100arena.com/hit/101410/medium',
@@ -46,7 +46,7 @@ return [
         'timeout' => 12,
     ],
     'arenatop100' => [
-        'enabled' => false, //Postback url: https://localhost/postback/arenatop100
+        'enabled' => false, // Postback url: https://localhost/postback/arenatop100
         'name' => 'Arena Top100',
         'route' => 'arenatop100',
         'image' => 'https://www.arena-top100.com/images/vote/silkroad-private-servers.png',
@@ -57,7 +57,7 @@ return [
         'timeout' => 12,
     ],
     'silkroadservers' => [
-        'enabled' => false, //Postback url: https://localhost/postback/silkroadservers
+        'enabled' => false, // Postback url: https://localhost/postback/silkroadservers
         'name' => 'Silkroad Servers',
         'route' => 'silkroadservers',
         'image' => 'https://silkroad-servers.com/images/button.png',
@@ -68,7 +68,7 @@ return [
         'timeout' => 12,
     ],
     'privateserver' => [
-        'enabled' => false, //Postback url: https://localhost/postback/privateserver
+        'enabled' => false, // Postback url: https://localhost/postback/privateserver
         'name' => 'Private Servers',
         'route' => 'privateserver',
         'image' => 'https://private-server.ws/images/vote_button.jpg',
@@ -77,5 +77,17 @@ return [
         'reward' => 5,
         'type' => 0,
         'timeout' => 12,
+    ],
+    'vote4rewards' => [
+        'enabled' => false, // Postback url: https://localhost/postback/vote4rewards
+        'name' => 'Vote4Rewards',
+        'route' => 'vote4rewards',
+        'image' => 'https://vote4rewards.de/vote4rewards_small_banner.png',
+        'webhook_secret' => '',
+        'url' => 'https://vote4rewards.de/vote/SERVER_ID?rewarder={JID}',
+        'ip' => '91.98.130.153',
+        'reward' => 2,
+        'type' => 0,
+        'timeout' => 6,
     ],
 ];

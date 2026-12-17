@@ -66,6 +66,13 @@ class Donate extends Model
     public const STATUS_SUCCESS = 'success';
 
     /**
+     * Status stored while a transaction is being credited.
+     *
+     * @var string
+     */
+    public const STATUS_PROCESSING = 'processing';
+
+    /**
      * Status stored for a pending transaction.
      *
      * @var string

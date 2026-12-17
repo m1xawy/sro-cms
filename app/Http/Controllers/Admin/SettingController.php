@@ -91,6 +91,8 @@ class SettingController extends Controller
             $context[$key] = is_array($decoded) ? $decoded : $default;
         }
 
+        $context['vote'] = array_replace_recursive($jsonDefaults['vote'], $context['vote']);
+
         return view('admin.settings.general', $context);
     }
 

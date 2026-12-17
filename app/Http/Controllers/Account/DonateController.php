@@ -19,7 +19,7 @@ class DonateController extends Controller
     public function show(string $method): mixed
     {
         $config = config("donate.{$method}");
-        if (! $config || ! $config['enabled']) {
+        if (! is_array($config) || empty($config['enabled'])) {
             return back()->withErrors(['error' => 'Payment method not found or disabled.']);
         }
 
@@ -33,12 +33,12 @@ class DonateController extends Controller
     public function process(string $method, Request $request, DonateService $donateService): mixed
     {
         $config = config("donate.{$method}");
-        if (! $config || ! $config['enabled']) {
+        if (! is_array($config) || empty($config['enabled'])) {
             return back()->withErrors(['error' => 'Payment method not found or disabled.']);
         }
 
         $methodName = 'process'.ucfirst($method);
-        if (! method_exists($donateService, $methodName)) {
+        if (! is_callable([$donateService, $methodName])) {
             return back()->withErrors(['error' => 'Invalid payment method.']);
         }
 
@@ -48,12 +48,12 @@ class DonateController extends Controller
     public function callback(string $method, Request $request, DonateService $donateService): mixed
     {
         $config = config("donate.{$method}");
-        if (! $config || ! $config['enabled']) {
+        if (! is_array($config) || empty($config['enabled'])) {
             return back()->withErrors(['error' => 'Payment method not found or disabled.']);
         }
 
         $methodName = 'callback'.ucfirst($method);
-        if (! method_exists($donateService, $methodName)) {
+        if (! is_callable([$donateService, $methodName])) {
             return back()->withErrors(['error' => 'Invalid payment method.']);
         }
 
@@ -63,12 +63,12 @@ class DonateController extends Controller
     public function webhook(string $method, Request $request, DonateService $donateService): mixed
     {
         $config = config("donate.{$method}");
-        if (! $config || ! $config['enabled']) {
+        if (! is_array($config) || empty($config['enabled'])) {
             return response('Payment method not found or disabled.', 403);
         }
 
         $methodName = 'webhook'.ucfirst($method);
-        if (! method_exists($donateService, $methodName)) {
+        if (! is_callable([$donateService, $methodName])) {
             return response('Invalid payment method.', 403);
         }
 
