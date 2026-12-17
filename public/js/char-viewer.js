@@ -696,7 +696,7 @@ export async function loadCharacter({
  *     avatar:    [ { slot: 0, bsr: '<item .bsr path>' }, ... ],
  *     aniGroup: 'twohand_sword',                       // optional override, see below
  *     outfit: 'set',                                   // 'set' (default) or 'avatar'
- *     avatarView: true,                                // true = tabs switch set/avatar; false = always show avatar
+ *     avatarView: false,                               // true = always show avatar; false = tabs switch set/avatar
  *     zoom: 1                                          // > 1 zooms in, < 1 zooms out
  *   }
  * clientUrl covers every asset folder: <clientUrl>/Data (meshes, textures), <clientUrl>/Particles
@@ -714,8 +714,8 @@ export async function loadCharacter({
  *   data-particles     "false" to turn off only the .efp particle effects
  *   data-glow-type     item type row of the glow table, overriding the item's itemoption.txt row
  *   data-pose          only without an animation: "relaxed" (default, arms lowered) or "t"
- *   data-outfit        "set" (default) or "avatar": initial outfit when avatarView is true
- *   data-avatar-view   "true" (default) switches outfits with inventory tabs; "false" always shows avatar
+ *   data-outfit        "set" (default) or "avatar": initial outfit when avatarView is false
+ *   data-avatar-view   "false" (default) switches outfits with tabs; "true" always shows avatar
  *   data-zoom          zoom factor (default 1): > 1 zooms in, < 1 zooms out
  *
  * The canvas gets data-state = loading | ready | error (style it from CSS) and fires
@@ -912,10 +912,10 @@ async function mountViewer(canvas) {
             aniGroup = animationGroupsFor(source, weapon);
         }
 
-        const avatarView = String(canvas.dataset.avatarView ?? source.avatarView ?? true) !== 'false';
+        const avatarView = String(canvas.dataset.avatarView ?? source.avatarView ?? false) === 'true';
         const initialOutfit = avatarView
-            ? ((canvas.dataset.outfit ?? source.outfit) === 'avatar' ? 'avatar' : 'set')
-            : 'avatar';
+            ? 'avatar'
+            : ((canvas.dataset.outfit ?? source.outfit) === 'avatar' ? 'avatar' : 'set');
         canvas.dataset.outfit = initialOutfit;
         const rawZoom = Number.parseFloat(canvas.dataset.zoom ?? source.zoom ?? 1);
         const zoom = Number.isFinite(rawZoom) && rawZoom > 0 ? Math.min(rawZoom, 4) : 1;
@@ -930,7 +930,7 @@ async function mountViewer(canvas) {
             animate: canvas.dataset.animate !== 'false',
         });
         const applyDesiredOutfit = () => character.setOutfit(
-            avatarView ? (canvas.dataset.outfit === 'avatar' ? 'avatar' : 'set') : 'avatar'
+            avatarView ? 'avatar' : (canvas.dataset.outfit === 'avatar' ? 'avatar' : 'set')
         );
         applyDesiredOutfit();
 
@@ -938,7 +938,7 @@ async function mountViewer(canvas) {
         const onInventoryClick = (event) => {
             const tab = event.target.closest?.('[data-inventory-tab], #btn-inventory-avatar, #btn-inventory-job, #btn-inventory-inventory');
             if (!tab) return;
-            if (!avatarView) return;
+            if (avatarView) return;
             const mode = tab.dataset.inventoryTab
                 ? (tab.dataset.inventoryTab === 'avatar' ? 'avatar' : 'set')
                 : (tab.id === 'btn-inventory-avatar' ? 'avatar' : 'set');
@@ -1115,7 +1115,7 @@ async function mountViewer(canvas) {
             controls,
             effects: itemEffects,
             setOutfit(mode) {
-                const selected = avatarView ? (mode === 'avatar' ? 'avatar' : 'set') : 'avatar';
+                const selected = avatarView ? 'avatar' : (mode === 'avatar' ? 'avatar' : 'set');
                 canvas.dataset.outfit = selected;
                 return character.setOutfit(selected);
             },

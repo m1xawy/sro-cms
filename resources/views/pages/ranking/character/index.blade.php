@@ -291,7 +291,7 @@
 <script>
     window.CHAR_VIEWER_DATA = {!! json_encode([
         'zoom' => 1,
-        'avatarView' => true,
+        'avatarView' => false,
         'clientUrl' => '/SRO',
         'base' => $data->getChar3D,
         'refObjID' => (int) $data->RefObjID,
