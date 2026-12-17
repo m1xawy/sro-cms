@@ -144,13 +144,7 @@
 
                             <canvas id="char-viewer-canvas" class="position-absolute top-0 start-0 w-100 h-100" aria-label="3D character view" tabindex="0" data-auto-rotate="false"></canvas>
 
-                            <div class="d-flex justify-content-center gap-2 mt-auto position-relative z-1">
-                                <button type="button" class="btn btn-secondary active" data-inventory-tab="set" aria-pressed="true">{{ __('Set') }}</button>
-                                <button type="button" class="btn btn-secondary" data-inventory-tab="avatar" aria-pressed="false">{{ __('Avatar') }}</button>
-                                @if(config('global.server.version') !== 'vSRO')
-                                    <button type="button" class="btn btn-secondary" data-inventory-tab="job" aria-pressed="false">{{ __('Job') }}</button>
-                                @endif
-                            </div>
+                            <button id="display-inventory-switch" data-type="set" class="btn btn-secondary d-block mx-auto mt-auto position-relative z-1">{{ __('Switch') }}</button>
                         </div>
                     </div>
                 </div>
@@ -264,34 +258,44 @@
                 tip.style.top = `${top}px`;
             });
         });
-    });
-</script>
 
-<script>
-    document.addEventListener('DOMContentLoaded', () => {
-        const tabs = document.querySelectorAll('[data-inventory-tab]');
-        if (!tabs.length) return;
+        const switchBtn = document.getElementById('display-inventory-switch');
+        if (switchBtn) {
+            switchBtn.addEventListener('click', function () {
+                const current = this.dataset.type;
+                const stages = ['set'];
 
-        const showPanel = (type) => {
-            tabs.forEach((tab) => {
-                const panelType = tab.dataset.inventoryTab;
-                const active = panelType === type;
-                const panel = document.getElementById('display-inventory-' + panelType);
+                @if(config('global.server.version') !== 'vSRO')
+                    stages.push('job');
+                @endif
+                stages.push('avatar');
 
-                tab.classList.toggle('active', active);
-                tab.setAttribute('aria-pressed', active);
-                panel?.classList.toggle(panelType === 'set' ? 'invisible' : 'd-none', !active);
+                const currentIndex = stages.indexOf(current);
+                const nextIndex = (currentIndex + 1) % stages.length;
+                const change = stages[nextIndex];
+
+                const setPanel = document.getElementById('display-inventory-set');
+
+                if (current === 'set') {
+                    setPanel.classList.add('invisible');
+                } else {
+                    document.getElementById('display-inventory-' + current).classList.add('d-none');
+                }
+
+                if (change === 'set') {
+                    setPanel.classList.remove('invisible');
+                } else {
+                    document.getElementById('display-inventory-' + change).classList.remove('d-none');
+                }
+
+                this.dataset.type = change;
             });
-        };
-
-        tabs.forEach((tab) => tab.addEventListener('click', () => showPanel(tab.dataset.inventoryTab)));
+        }
     });
 </script>
 
 <script>
     window.CHAR_VIEWER_DATA = {!! json_encode([
-        'zoom' => 1,
-        'avatarView' => false,
         'clientUrl' => '/SRO',
         'base' => $data->getChar3D,
         'refObjID' => (int) $data->RefObjID,
@@ -318,6 +322,6 @@
     ]) !!};
 </script>
 
-<script type="module" src="{{ asset('js/char-viewer.js') }}?v={{ filemtime(public_path('js/char-viewer.js')) }}"></script>
+<script type="module" src="{{ asset('js/char-viewer.js') }}"></script>
 @endpush
 
