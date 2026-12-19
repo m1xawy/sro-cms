@@ -16,9 +16,9 @@
                             <div class="card">
                                 <div class="card-body text-center">
                                     @if(config('global.server.version') === 'vSRO')
-                                        <img class="d-block m-auto object-fit-cover rounded border" src="{{ asset('SRO/Media/icon/'.config('ranking.character_image_vsro')[$row->RefObjID]) }}" width="100" height="100" alt=""/>
+                                        <img class="d-block m-auto object-fit-cover rounded border" src="{{ asset('icon/'.config('ranking.character_image_vsro')[$row->RefObjID]) }}" width="100" height="100" alt=""/>
                                     @else
-                                        <img class="d-block m-auto object-fit-cover rounded border" src="{{ asset('SRO/Media/icon/'.config('ranking.character_image')[$row->RefObjID]) }}" width="100" height="100" alt=""/>
+                                        <img class="d-block m-auto object-fit-cover rounded border" src="{{ asset('icon/'.config('ranking.character_image')[$row->RefObjID]) }}" width="100" height="100" alt=""/>
                                     @endif
                                     @if($row->RefObjID > 2000)
                                         <img src="{{ asset(config('ranking.character_race')[1]['image']) }}" width="16" height="16" alt=""/>

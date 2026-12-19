@@ -26,4 +26,4 @@ Route::prefix('ranking')->name('ranking.')->group(function() {
     Route::get('/guild/crest/{bin}', [RankingController::class, 'guildCrest'])->name('guild.crest');
 });
 
-Route::get('/SRO/Media/icon/{path}', [RankingController::class, 'itemIcon'])->where('path', '.*')->name('icon');
+Route::get('/icon/{path}', [RankingController::class, 'itemIcon'])->where('path', '.*')->name('icon');

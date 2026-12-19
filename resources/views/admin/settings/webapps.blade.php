@@ -224,7 +224,7 @@
 
 <script>
     var LOOKUP_URL = "{{ route('admin.settings.item-lookup') }}";
-    var ITEM_IMG_BASE = "{{ asset('SRO/Media/icon') }}/";
+    var ITEM_IMG_BASE = "{{ asset('icon') }}/";
     var TIERS = @json($battlepass['tiers'] ?? []);
 
     var CANON_POINTS = [10, 25, 50, 100, 150, 200, 300, 500, 1000, 1500];

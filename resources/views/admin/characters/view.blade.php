@@ -137,7 +137,7 @@
                                                         <tr>
                                                             <td>{{ $key + 1 }}</td>
                                                             <td>
-                                                                <img src="{{ asset('SRO/Media/icon/'.$row->IconPath.'.ddj') }}" alt="" width="32" height="32" class="">
+                                                                <img src="{{ asset('icon/'.$row->IconPath.'.ddj') }}" alt="" width="32" height="32" class="">
                                                                 {{ $row->ItemName }}
                                                             </td>
                                                             <td>{{ $row->ItemCount }}</td>

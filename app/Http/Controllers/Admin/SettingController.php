@@ -8,6 +8,7 @@ use App\Models\SRO\Shard\RefObjCommon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\View\View;
 
@@ -40,6 +41,16 @@ class SettingController extends Controller
     public function index(): View
     {
         return view('admin.settings.index');
+    }
+
+    public function clearCache(): RedirectResponse
+    {
+        abort_unless(auth()->user()?->role?->is_admin, 403);
+
+        Artisan::call('optimize:clear');
+        Setting::flushCache();
+
+        return back()->with('success', __('All caches have been cleared!'));
     }
 
     public function general(): View

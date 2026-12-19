@@ -8,8 +8,8 @@
 // ============================================================
 var BP_CONFIG = {
     API_BASE: '/in-game/battlepass',
-    ITEM_ICON_BASE: '/SRO/Media/icon/',
-    DEFAULT_ICON: '/SRO/Media/icon/icon_default.ddj',
+    ITEM_ICON_BASE: '/icon/',
+    DEFAULT_ICON: '/icon/icon_default.ddj',
     SILK_ICON: '/ingame/battle-pass/images/points.png',
     PREMIUM_SILK_ICON: '/ingame/battle-pass/images/silk.png',
     REFRESH_INTERVAL: 30000,

@@ -7,9 +7,9 @@
             <div class="row">
                 <div class="col-lg-6">
                     @if(config('global.server.version') === 'vSRO')
-                        <img class="d-inline-block align-middle object-fit-cover rounded border" src="{{ asset('SRO/Media/icon/'.config('ranking.character_image_vsro')[$data->RefObjID]) }}" width="100" height="100" alt=""/>
+                        <img class="d-inline-block align-middle object-fit-cover rounded border" src="{{ asset('icon/'.config('ranking.character_image_vsro')[$data->RefObjID]) }}" width="100" height="100" alt=""/>
                     @else
-                        <img class="d-inline-block align-middle object-fit-cover rounded border" src="{{ asset('SRO/Media/icon/'.config('ranking.character_image')[$data->RefObjID]) }}" width="100" height="100" alt=""/>
+                        <img class="d-inline-block align-middle object-fit-cover rounded border" src="{{ asset('icon/'.config('ranking.character_image')[$data->RefObjID]) }}" width="100" height="100" alt=""/>
                     @endif
 
                     <div class="d-inline-block align-middle">
@@ -31,7 +31,7 @@
                             <ul class="list-unstyled d-flex mb-0">
                                 @foreach($data->buffInfo as $row)
                                     <li class="me-1">
-                                        <img src="{{ asset('SRO/Media/icon/'.$row->UI_IconFile_PNG) }}" title="{{ $row->UI_SkillName }}" alt="" width="24" height="24">
+                                        <img src="{{ asset('icon/'.$row->UI_IconFile_PNG) }}" title="{{ $row->UI_SkillName }}" alt="" width="24" height="24">
                                     </li>
                                 @endforeach
                             </ul>
@@ -41,7 +41,7 @@
                 <div class="col-lg-6">
                     <div class="row mt-5">
                         @if(config('ranking.extra.character_job', false))
-                            @if($data->charJob->JobType > 0)
+                            @if($data->charJob && $data->charJob->JobType > 0)
                                 <div class="col">
                                     @if(config('global.server.version') === 'vSRO')
                                         <img class="d-inline-block align-middle" src="{{ asset(config('ranking.job_type_vsro')[$data->charJob->JobType]['image']) }}" width="50" height="" alt=""/>
