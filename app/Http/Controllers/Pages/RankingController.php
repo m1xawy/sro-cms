@@ -224,7 +224,7 @@ class RankingController extends Controller
 
     public function guildCrest(string $bin)
     {
-        abort_if(!ctype_xdigit($bin), 404, 'Invalid crest data.');
+        abort_if(!ctype_xdigit($bin) || strlen($bin) > 512 || strlen($bin) % 2 !== 0, 404, 'Invalid crest data.');
 
         $image = CrestService::generateGuildCrest($bin);
 

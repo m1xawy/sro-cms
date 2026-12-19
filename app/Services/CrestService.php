@@ -20,7 +20,8 @@ class CrestService
             $colors[$index] = imagecolorallocate($img, $r, $g, $b);
         }
 
-        $bytes = str_split(substr($bin, 2), 2);
+        // CONVERT(..., 2) yields raw hex without a 0x prefix.
+        $bytes = str_split($bin, 2);
 
         foreach ($bytes as $i => $byte) {
             $y = intdiv($i, $width);

@@ -9,12 +9,11 @@ use App\Models\SRO\Shard\Inventory;
 use App\Models\SRO\Shard\InventoryForAvatar;
 use App\Models\SRO\Shard\RefObjCommon;
 use App\Models\SRO\Shard\TradeEquipInventory;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 
 class InventoryService
 {
-    protected array $itemNames = [];
-
     /**
      * Get inventory items for a character within a slot range.
      */
@@ -61,46 +60,7 @@ class InventoryService
     }
 
     /**
-     * Build tooltip-ready item objects for one or more _RefObjCommon IDs
-     * with only 2 queries (joined _RefObjCommon/_RefObjItem + item names).
-     *
-     * @param  array<int>  $ids
-     * @param  array<int, array>  $instances  optional map of refItemID => instance data
-     * @return array<int, object>
-     */
-    public function getItemInfoByRefItem(array $ids, array $instances = []): array
-    {
-        $items = RefObjCommon::joinItemData($ids)->get()->keyBy('ID');
-
-        $this->itemNames = ItemNameDesc::getItemNames(
-            $items->pluck('NameStrID128')->filter()->values()->all(),
-        );
-
-        return $items
-            ->map(fn ($item) => $this->processItem($this->applyInstance($item, $instances[$item->ID] ?? [])))
-            ->all();
-    }
-
-    private function applyInstance(object $item, array $instance = []): object
-    {
-        $item->ID64 = $instance['ID64'] ?? 0;
-        $item->RefItemID = (int) $item->ID;
-        $item->Serial64 = $instance['Serial64'] ?? 0;
-        $item->Slot = $instance['Slot'] ?? 0;
-        $item->Data = $instance['Data'] ?? 0;
-        $item->OptLevel = $instance['OptLevel'] ?? 0;
-        $item->nOptValue = $instance['nOptValue'] ?? 0;
-        $item->Variance = $instance['Variance'] ?? 0;
-
-        for ($i = 1; $i <= ($item->MagParamNum ?? 12); $i++) {
-            $item->{"MagParam{$i}"} = $instance["MagParam{$i}"] ?? 0;
-        }
-
-        return $item;
-    }
-
-    /**
-     * Convert raw inventory data into object format.
+     * Convert raw inventory or reference item rows into object format.
      */
     public function convertItemList(?object $inventory): object
     {
@@ -110,13 +70,11 @@ class InventoryService
             return $convertedItems;
         }
 
-        $this->loadItemNames($inventory);
+        $itemNames = ItemNameDesc::getItemNames(collect($inventory)->pluck('NameStrID128')->filter()->unique()->values()->all());
 
-        $index = 0;
-        foreach ($inventory as $item) {
+        foreach ($inventory as $key => $item) {
             try {
-                $convertedItems->{$index} = $this->processItem($item);
-                $index++;
+                $convertedItems->{$key} = $this->getItemInfo($item, $itemNames);
             } catch (\Throwable $e) {
                 Log::error('Error processing inventory item', [
                     'item' => $item,
@@ -129,80 +87,66 @@ class InventoryService
     }
 
     /**
-     * Process a single inventory item into object.
+     * Convert a single inventory or reference item row into a view-ready object.
      */
-    private function processItem(object $item): object
+    private function getItemInfo(object $item, array $itemNames): object
     {
-        $obj = new \stdClass();
-        $obj->Slot = $item->Slot ?? $item->ID64;
-        $obj->Amount = $item->MaxStack > 1 ? $item->Data : 0;
-        $obj->ImgPath = $this->getItemIcon($item->AssocFileIcon128);
-        $obj->ItemInfo = $this->getItemInfo($item);
-
-        return $obj;
-    }
-
-    /**
-     * Get detailed item information as object.
-     */
-    private function getItemInfo(object $item): object
-    {
-        $info = new \stdClass();
-
-        $info->ID64 = $item->ID64;
-        $info->RefItemID = $item->RefItemID;
-        $info->Serial64 = $item->Serial64;
-        $info->CodeName128 = $item->CodeName128;
-        $info->ReqLevelType1 = $item->ReqLevelType1;
-        $info->ReqLevelType2 = $item->ReqLevelType2;
-        $info->ReqLevelType3 = $item->ReqLevelType3;
-        $info->ReqLevelType4 = $item->ReqLevelType4;
-        $info->ReqLevel1 = $item->ReqLevel1;
-        $info->ReqLevel2 = $item->ReqLevel2;
-        $info->ReqLevel3 = $item->ReqLevel3;
-        $info->ReqLevel4 = $item->ReqLevel4;
-        $info->ItemClass = $item->ItemClass;
-        $info->MagParamNum = $item->MagParamNum;
-        $info->MagParam1 = $item->MagParam1;
-        $info->MaxMagicOptCount = $item->MaxMagicOptCount;
-        $info->ChildItemCount = $item->ChildItemCount;
-        $info->Slot = $item->Slot;
-        $info->Data = $item->Data;
-        $info->TypeID1 = $item->TypeID1;
-        $info->TypeID2 = $item->TypeID2;
-        $info->TypeID3 = $item->TypeID3;
-        $info->TypeID4 = $item->TypeID4;
-
-        $info->ItemName = $this->itemNames[$item->NameStrID128] ?? $item->NameStrID128 ?? 'Unknown';
-        $info->AssocFileObj128 = $item->AssocFileObj128 != 'xxx' ? $item->AssocFileObj128 : null;
-        $info->ItemDesc = config('itemdesc')[$item->DescStrID128] ?? null;
-        $info->Amount = $item->MaxStack > 1 ? $item->Data : 0;
-        $info->OptLevel = $item->OptLevel ?? 0;
-        $info->nOptValue = $item->nOptValue ?? 0;
-        $info->Country = $item->Country == 0 ? 'Chinese' : 'European';
-        $info->Gender = $item->ReqGender == 0 ? 'Female' : 'Male';
-        $info->Degree = (int)ceil($item->ItemClass / 3);
-        $info->JobDegree = config('item.job_degree')[$item->ItemClass] ?? null;
-        $info->Type = config('item.types')[$item->TypeID1][$item->TypeID2][$item->TypeID3][$item->TypeID4] ?? null;
-        $info->Detail = config('item.detail')[$item->Slot] ?? null;
-        $info->SoxType = $this->getSoxType($item);
-        $info->SoxName = $this->getSoxName($item);
-        $info->DevilMaxHP = $this->getDevilMaxHP($item);
-        $info->WhiteInfo = $this->getWhiteInfo($item);
-        $info->BlueInfo = $this->getBlueInfo($item);
-        $info->TimeEnd = $this->getTimeEnd($item);
-
-        return $info;
-    }
-
-    private function loadItemNames(object $inventory): void
-    {
-        $ids = collect($inventory)->pluck('NameStrID128')->filter()->unique()->values()->all();
-        if (empty($ids)) {
-            return;
-        }
-
-        $this->itemNames = ItemNameDesc::getItemNames($ids);
+        return (object) [
+            'ID64' => $item->ID64 ?? 0,
+            'Serial64' => $item->Serial64 ?? 0,
+            'CodeName128' => $item->CodeName128,
+            'ReqLevelType1' => $item->ReqLevelType1,
+            'ReqLevelType2' => $item->ReqLevelType2,
+            'ReqLevelType3' => $item->ReqLevelType3,
+            'ReqLevelType4' => $item->ReqLevelType4,
+            'ReqLevel1' => $item->ReqLevel1,
+            'ReqLevel2' => $item->ReqLevel2,
+            'ReqLevel3' => $item->ReqLevel3,
+            'ReqLevel4' => $item->ReqLevel4,
+            'ItemClass' => $item->ItemClass,
+            'MagParamNum' => $item->MagParamNum ?? 12,
+            'MagParam1' => $item->MagParam1 ?? 0,
+            'MagParam2' => $item->MagParam2 ?? 0,
+            'MagParam3' => $item->MagParam3 ?? 0,
+            'MagParam4' => $item->MagParam4 ?? 0,
+            'MagParam5' => $item->MagParam5 ?? 0,
+            'MagParam6' => $item->MagParam6 ?? 0,
+            'MagParam7' => $item->MagParam7 ?? 0,
+            'MagParam8' => $item->MagParam8 ?? 0,
+            'MagParam9' => $item->MagParam9 ?? 0,
+            'MagParam10' => $item->MagParam10 ?? 0,
+            'MagParam11' => $item->MagParam11 ?? 0,
+            'MagParam12' => $item->MagParam12 ?? 0,
+            'MaxMagicOptCount' => $item->MaxMagicOptCount,
+            'ChildItemCount' => $item->ChildItemCount,
+            'Data' => $item->Data ?? 0,
+            'TypeID1' => $item->TypeID1,
+            'TypeID2' => $item->TypeID2,
+            'TypeID3' => $item->TypeID3,
+            'TypeID4' => $item->TypeID4,
+            'OptLevel' => $item->OptLevel ?? 0,
+            'nOptValue' => $item->nOptValue ?? 0,
+            'Variance' => $item->Variance ?? 0,
+            'RefItemID' => $item->RefItemID ?? $item->ID ?? 0,
+            'Slot' => $item->Slot ?? $item->ID64 ?? 0,
+            'AssocFileIcon128' => $this->getItemIcon($item->AssocFileIcon128),
+            'AssocFileObj128' => $item->AssocFileObj128 != 'xxx' ? $item->AssocFileObj128 : null,
+            'Name' => $itemNames[$item->NameStrID128] ?? $item->NameStrID128 ?? 'Unknown',
+            'Desc' => config('itemdesc')[$item->DescStrID128] ?? null,
+            'MaxStack' => ($item->MaxStack ?? 0) > 1 ? ($item->Data ?? 0) : 0,
+            'Country' => $item->Country == 0 ? 'Chinese' : 'European',
+            'Gender' => $item->ReqGender == 0 ? 'Female' : 'Male',
+            'Degree' => (int) ceil($item->ItemClass / 3),
+            'JobDegree' => config('item.job_degree')[$item->ItemClass] ?? null,
+            'Type' => config('item.types')[$item->TypeID1][$item->TypeID2][$item->TypeID3][$item->TypeID4] ?? null,
+            'Detail' => config('item.detail')[$item->Slot ?? 0] ?? null,
+            'SoxType' => $this->getSoxType($item),
+            'SoxName' => $this->getSoxName($item),
+            'DevilMaxHP' => $this->getDevilMaxHP($item),
+            'WhiteInfo' => $this->getWhiteInfo($item),
+            'TimeEnd' => $this->getTimeEnd($item),
+            'BlueInfo' => $this->getBlueInfo($item),
+        ];
     }
 
     private function getItemIcon(?string $assocFile): string
@@ -233,7 +177,7 @@ class InventoryService
             }
         }
 
-        return 'Normal';
+        return null;
     }
 
     private function getSoxName(object $item): ?string
@@ -241,11 +185,11 @@ class InventoryService
         $config = config('item.sox_name');
         foreach ($config as $key => $values) {
             if (str_contains($item->CodeName128, $key)) {
-                return $values[$item->Slot] ?? '';
+                return $values[$item->Slot] ?? null;
             }
         }
 
-        return '';
+        return null;
     }
 
     private function getDevilMaxHP(object $item): ?int
@@ -266,15 +210,17 @@ class InventoryService
 
     public function getTimeEnd(object $item): string
     {
-        if ($item->Data === 0) {
+        $data = (int) ($item->Data ?? 0);
+
+        if ($data === 0) {
             return '28Day';
         }
 
-        if (time() > $item->Data) {
+        if (time() > $data) {
             return 'Awaken period is over';
         }
 
-        $difference = $item->Data - time();
+        $difference = $data - time();
         $days = intdiv($difference, 3600 * 24);
         $difference %= 3600 * 24;
         $hours = intdiv($difference, 3600);
@@ -285,110 +231,85 @@ class InventoryService
         return sprintf('%dDay %02dHour %02dMinute', $days, $hours, $minutes);
     }
 
-    private function getBlueInfo($item): object
+    private function getBlueInfo(object $item): Collection
     {
-        $config = config('magopt');
-        $blueInfo = new \stdClass();
+        $options = collect(config('magopt'))
+            ->map(fn (array $option, int $id): array => $option + ['id' => $id]);
 
-        $exclude = [
-            'MATTR_PET_RESIST_FEAR',
-            'MATTR_PET_RESIST_SLEEP',
+        $excluded = ['MATTR_PET_RESIST_FEAR', 'MATTR_PET_RESIST_SLEEP'];
+
+        $makeOption = static fn (array $option, int $value): object => (object) [
+            'id' => $option['id'],
+            'code' => $option['name'],
+            'name' => str_replace('%desc%', $value, $option['desc']),
+            'value' => $value,
+            'mLevel' => $option['mLevel'],
+            'mValue' => $option['mValue'] ?? 0,
+            'sortkey' => $option['sortkey'],
         ];
 
-        $bits = [512, 64, 8, 1];
-        $param1 = (int)(($item['MagParam1'] ?? 0) > 4611686018427387904 ? $item['MagParam1'] - 4611686018427387904 : ($item['MagParam1'] ?? 0));
-        $index = 0;
+        $blueInfo = collect();
 
+        $param1 = (int) ($item->MagParam1 ?? 0);
         if (config('global.server.version') !== 'vSRO') {
-            foreach ($bits as $bit) {
+            if ($param1 >= 4611686018427387904) {
+                $param1 -= 4611686018427387904;
+            }
+
+            $wheelCounts = [
+                512 => 'MATTR_ASTRAL',
+                64 => 'MATTR_LUCK',
+                8 => 'MATTR_SOLID',
+                1 => 'MATTR_ATHANASIA',
+            ];
+
+            foreach ($wheelCounts as $bit => $name) {
                 $count = intdiv($param1, $bit);
-                if ($count > 6) {
-                    $param1 -= $count * $bit;
+                $param1 -= $count * $bit;
+
+                if ($count <= 0 || $count > 6) {
                     continue;
                 }
 
-                if ($count > 0) {
-                    $param1 -= $count * $bit;
-                    foreach ($config as $id => $opt) {
-                        if (
-                            ($bit === 512 && $opt['name'] === 'MATTR_ASTRAL') ||
-                            ($bit === 64 && $opt['name'] === 'MATTR_LUCK') ||
-                            ($bit === 8 && $opt['name'] === 'MATTR_SOLID') ||
-                            ($bit === 1 && $opt['name'] === 'MATTR_ATHANASIA')
-                        ) {
-                            $obj = new \stdClass();
-                            $obj->id = $id;
-                            $obj->code = $opt['name'];
-                            $obj->name = str_replace('%desc%', $count, $opt['desc']);
-                            $obj->value = $count;
-                            $obj->mLevel = $opt['mLevel'];
-                            $obj->mValue = 0;
-                            $obj->sortkey = $opt['sortkey'];
-
-                            $blueInfo->{$index} = $obj;
-                            $index++;
-                            break;
-                        }
-                    }
+                $option = $options->firstWhere('name', $name);
+                if ($option) {
+                    $blueInfo->push($makeOption($option, $count));
                 }
             }
         }
 
-        for ($i = 1; $i <= ($item['MagParamNum'] ?? 12); $i++) {
-            $prop = "MagParam{$i}";
-            if (!isset($item[$prop]) || $item[$prop] <= 1) {
+        for ($i = 1; $i <= (int) ($item->MagParamNum ?? 12); $i++) {
+            $param = (int) ($item->{"MagParam{$i}"} ?? 0);
+            if ($param <= 1) {
                 continue;
             }
 
-            $obj = new \stdClass();
-
-            if ($item[$prop] === 65) {
-                $obj->id = 0;
-                $obj->code = 'MATTR_DUR';
-                $obj->name = 'Repair invalid (Maximum durability 400% increase)';
-                $obj->value = 400;
-                $obj->mLevel = 0;
-                $obj->mValue = 0;
-                $obj->sortkey = 0;
-
-                $blueInfo->{$index} = $obj;
-                $index++;
+            if ($param === 65) {
+                $blueInfo->push($makeOption([
+                    'id' => 0,
+                    'name' => 'MATTR_DUR',
+                    'desc' => 'Repair invalid (Maximum durability 400% increase)',
+                    'mLevel' => 0,
+                    'mValue' => 0,
+                    'sortkey' => 0,
+                ], 400));
                 continue;
             }
 
-            $hexParam = str_pad(dechex($item[$prop]), 11, '0', STR_PAD_LEFT);
-            $id = hexdec(substr($hexParam, 3));
-            $value = hexdec(substr($hexParam, 0, 3));
-
-            if (!isset($config[$id])) {
+            $option = $options->get($param & 0xFFFFFFFF);
+            if (! $option || in_array($option['name'], $excluded, true)) {
                 continue;
             }
 
-            if (in_array($config[$id]['name'], $exclude, true)) {
-                continue;
-            }
-
-            if ($config[$id]['name'] === 'MATTR_REPAIR') {
+            $value = ($param >> 32) & 0xFFF;
+            if ($option['name'] === 'MATTR_REPAIR') {
                 $value--;
             }
 
-            $obj->id = $id;
-            $obj->code = $config[$id]['name'];
-            $obj->name = str_replace('%desc%', $value, $config[$id]['desc']);
-            $obj->value = $value;
-            $obj->mLevel = $config[$id]['mLevel'];
-            $obj->mValue = $config[$id]['mValue'] ?? 0;
-            $obj->sortkey = $config[$id]['sortkey'];
-
-            $blueInfo->{$index} = $obj;
-            $index++;
+            $blueInfo->push($makeOption($option, $value));
         }
 
-        $props = get_object_vars($blueInfo);
-        uasort($props, fn($a, $b) => $a->sortkey <=> $b->sortkey);
-        $blueInfo = (object) $props;
-
-        return collect($blueInfo);
+        return $blueInfo->sortBy('sortkey')->values();
     }
 
     private function getWhiteInfo(object $item): object
@@ -439,8 +360,8 @@ class InventoryService
         $whiteInfo->Durability = ($item->Dur_U > 0)
             ? sprintf(
                 'Durability %d/%d (+%d%%)',
-                $item->Data,
-                $item->Data,
+                $item->Data ?? 0,
+                $item->Data ?? 0,
                 $percentage($Variance, 0)
             )
             : '';

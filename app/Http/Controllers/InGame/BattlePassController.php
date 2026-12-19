@@ -5,6 +5,7 @@ namespace App\Http\Controllers\InGame;
 use App\Http\Controllers\Controller;
 use App\Models\SRO\Account\BattlePass;
 use App\Models\SRO\Shard\Char;
+use App\Models\SRO\Shard\RefObjCommon;
 use App\Services\InventoryService;
 use Illuminate\Http\Request;
 
@@ -41,12 +42,14 @@ class BattlePassController extends Controller
             $tiers = BattlePass::getAllTiers();
             $progress = BattlePass::getProgress($record->Points, $tiers);
 
-            $instances = [];
+            $itemIds = [];
             foreach ($tiers as $tier) {
-                $instances[$tier['freeItem']['itemID']] = ['Data' => $tier['freeItem']['quantity']];
-                $instances[$tier['vipItem']['itemID']] = ['Data' => $tier['vipItem']['quantity']];
+                $itemIds[] = $tier['freeItem']['itemID'];
+                $itemIds[] = $tier['vipItem']['itemID'];
             }
-            $itemsInfo = app(InventoryService::class)->getItemInfoByRefItem(array_keys($instances), $instances);
+            $itemsInfo = app(InventoryService::class)->convertItemList(
+                RefObjCommon::joinItemData(array_unique($itemIds))->get()->keyBy('ID')
+            );
 
             foreach ($tiers as &$tier) {
                 $tier['freeClaimed'] = $record->hasClaimedItem($tier['freeItem']['itemID']);
@@ -55,16 +58,17 @@ class BattlePassController extends Controller
                 $tier['canClaimVIP'] = ($progress['currentLevel'] >= $tier['id']) && $record->IsPremium && ! $tier['vipClaimed'];
                 $tier['vipLocked'] = ! $record->IsPremium;
 
-                $freeInfo = $itemsInfo[$tier['freeItem']['itemID']] ?? null;
-                $vipInfo = $itemsInfo[$tier['vipItem']['itemID']] ?? null;
+                $freeInfo = $itemsInfo->{$tier['freeItem']['itemID']} ?? null;
+                $vipInfo = $itemsInfo->{$tier['vipItem']['itemID']} ?? null;
 
                 $tier['freeItem']['tooltipHtml'] = null;
                 if ($freeInfo) {
                     try {
-                        $freeInfo->ItemInfo->Data = $tier['freeItem']['quantity'];
+                        $freeInfo->Data = $tier['freeItem']['quantity'];
+                        $freeInfo->MaxStack = $tier['freeItem']['quantity'];
 
                         $tier['freeItem']['tooltipHtml'] = view('pages.ranking.character.partials.inventory.item-blues-whites', [
-                            'item' => $freeInfo->ItemInfo,
+                            'item' => $freeInfo,
                             'data' => (object) ['jid' => (int) $char->user?->UserJID],
                         ])->render();
                     } catch (\Throwable $e) {
@@ -75,10 +79,11 @@ class BattlePassController extends Controller
                 $tier['vipItem']['tooltipHtml'] = null;
                 if ($vipInfo) {
                     try {
-                        $vipInfo->ItemInfo->Data = $tier['vipItem']['quantity'];
+                        $vipInfo->Data = $tier['vipItem']['quantity'];
+                        $vipInfo->MaxStack = $tier['vipItem']['quantity'];
 
                         $tier['vipItem']['tooltipHtml'] = view('pages.ranking.character.partials.inventory.item-blues-whites', [
-                            'item' => $vipInfo->ItemInfo,
+                            'item' => $vipInfo,
                             'data' => (object) ['jid' => (int) $char->user?->UserJID],
                         ])->render();
                     } catch (\Throwable $e) {

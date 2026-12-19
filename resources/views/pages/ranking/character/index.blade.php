@@ -298,9 +298,9 @@
         'equipment' => collect($data->getCharInventorySet())
             ->map(fn (object $item): array => [
                 'slot' => (int) ($item->Slot ?? 0),
-                'bsr' => $item->ItemInfo?->AssocFileObj128,
-                'code' => $item->ItemInfo?->CodeName128,
-                'level' => (int) ($item->ItemInfo?->OptLevel ?? 0),
+                'bsr' => $item->AssocFileObj128,
+                'code' => $item->CodeName128,
+                'level' => (int) ($item->OptLevel ?? 0),
             ])
             ->filter(fn (array $item): bool => filled($item['bsr']))
             ->values()
@@ -308,9 +308,9 @@
         'avatar' => collect($data->charInventoryAvatar)
             ->map(fn (object $item): array => [
                 'slot' => (int) ($item->Slot ?? 0),
-                'bsr' => $item->ItemInfo?->AssocFileObj128,
-                'code' => $item->ItemInfo?->CodeName128,
-                'level' => (int) ($item->ItemInfo?->OptLevel ?? 0),
+                'bsr' => $item->AssocFileObj128,
+                'code' => $item->CodeName128,
+                'level' => (int) ($item->OptLevel ?? 0),
             ])
             ->filter(fn (array $item): bool => filled($item['bsr']))
             ->values()

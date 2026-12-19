@@ -3,6 +3,7 @@
 namespace App\Models\SRO\Account;
 
 use App\Models\SRO\Shard\Char;
+use App\Models\SRO\Shard\RefObjCommon;
 use App\Services\InventoryService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
@@ -382,15 +383,17 @@ class BattlePass extends Model
                 ->all();
 
             $inventoryService = app(InventoryService::class);
-            $itemInfos = $inventoryService->getItemInfoByRefItem($itemIds);
+            $itemInfos = $inventoryService->convertItemList(
+                RefObjCommon::joinItemData($itemIds)->get()->keyBy('ID')
+            );
 
             $itemInfo = [];
             foreach ($itemIds as $itemId) {
-                $infoItem = $itemInfos[$itemId] ?? null;
+                $infoItem = $itemInfos->{$itemId} ?? null;
                 $itemInfo[$itemId] = $infoItem ? [
-                    'name' => $infoItem->ItemInfo->ItemName ?? 'Unknown Item',
-                    'icon' => $infoItem->ImgPath,
-                    'CodeName128' => $infoItem->ItemInfo->CodeName128 ?? '',
+                    'name' => $infoItem->Name ?? 'Unknown Item',
+                    'icon' => $infoItem->AssocFileIcon128,
+                    'CodeName128' => $infoItem->CodeName128 ?? '',
                 ] : null;
             }
 

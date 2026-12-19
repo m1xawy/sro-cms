@@ -243,17 +243,19 @@ class SettingController extends Controller
         }
 
         $ids = array_map(fn ($row) => (int) $row->ID, $rows);
-        $itemsInfo = $inventoryService->getItemInfoByRefItem($ids);
+        $itemsInfo = $inventoryService->convertItemList(
+            RefObjCommon::joinItemData($ids)->get()->keyBy('ID')
+        );
 
         $items = [];
         foreach ($rows as $row) {
-            $infoItem = $itemsInfo[(int) $row->ID] ?? null;
+            $infoItem = $itemsInfo->{(int) $row->ID} ?? null;
 
             $items[] = [
                 'id' => (int) $row->ID,
                 'codeName' => (string) $row->CodeName128,
-                'name' => $infoItem?->ItemInfo->ItemName ?? 'Unknown Item',
-                'icon' => $infoItem ? (string) $infoItem->ImgPath : '',
+                'name' => $infoItem?->Name ?? 'Unknown Item',
+                'icon' => $infoItem ? (string) $infoItem->AssocFileIcon128 : '',
             ];
         }
 
