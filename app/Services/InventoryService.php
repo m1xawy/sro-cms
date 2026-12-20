@@ -234,89 +234,290 @@ class InventoryService
 
     private function getBlueInfo(object $item): Collection
     {
-        $options = collect(config('magopt'))
-            ->map(fn (array $option, int $id): array => $option + ['id' => $id]);
-
-        $excluded = ['MATTR_PET_RESIST_FEAR', 'MATTR_PET_RESIST_SLEEP'];
-
-        $makeOption = static fn (array $option, int $value): object => (object) [
-            'id' => $option['id'],
-            'code' => $option['name'],
-            'name' => str_replace('%desc%', $value, $option['desc']),
-            'value' => $value,
-            'mLevel' => $option['mLevel'],
-            'mValue' => $option['mValue'] ?? 0,
-            'sortkey' => $option['sortkey'],
-        ];
-
-        $blueInfo = collect();
-
-        $param1 = (int) ($item->MagParam1 ?? 0);
-        if (config('global.server.version') !== 'vSRO') {
-            if ($param1 >= 4611686018427387904) {
-                $param1 -= 4611686018427387904;
-            }
-
-            $wheelCounts = [
-                512 => 'MATTR_ASTRAL',
-                64 => 'MATTR_LUCK',
-                8 => 'MATTR_SOLID',
-                1 => 'MATTR_ATHANASIA',
-            ];
-
-            foreach ($wheelCounts as $bit => $name) {
-                $count = intdiv($param1, $bit);
-                $param1 -= $count * $bit;
-
-                if ($count <= 0 || $count > 6) {
-                    continue;
-                }
-
-                $option = $options->firstWhere('name', $name);
-                if ($option) {
-                    $blueInfo->push($makeOption($option, $count));
-                }
-            }
+        if ((int) ($item->TypeID1 ?? 0) !== 3 || (int) ($item->TypeID2 ?? 0) !== 1) {
+            return collect();
         }
 
-        for ($i = 1; $i <= (int) ($item->MagParamNum ?? 12); $i++) {
+        $blueInfo = collect();
+        $options = self::magicOptions();
+        $config = self::magicOptionConfig();
+        $start = 1;
+
+        if (config('global.server.version') !== 'vSRO' && (int) ($item->MagParam1 ?? 0) >= 4611686018427387904) {
+            $blueInfo = self::getWheelInfo($item, $config);
+            $start = 2;
+        }
+
+        $class = intdiv((int) ($item->ItemClass ?? 0) - 1, 3) + 1;
+
+        for ($i = $start; $i <= min(12, (int) ($item->MagParamNum ?? 12)); $i++) {
             $param = (int) ($item->{"MagParam{$i}"} ?? 0);
             if ($param <= 1) {
                 continue;
             }
 
-            if ($param === 65) {
-                $blueInfo->push($makeOption([
-                    'id' => 0,
-                    'name' => 'MATTR_DUR',
-                    'desc' => 'Repair invalid (Maximum durability 400% increase)',
-                    'mLevel' => 0,
-                    'mValue' => 0,
-                    'sortkey' => 0,
-                ], 400));
-                continue;
+            $row = self::getMagicOptionRow($item, $param, $class, $options, $config);
+            if ($row) {
+                $blueInfo->push($row);
             }
-
-            $option = $options->get($param & 0xFFFFFFFF);
-            if (! $option || in_array($option['name'], $excluded, true)) {
-                continue;
-            }
-
-            $value = ($param >> 32) & 0xFFF;
-            if ($option['name'] === 'MATTR_REPAIR') {
-                $value--;
-            }
-
-            $blueInfo->push($makeOption($option, $value));
         }
 
         return $blueInfo->sortBy('sortkey')->values();
     }
 
+    private static function getWheelInfo(object $item, array $config): Collection
+    {
+        $blueInfo = collect();
+        $param = (int) ($item->MagParam1 ?? 0) - 4611686018427387904;
+
+        foreach ([512 => 'MATTR_ASTRAL', 64 => 'MATTR_LUCK', 8 => 'MATTR_SOLID', 1 => 'MATTR_ATHANASIA'] as $bit => $name) {
+            $count = intdiv($param, $bit);
+            $param -= $count * $bit;
+            $option = $config[$name] ?? null;
+
+            if ($count > 0 && $count <= 6 && $option) {
+                $blueInfo->push(self::blueOption([
+                    'code' => $name,
+                    'name' => str_replace('%desc%', $count, $option['desc']),
+                    'value' => $count,
+                    'mLevel' => (int) $option['mLevel'],
+                    'sortkey' => (int) $option['sortkey'],
+                ]));
+            }
+        }
+
+        return $blueInfo;
+    }
+
+    private static function getMagicOptionRow(object $item, int $param, int $class, array $options, array $config): ?object
+    {
+        $id = $param & 0xFFFFFFFF;
+        $value = ($param >> 32) & 0xFFFFFFFF;
+        $option = $options['id'][$id] ?? null;
+        if (! $option) {
+            return null;
+        }
+
+        $name = $option->MOptName128;
+        if (! str_contains((string) $option->AttrType, '+')) {
+            return self::getNegativeMagicOptionRow($item, $option, $value, $config);
+        }
+
+        if (! self::magicOptionSupported($item, $name)) {
+            return null;
+        }
+
+        $display = self::magicOptionDisplay($config, $name);
+        if (! $display) {
+            return null;
+        }
+
+        $rangeOption = (int) $option->MLevel === $class
+            ? $option
+            : ($options['level'][$name.'|'.$class] ?? null);
+        if (! $rangeOption) {
+            return null;
+        }
+
+        [$min, $max] = self::magicOptionRange($rangeOption);
+        if ($value === 0 && in_array($name, ['MATTR_STR', 'MATTR_STR_SET', 'MATTR_INT', 'MATTR_INT_SET', 'MATTR_STR_AVATAR', 'MATTR_INT_AVATAR'], true)) {
+            $value = (int) $option->MLevel;
+        }
+        if (in_array($name, ['MATTR_STR_3JOB', 'MATTR_INT_3JOB'], true)) {
+            $value = ((int) $option->Param2 >> 16) & 0xFFFF;
+        }
+        if ($name === 'MATTR_REPAIR') {
+            $value = $value > 1 ? $value - 1 : 0;
+        }
+
+        return self::blueOption([
+            'id' => $id,
+            'code' => $name,
+            'name' => str_replace('%desc%', $value, $display['desc']),
+            'value' => $value,
+            'mLevel' => (int) $option->MLevel,
+            'mValue' => $max,
+            'sortkey' => (int) $display['sortkey'],
+            'percent' => self::magicOptionShowsPercent($item, $name)
+                ? self::magicOptionPercent($value, $min, $max)
+                : null,
+        ]);
+    }
+
+    private static function getNegativeMagicOptionRow(object $item, object $option, int $value, array $config): ?object
+    {
+        $name = $option->MOptName128;
+
+        if ($name === 'MATTR_DEC_MAXDUR') {
+            if (in_array((int) ($item->TypeID3 ?? 0), [5, 12], true)) {
+                return null;
+            }
+
+            $display = self::magicOptionDisplay($config, $name);
+            if (! $display) {
+                return null;
+            }
+
+            return self::blueOption([
+                'id' => (int) $option->ID,
+                'code' => $name,
+                'name' => str_replace('%desc%', $value, $display['desc']),
+                'value' => $value,
+                'mLevel' => (int) $option->MLevel,
+                'sortkey' => (int) $display['sortkey'],
+            ]);
+        }
+
+        if ($name === 'MATTR_NOT_REPARABLE') {
+            return self::blueOption([
+                'id' => (int) $option->ID,
+                'code' => $name,
+                'name' => sprintf('Repair invalid (Maximum durability %d%% increase)', (int) $option->Param3),
+                'value' => (int) $option->Param3,
+                'mLevel' => (int) $option->MLevel,
+            ]);
+        }
+
+        return null;
+    }
+
+    private static function blueOption(array $values): object
+    {
+        return (object) ($values + [
+            'id' => 0,
+            'code' => '',
+            'name' => '',
+            'value' => 0,
+            'mLevel' => 0,
+            'mValue' => 0,
+            'sortkey' => 0,
+            'percent' => null,
+        ]);
+    }
+
+    private static function magicOptions(): array
+    {
+        static $options = null;
+
+        if ($options === null) {
+            $options = ['id' => [], 'level' => []];
+            foreach (DB::connection('shard')->table('dbo._RefMagicOpt')->orderBy('ID')->get() as $option) {
+                $options['id'][(int) $option->ID] = $option;
+                $options['level'][$option->MOptName128.'|'.(int) $option->MLevel] ??= $option;
+            }
+        }
+
+        return $options;
+    }
+
+    private static function magicOptionConfig(): array
+    {
+        static $config = null;
+
+        if ($config === null) {
+            $byId = config('magopt');
+            ksort($byId);
+            $config = [];
+            foreach ($byId as $option) {
+                $config[$option['name']] ??= $option;
+            }
+        }
+
+        return $config;
+    }
+
+    private static function magicOptionSupported(object $item, string $name): bool
+    {
+        static $options = [
+            'MATTR_APE', 'MATTR_ASTRAL', 'MATTR_ATHANASIA', 'MATTR_BLOCKRATE', 'MATTR_CRITICAL',
+            'MATTR_DUR', 'MATTR_DUR_SET', 'MATTR_ER', 'MATTR_ER_SET', 'MATTR_EVADE_BLOCK',
+            'MATTR_EVADE_CRITICAL', 'MATTR_HP', 'MATTR_HP_SET', 'MATTR_HR', 'MATTR_INT',
+            'MATTR_INT_3JOB', 'MATTR_INT_AVATAR', 'MATTR_INT_SET', 'MATTR_LUCK', 'MATTR_LUCK_SET',
+            'MATTR_MP', 'MATTR_MP_SET', 'MATTR_NASRUN_BLOCKRATE', 'MATTR_NASRUN_HPNA',
+            'MATTR_NASRUN_MPNA', 'MATTR_NASRUN_UMDU', 'MATTR_REGENHPMP', 'MATTR_REINFORCE_ITEM',
+            'MATTR_REPAIR', 'MATTR_RESIST_BURN', 'MATTR_RESIST_CSMP', 'MATTR_RESIST_DISEASE',
+            'MATTR_RESIST_ESHOCK', 'MATTR_RESIST_FEAR', 'MATTR_RESIST_FROSTBITE',
+            'MATTR_RESIST_POISON', 'MATTR_RESIST_SLEEP', 'MATTR_RESIST_STUN',
+            'MATTR_RESIST_ZOMBIE', 'MATTR_SOLID', 'MATTR_STR', 'MATTR_STR_3JOB',
+            'MATTR_STR_AVATAR', 'MATTR_STR_SET',
+        ];
+        static $avatar = [
+            'MATTR_AVATAR_STR', 'MATTR_AVATAR_INT', 'MATTR_AVATAR_STR_2', 'MATTR_AVATAR_INT_2',
+            'MATTR_AVATAR_STR_3', 'MATTR_AVATAR_INT_3', 'MATTR_AVATAR_STR_4', 'MATTR_AVATAR_INT_4',
+            'MATTR_AVATAR_ER', 'MATTR_AVATAR_MP', 'MATTR_AVATAR_HP', 'MATTR_AVATAR_HR',
+            'MATTR_AVATAR_DRUA', 'MATTR_AVATAR_DARA', 'MATTR_AVATAR_MDIA', 'MATTR_AVATAR_MDIA_2',
+            'MATTR_AVATAR_MDIA_3', 'MATTR_AVATAR_MDIA_4', 'MATTR_AVATAR_HPRG', 'MATTR_AVATAR_MPRG',
+            'MATTR_AVATAR_LUCK', 'MATTR_AVATAR_LUCK_2', 'MATTR_AVATAR_LUCK_3', 'MATTR_AVATAR_LUCK_4',
+            'MATTR_APE', 'MATTR_REINFORCE_ITEM_SET', 'MATTR_RESIST_ALL_SET',
+        ];
+
+        if (in_array($name, $options, true)) {
+            return true;
+        }
+
+        return (int) ($item->TypeID3 ?? 0) === 13 && in_array($name, $avatar, true);
+    }
+
+    private static function magicOptionDisplay(array $config, string $name): ?array
+    {
+        return $config[$name] ?? null;
+    }
+
+    private static function magicOptionRange(object $option): array
+    {
+        $params = [(int) $option->Param2, (int) $option->Param3, (int) $option->Param4];
+        $min = ($params[0] >> 16) & 0xFFFF;
+        $max = 0;
+
+        foreach ($params as $param) {
+            $high = ($param >> 16) & 0xFFFF;
+            if ($high === 0) {
+                break;
+            }
+
+            $max = $high;
+            $low = $param & 0xFFFF;
+            if ($low === 0) {
+                break;
+            }
+
+            $max = $low;
+        }
+
+        return [$min, $max];
+    }
+
+    private static function magicOptionPercent(int $value, int $min, int $max): int
+    {
+        return $max === $min ? 0 : max(0, (int) (($value - $min) / ($max - $min) * 100));
+    }
+
+    private static function magicOptionShowsPercent(object $item, string $name): bool
+    {
+        if (! in_array($name, [
+            'MATTR_STR', 'MATTR_STR_SET',
+            'MATTR_INT', 'MATTR_INT_SET',
+            'MATTR_RESIST_FROSTBITE', 'MATTR_RESIST_ESHOCK', 'MATTR_RESIST_BURN',
+            'MATTR_RESIST_POISON', 'MATTR_RESIST_ZOMBIE',
+            'MATTR_DUR', 'MATTR_DUR_SET',
+            'MATTR_HR',
+            'MATTR_EVADE_BLOCK', 'MATTR_EVADE_CRITICAL',
+            'MATTR_ER', 'MATTR_ER_SET',
+            'MATTR_HP', 'MATTR_HP_SET',
+            'MATTR_MP', 'MATTR_MP_SET',
+            'MATTR_CRITICAL', 'MATTR_BLOCKRATE',
+            'MATTR_RESIST_STUN', 'MATTR_REGENHPMP',
+            'MATTR_RESIST_CSMP', 'MATTR_RESIST_DISEASE', 'MATTR_RESIST_SLEEP', 'MATTR_RESIST_FEAR',
+            'MATTR_NASRUN_UMDU', 'MATTR_NASRUN_BLOCKRATE',
+        ], true)) {
+            return false;
+        }
+
+        return $name === 'MATTR_NASRUN_UMDU' || ! in_array((int) ($item->TypeID3 ?? 0), [7, 13, 14], true);
+    }
+
     private function getWhiteInfo(object $item): object
     {
-        static $notReparablePercents = null;
-
         $whiteInfo = new \stdClass();
 
         if ((int) ($item->TypeID1 ?? 0) === 3 && (int) ($item->TypeID2 ?? 0) === 1 && (int) ($item->TypeID3 ?? 0) === 6) {
@@ -361,14 +562,7 @@ class InventoryService
             }
         }
 
-        if (
-            (int) ($item->TypeID1 ?? 0) === 3 &&
-            (int) ($item->TypeID2 ?? 0) === 1 &&
-            (
-                ((int) ($item->TypeID3 ?? 0) === 4 && in_array((int) ($item->TypeID4 ?? 0), [1, 2], true)) ||
-                in_array((int) ($item->TypeID3 ?? 0), [1, 2, 3, 9, 10, 11], true)
-            )
-        ) {
+        if ((int) ($item->TypeID1 ?? 0) === 3 && (int) ($item->TypeID2 ?? 0) === 1 && (((int) ($item->TypeID3 ?? 0) === 4 && in_array((int) ($item->TypeID4 ?? 0), [1, 2], true)) || in_array((int) ($item->TypeID3 ?? 0), [1, 2, 3, 9, 10, 11], true))) {
             if (self::rollFloatPlus((float) ($item->PD_L ?? 0), (float) ($item->PD_U ?? 0), (((int) ($item->Variance ?? 0)) >> (5 * (((int) ($item->TypeID1 ?? 0) === 3 && (int) ($item->TypeID2 ?? 0) === 1 && (int) ($item->TypeID3 ?? 0) === 4 && in_array((int) ($item->TypeID4 ?? 0), [1, 2], true)) ? 4 : 3)) & 0x1F), (float) ($item->PDInc ?? 0), (int) ($item->OptLevel ?? 0)) > 0.0) {
                 $whiteInfo->PDefance = sprintf(
                     'Phy. def. pwr. %.1f (+%d%%)',
@@ -421,22 +615,18 @@ class InventoryService
         }
 
         $modifiers = ['durability' => 0, 'hitRate' => 0, 'parry' => 0];
-        if (
-            (int) ($item->TypeID1 ?? 0) === 3 &&
-            (int) ($item->TypeID2 ?? 0) === 1 &&
-            (
-                (int) ($item->TypeID3 ?? 0) === 6 ||
-                ((int) ($item->TypeID3 ?? 0) === 4 && in_array((int) ($item->TypeID4 ?? 0), [1, 2], true)) ||
-                in_array((int) ($item->TypeID3 ?? 0), [1, 2, 3, 9, 10, 11], true)
-            )
-        ) {
+        if ((int) ($item->TypeID1 ?? 0) === 3 && (int) ($item->TypeID2 ?? 0) === 1 && ((int) ($item->TypeID3 ?? 0) === 6 || ((int) ($item->TypeID3 ?? 0) === 4 && in_array((int) ($item->TypeID4 ?? 0), [1, 2], true)) || in_array((int) ($item->TypeID3 ?? 0), [1, 2, 3, 9, 10, 11], true))) {
+            $magicOptions = self::magicOptions()['id'];
+
             for ($i = 1; $i <= min(12, (int) ($item->MagParamNum ?? 12)); $i++) {
                 $param = (int) ($item->{"MagParam{$i}"} ?? 0);
                 if ($param <= 1) {
                     continue;
                 }
 
-                switch (config('magopt')[$param & 0xFFFFFFFF]['name'] ?? null) {
+                $option = $magicOptions[$param & 0xFFFFFFFF] ?? null;
+
+                switch ($option->MOptName128 ?? null) {
                     case 'MATTR_DUR':
                     case 'MATTR_DUR_SET':
                         $modifiers['durability'] += ($param >> 32) & 0xFFFFFFFF;
@@ -445,8 +635,7 @@ class InventoryService
                         $modifiers['durability'] -= ($param >> 32) & 0xFFFFFFFF;
                         break;
                     case 'MATTR_NOT_REPARABLE':
-                        $notReparablePercents ??= DB::connection('shard')->table('dbo._RefMagicOpt')->where('MOptName128', 'MATTR_NOT_REPARABLE')->pluck('Param3', 'ID')->all();
-                        $modifiers['durability'] += (int) ($notReparablePercents[$param & 0xFFFFFFFF] ?? 0);
+                        $modifiers['durability'] += (int) ($option->Param3 ?? 0);
                         break;
                     case 'MATTR_HR':
                         $modifiers['hitRate'] += ($param >> 32) & 0xFFFFFFFF;
@@ -459,15 +648,7 @@ class InventoryService
             }
         }
 
-        if (
-            (int) ($item->TypeID1 ?? 0) === 3 &&
-            (int) ($item->TypeID2 ?? 0) === 1 &&
-            (
-                (int) ($item->TypeID3 ?? 0) === 6 ||
-                ((int) ($item->TypeID3 ?? 0) === 4 && in_array((int) ($item->TypeID4 ?? 0), [1, 2], true)) ||
-                in_array((int) ($item->TypeID3 ?? 0), [1, 2, 3, 9, 10, 11], true)
-            )
-        ) {
+        if ((int) ($item->TypeID1 ?? 0) === 3 && (int) ($item->TypeID2 ?? 0) === 1 && ((int) ($item->TypeID3 ?? 0) === 6 || ((int) ($item->TypeID3 ?? 0) === 4 && in_array((int) ($item->TypeID4 ?? 0), [1, 2], true)) || in_array((int) ($item->TypeID3 ?? 0), [1, 2, 3, 9, 10, 11], true))) {
             $durability = self::rollInt((int) ($item->Dur_L ?? 0), (int) ($item->Dur_U ?? 0), (((int) ($item->Variance ?? 0)) & 0x1F));
             if ($modifiers['durability'] !== 0) {
                 $durability = self::applyPercent($durability, $modifiers['durability']);
@@ -523,10 +704,7 @@ class InventoryService
                 );
             }
 
-            if (
-                self::rollFloat((float) ($item->PAStrMin_L ?? 0) / 1000.0, (float) ($item->PAStrMin_U ?? 0) / 1000.0, (((int) ($item->Variance ?? 0)) >> 5 & 0x1F)) != 0.0 ||
-                self::rollFloat((float) ($item->PAStrMax_L ?? 0) / 1000.0, (float) ($item->PAStrMax_U ?? 0) / 1000.0, (((int) ($item->Variance ?? 0)) >> 5 & 0x1F)) != 0.0
-            ) {
+            if (self::rollFloat((float) ($item->PAStrMin_L ?? 0) / 1000.0, (float) ($item->PAStrMin_U ?? 0) / 1000.0, (((int) ($item->Variance ?? 0)) >> 5 & 0x1F)) != 0.0 || self::rollFloat((float) ($item->PAStrMax_L ?? 0) / 1000.0, (float) ($item->PAStrMax_U ?? 0) / 1000.0, (((int) ($item->Variance ?? 0)) >> 5 & 0x1F)) != 0.0) {
                 $whiteInfo->PReinforceWep = sprintf(
                     'Phy. reinforce %.1f ~ %.1f (+%d%%)',
                     self::rollFloat((float) ($item->PAStrMin_L ?? 0) / 1000.0, (float) ($item->PAStrMin_U ?? 0) / 1000.0, (((int) ($item->Variance ?? 0)) >> 5 & 0x1F)) * 100.0,
@@ -546,10 +724,7 @@ class InventoryService
                 );
             }
 
-            if (
-                self::rollFloat((float) ($item->MAInt_Min_L ?? 0) / 1000.0, (float) ($item->MAInt_Min_U ?? 0) / 1000.0, (((int) ($item->Variance ?? 0)) >> 10 & 0x1F)) != 0.0 ||
-                self::rollFloat((float) ($item->MAInt_Max_L ?? 0) / 1000.0, (float) ($item->MAInt_Max_U ?? 0) / 1000.0, (((int) ($item->Variance ?? 0)) >> 10 & 0x1F)) != 0.0
-            ) {
+            if (self::rollFloat((float) ($item->MAInt_Min_L ?? 0) / 1000.0, (float) ($item->MAInt_Min_U ?? 0) / 1000.0, (((int) ($item->Variance ?? 0)) >> 10 & 0x1F)) != 0.0 || self::rollFloat((float) ($item->MAInt_Max_L ?? 0) / 1000.0, (float) ($item->MAInt_Max_U ?? 0) / 1000.0, (((int) ($item->Variance ?? 0)) >> 10 & 0x1F)) != 0.0) {
                 $whiteInfo->MReinforceWep = sprintf(
                     'Mag. reinforce %.1f ~ %.1f (+%d%%)',
                     self::rollFloat((float) ($item->MAInt_Min_L ?? 0) / 1000.0, (float) ($item->MAInt_Min_U ?? 0) / 1000.0, (((int) ($item->Variance ?? 0)) >> 10 & 0x1F)) * 100.0,
@@ -586,14 +761,7 @@ class InventoryService
             }
         }
 
-        if (
-            (int) ($item->TypeID1 ?? 0) === 3 &&
-            (int) ($item->TypeID2 ?? 0) === 1 &&
-            (
-                ((int) ($item->TypeID3 ?? 0) === 4 && in_array((int) ($item->TypeID4 ?? 0), [1, 2], true)) ||
-                in_array((int) ($item->TypeID3 ?? 0), [1, 2, 3, 9, 10, 11], true)
-            )
-        ) {
+        if ((int) ($item->TypeID1 ?? 0) === 3 && (int) ($item->TypeID2 ?? 0) === 1 && (((int) ($item->TypeID3 ?? 0) === 4 && in_array((int) ($item->TypeID4 ?? 0), [1, 2], true)) || in_array((int) ($item->TypeID3 ?? 0), [1, 2, 3, 9, 10, 11], true))) {
             if (self::rollFloat((float) ($item->PDStr_L ?? 0) / 1000.0, (float) ($item->PDStr_U ?? 0) / 1000.0, (((int) ($item->Variance ?? 0)) >> 5 & 0x1F)) != 0.0) {
                 $whiteInfo->PReinforceSet = sprintf(
                     'Phy. reinforce %.1f (+%d%%)',

@@ -148,7 +148,7 @@
                 $INT = collect($item->BlueInfo)->where('code', 'MATTR_INT')->sum('value');
             @endphp
 
-            @if($item->BlueInfo)
+            @if($item->BlueInfo->isNotEmpty())
                 <span style="color:#efdaa4;">{{ __('Wheels Count:') }} [{{ intval($item->MagParamNum - 1) }}]</span><br />
                 <span style="color:#efdaa4;">{{ __('STR Count:') }} [{{ $STR }}]</span><br />
                 <span style="color:#efdaa4;">{{ __('INT Count:') }} [{{ $INT }}]</span><br />
@@ -156,14 +156,14 @@
         @endif
     @endif
 
-    @if($item->BlueInfo)
+    @if($item->BlueInfo->isNotEmpty())
         <br />
         @foreach($item->BlueInfo as $row)
-            <b style="color:#{{ ($row->code === 'MATTR_DEC_MAXDUR' || ($row->code === 'MATTR_DUR' && $row->value == 400)) ? 'ff2f51' : '50cecd' }}">
+            <b style="color:#{{ in_array($row->code, ['MATTR_DEC_MAXDUR', 'MATTR_NOT_REPARABLE'], true) ? 'ff2f51' : '50cecd' }}">
                 {{ $row->name }}
 
-                @if($row->mValue > 0)
-                    (+{{ max(0, ceil((($row->value - 1) / ($row->mValue - 1)) * 100)) }}%)
+                @if($row->percent !== null)
+                    (+{{ $row->percent }}%)
                 @endif
             </b><br />
         @endforeach
