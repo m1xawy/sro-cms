@@ -71,6 +71,7 @@ class RefObjCommon extends Model
                 '_RefObjItem.MaxStack',
                 '_RefObjItem.ReqGender',
                 '_RefObjItem.ItemClass',
+                '_RefObjItem.Dur_L',
                 '_RefObjItem.Dur_U',
                 '_RefObjItem.PD_L',
                 '_RefObjItem.PD_U',

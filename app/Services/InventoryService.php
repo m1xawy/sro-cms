@@ -10,6 +10,7 @@ use App\Models\SRO\Shard\InventoryForAvatar;
 use App\Models\SRO\Shard\RefObjCommon;
 use App\Models\SRO\Shard\TradeEquipInventory;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class InventoryService
@@ -314,144 +315,354 @@ class InventoryService
 
     private function getWhiteInfo(object $item): object
     {
-        $OptLevel = $item->OptLevel ?? 0;
-        $Variance = $item->Variance ?? 0;
-
-        $percentage = function ($variance, $index) {
-            return (int) floor(((int) ($variance / pow(32, $index)) & 0x1F) * 3.23);
-        };
+        static $notReparablePercents = null;
 
         $whiteInfo = new \stdClass();
 
-        $whiteInfo->PAtack = ($item->PAttackMin_L > 0 && $item->PAttackMax_L > 0)
-            ? sprintf(
-                'Phy. atk. pwr. %d ~ %d (+%d%%)',
-                round(($item->PAttackMin_L + $item->PAttackInc * $OptLevel) + (($item->PAttackMin_U - $item->PAttackMin_L) * $percentage($Variance, 4) / 100)),
-                round(($item->PAttackMax_L + $item->PAttackInc * $OptLevel) + (($item->PAttackMax_U - $item->PAttackMax_L) * $percentage($Variance, 4) / 100)),
-                $percentage($Variance, 4)
-            )
-            : '';
+        if ((int) ($item->TypeID1 ?? 0) === 3 && (int) ($item->TypeID2 ?? 0) === 1 && (int) ($item->TypeID3 ?? 0) === 6) {
+            if (self::rollIntPlus((int) ($item->PAttackMax_L ?? 0), (int) ($item->PAttackMax_U ?? 0), (((int) ($item->Variance ?? 0)) >> 20 & 0x1F), (float) ($item->PAttackInc ?? 0), (int) ($item->OptLevel ?? 0)) != 0) {
+                $whiteInfo->PAtack = sprintf(
+                    'Phy. atk. pwr. %d ~ %d (+%d%%)',
+                    self::rollIntPlus((int) ($item->PAttackMin_L ?? 0), (int) ($item->PAttackMin_U ?? 0), (((int) ($item->Variance ?? 0)) >> 20 & 0x1F), (float) ($item->PAttackInc ?? 0), (int) ($item->OptLevel ?? 0)),
+                    self::rollIntPlus((int) ($item->PAttackMax_L ?? 0), (int) ($item->PAttackMax_U ?? 0), (((int) ($item->Variance ?? 0)) >> 20 & 0x1F), (float) ($item->PAttackInc ?? 0), (int) ($item->OptLevel ?? 0)),
+                    self::meanPercent(
+                        self::rangeRatio(
+                            (float) (self::rollIntPlus((int) ($item->PAttackMin_L ?? 0), (int) ($item->PAttackMin_U ?? 0), (((int) ($item->Variance ?? 0)) >> 20 & 0x1F), (float) ($item->PAttackInc ?? 0), (int) ($item->OptLevel ?? 0)) - (int) ((float) ($item->PAttackInc ?? 0) * (double) (int) ($item->OptLevel ?? 0))),
+                            (float) (int) ($item->PAttackMin_L ?? 0),
+                            (float) (int) ($item->PAttackMin_U ?? 0)
+                        ),
+                        self::rangeRatio(
+                            (float) (self::rollIntPlus((int) ($item->PAttackMax_L ?? 0), (int) ($item->PAttackMax_U ?? 0), (((int) ($item->Variance ?? 0)) >> 20 & 0x1F), (float) ($item->PAttackInc ?? 0), (int) ($item->OptLevel ?? 0)) - (int) ((float) ($item->PAttackInc ?? 0) * (double) (int) ($item->OptLevel ?? 0))),
+                            (float) (int) ($item->PAttackMax_L ?? 0),
+                            (float) (int) ($item->PAttackMax_U ?? 0)
+                        )
+                    )
+                );
+            }
 
-        $whiteInfo->MAtack = ($item->MAttackMin_L > 0 && $item->MAttackMax_L > 0)
-            ? sprintf(
-                'Mag. atk. pwr. %d ~ %d (+%d%%)',
-                (int)(($item->MAttackMin_L + $item->MAttackInc * $OptLevel) + (($item->MAttackMin_U - $item->MAttackMin_L) * $percentage($Variance, 5) / 100)),
-                (int)(($item->MAttackMax_L + $item->MAttackInc * $OptLevel) + (($item->MAttackMax_U - $item->MAttackMax_L) * $percentage($Variance, 5) / 100)),
-                $percentage($Variance, 5)
-            )
-            : '';
+            if (self::rollIntPlus((int) ($item->MAttackMax_L ?? 0), (int) ($item->MAttackMax_U ?? 0), (((int) ($item->Variance ?? 0)) >> 25 & 0x1F), (float) ($item->MAttackInc ?? 0), (int) ($item->OptLevel ?? 0)) != 0) {
+                $whiteInfo->MAtack = sprintf(
+                    'Mag. atk. pwr. %d ~ %d (+%d%%)',
+                    self::rollIntPlus((int) ($item->MAttackMin_L ?? 0), (int) ($item->MAttackMin_U ?? 0), (((int) ($item->Variance ?? 0)) >> 25 & 0x1F), (float) ($item->MAttackInc ?? 0), (int) ($item->OptLevel ?? 0)),
+                    self::rollIntPlus((int) ($item->MAttackMax_L ?? 0), (int) ($item->MAttackMax_U ?? 0), (((int) ($item->Variance ?? 0)) >> 25 & 0x1F), (float) ($item->MAttackInc ?? 0), (int) ($item->OptLevel ?? 0)),
+                    self::meanPercent(
+                        self::rangeRatio(
+                            (float) (self::rollIntPlus((int) ($item->MAttackMin_L ?? 0), (int) ($item->MAttackMin_U ?? 0), (((int) ($item->Variance ?? 0)) >> 25 & 0x1F), (float) ($item->MAttackInc ?? 0), (int) ($item->OptLevel ?? 0)) - (int) ((float) ($item->MAttackInc ?? 0) * (double) (int) ($item->OptLevel ?? 0))),
+                            (float) (int) ($item->MAttackMin_L ?? 0),
+                            (float) (int) ($item->MAttackMin_U ?? 0)
+                        ),
+                        self::rangeRatio(
+                            (float) (self::rollIntPlus((int) ($item->MAttackMax_L ?? 0), (int) ($item->MAttackMax_U ?? 0), (((int) ($item->Variance ?? 0)) >> 25 & 0x1F), (float) ($item->MAttackInc ?? 0), (int) ($item->OptLevel ?? 0)) - (int) ((float) ($item->MAttackInc ?? 0) * (double) (int) ($item->OptLevel ?? 0))),
+                            (float) (int) ($item->MAttackMax_L ?? 0),
+                            (float) (int) ($item->MAttackMax_U ?? 0)
+                        )
+                    )
+                );
+            }
+        }
 
-        $whiteInfo->PDefance = ($item->PD_L > 0)
-            ? sprintf(
-                'Phy. def. pwr. %.1f (+%d%%)',
-                round(($item->PD_L + $item->PDInc * $OptLevel) + (($item->PD_U - $item->PD_L) * $percentage($Variance, 3) / 100), 1),
-                $percentage($Variance, 3)
+        if (
+            (int) ($item->TypeID1 ?? 0) === 3 &&
+            (int) ($item->TypeID2 ?? 0) === 1 &&
+            (
+                ((int) ($item->TypeID3 ?? 0) === 4 && in_array((int) ($item->TypeID4 ?? 0), [1, 2], true)) ||
+                in_array((int) ($item->TypeID3 ?? 0), [1, 2, 3, 9, 10, 11], true)
             )
-            : '';
+        ) {
+            if (self::rollFloatPlus((float) ($item->PD_L ?? 0), (float) ($item->PD_U ?? 0), (((int) ($item->Variance ?? 0)) >> (5 * (((int) ($item->TypeID1 ?? 0) === 3 && (int) ($item->TypeID2 ?? 0) === 1 && (int) ($item->TypeID3 ?? 0) === 4 && in_array((int) ($item->TypeID4 ?? 0), [1, 2], true)) ? 4 : 3)) & 0x1F), (float) ($item->PDInc ?? 0), (int) ($item->OptLevel ?? 0)) > 0.0) {
+                $whiteInfo->PDefance = sprintf(
+                    'Phy. def. pwr. %.1f (+%d%%)',
+                    self::rollFloatPlus((float) ($item->PD_L ?? 0), (float) ($item->PD_U ?? 0), (((int) ($item->Variance ?? 0)) >> (5 * (((int) ($item->TypeID1 ?? 0) === 3 && (int) ($item->TypeID2 ?? 0) === 1 && (int) ($item->TypeID3 ?? 0) === 4 && in_array((int) ($item->TypeID4 ?? 0), [1, 2], true)) ? 4 : 3)) & 0x1F), (float) ($item->PDInc ?? 0), (int) ($item->OptLevel ?? 0)),
+                    self::rangePercent(
+                        self::rollFloatPlus((float) ($item->PD_L ?? 0), (float) ($item->PD_U ?? 0), (((int) ($item->Variance ?? 0)) >> (5 * (((int) ($item->TypeID1 ?? 0) === 3 && (int) ($item->TypeID2 ?? 0) === 1 && (int) ($item->TypeID3 ?? 0) === 4 && in_array((int) ($item->TypeID4 ?? 0), [1, 2], true)) ? 4 : 3)) & 0x1F), (float) ($item->PDInc ?? 0), (int) ($item->OptLevel ?? 0)) - (float) ($item->PDInc ?? 0) * (double) (int) ($item->OptLevel ?? 0),
+                        (float) ($item->PD_L ?? 0),
+                        (float) ($item->PD_U ?? 0)
+                    )
+                );
+            }
 
-        $whiteInfo->MDefance = ($item->MD_L > 0)
-            ? sprintf(
-                'Mag. def. pwr. %.1f (+%d%%)',
-                round(($item->MD_L + $item->MDInc * $OptLevel) + (($item->MD_U - $item->MD_L) * $percentage($Variance, 4) / 100), 1),
-                $percentage($Variance, 4)
+            if (self::rollFloatPlus((float) ($item->MD_L ?? 0), (float) ($item->MD_U ?? 0), (((int) ($item->Variance ?? 0)) >> (5 * (((int) ($item->TypeID1 ?? 0) === 3 && (int) ($item->TypeID2 ?? 0) === 1 && (int) ($item->TypeID3 ?? 0) === 4 && in_array((int) ($item->TypeID4 ?? 0), [1, 2], true)) ? 5 : 4)) & 0x1F), (float) ($item->MDInc ?? 0), (int) ($item->OptLevel ?? 0)) != 0.0) {
+                $whiteInfo->MDefance = sprintf(
+                    'Mag. def. pwr. %.1f (+%d%%)',
+                    self::rollFloatPlus((float) ($item->MD_L ?? 0), (float) ($item->MD_U ?? 0), (((int) ($item->Variance ?? 0)) >> (5 * (((int) ($item->TypeID1 ?? 0) === 3 && (int) ($item->TypeID2 ?? 0) === 1 && (int) ($item->TypeID3 ?? 0) === 4 && in_array((int) ($item->TypeID4 ?? 0), [1, 2], true)) ? 5 : 4)) & 0x1F), (float) ($item->MDInc ?? 0), (int) ($item->OptLevel ?? 0)),
+                    self::rangePercent(
+                        self::rollFloatPlus((float) ($item->MD_L ?? 0), (float) ($item->MD_U ?? 0), (((int) ($item->Variance ?? 0)) >> (5 * (((int) ($item->TypeID1 ?? 0) === 3 && (int) ($item->TypeID2 ?? 0) === 1 && (int) ($item->TypeID3 ?? 0) === 4 && in_array((int) ($item->TypeID4 ?? 0), [1, 2], true)) ? 5 : 4)) & 0x1F), (float) ($item->MDInc ?? 0), (int) ($item->OptLevel ?? 0)) - (float) ($item->MDInc ?? 0) * (double) (int) ($item->OptLevel ?? 0),
+                        (float) ($item->MD_L ?? 0),
+                        (float) ($item->MD_U ?? 0)
+                    )
+                );
+            }
+        }
+
+        if ((int) ($item->TypeID1 ?? 0) === 3 && (int) ($item->TypeID2 ?? 0) === 1 && in_array((int) ($item->TypeID3 ?? 0), [5, 12], true)) {
+            if (self::rollFloatPlus((float) ($item->PAR_L ?? 0), (float) ($item->PAR_U ?? 0), (((int) ($item->Variance ?? 0)) & 0x1F), (float) ($item->PARInc ?? 0), (int) ($item->OptLevel ?? 0)) != 0.0) {
+                $whiteInfo->Pabsorp = sprintf(
+                    'Phy. absorption %.1f (+%d%%)',
+                    self::rollFloatPlus((float) ($item->PAR_L ?? 0), (float) ($item->PAR_U ?? 0), (((int) ($item->Variance ?? 0)) & 0x1F), (float) ($item->PARInc ?? 0), (int) ($item->OptLevel ?? 0)),
+                    self::rangePercent(
+                        self::rollFloatPlus((float) ($item->PAR_L ?? 0), (float) ($item->PAR_U ?? 0), (((int) ($item->Variance ?? 0)) & 0x1F), (float) ($item->PARInc ?? 0), (int) ($item->OptLevel ?? 0)) - (float) ($item->PARInc ?? 0) * (double) (int) ($item->OptLevel ?? 0),
+                        (float) ($item->PAR_L ?? 0),
+                        (float) ($item->PAR_U ?? 0)
+                    )
+                );
+            }
+
+            if (self::rollFloatPlus((float) ($item->MAR_L ?? 0), (float) ($item->MAR_U ?? 0), (((int) ($item->Variance ?? 0)) >> 5 & 0x1F), (float) ($item->MARInc ?? 0), (int) ($item->OptLevel ?? 0)) != 0.0) {
+                $whiteInfo->Mabsorp = sprintf(
+                    'Mag. absorption %.1f (+%d%%)',
+                    self::rollFloatPlus((float) ($item->MAR_L ?? 0), (float) ($item->MAR_U ?? 0), (((int) ($item->Variance ?? 0)) >> 5 & 0x1F), (float) ($item->MARInc ?? 0), (int) ($item->OptLevel ?? 0)),
+                    self::rangePercent(
+                        self::rollFloatPlus((float) ($item->MAR_L ?? 0), (float) ($item->MAR_U ?? 0), (((int) ($item->Variance ?? 0)) >> 5 & 0x1F), (float) ($item->MARInc ?? 0), (int) ($item->OptLevel ?? 0)) - (float) ($item->MARInc ?? 0) * (double) (int) ($item->OptLevel ?? 0),
+                        (float) ($item->MAR_L ?? 0),
+                        (float) ($item->MAR_U ?? 0)
+                    )
+                );
+            }
+        }
+
+        $modifiers = ['durability' => 0, 'hitRate' => 0, 'parry' => 0];
+        if (
+            (int) ($item->TypeID1 ?? 0) === 3 &&
+            (int) ($item->TypeID2 ?? 0) === 1 &&
+            (
+                (int) ($item->TypeID3 ?? 0) === 6 ||
+                ((int) ($item->TypeID3 ?? 0) === 4 && in_array((int) ($item->TypeID4 ?? 0), [1, 2], true)) ||
+                in_array((int) ($item->TypeID3 ?? 0), [1, 2, 3, 9, 10, 11], true)
             )
-            : '';
+        ) {
+            for ($i = 1; $i <= min(12, (int) ($item->MagParamNum ?? 12)); $i++) {
+                $param = (int) ($item->{"MagParam{$i}"} ?? 0);
+                if ($param <= 1) {
+                    continue;
+                }
 
-        $whiteInfo->Durability = ($item->Dur_U > 0)
-            ? sprintf(
-                'Durability %d/%d (+%d%%)',
-                $item->Data ?? 0,
-                $item->Data ?? 0,
-                $percentage($Variance, 0)
+                switch (config('magopt')[$param & 0xFFFFFFFF]['name'] ?? null) {
+                    case 'MATTR_DUR':
+                    case 'MATTR_DUR_SET':
+                        $modifiers['durability'] += ($param >> 32) & 0xFFFFFFFF;
+                        break;
+                    case 'MATTR_DEC_MAXDUR':
+                        $modifiers['durability'] -= ($param >> 32) & 0xFFFFFFFF;
+                        break;
+                    case 'MATTR_NOT_REPARABLE':
+                        $notReparablePercents ??= DB::connection('shard')->table('dbo._RefMagicOpt')->where('MOptName128', 'MATTR_NOT_REPARABLE')->pluck('Param3', 'ID')->all();
+                        $modifiers['durability'] += (int) ($notReparablePercents[$param & 0xFFFFFFFF] ?? 0);
+                        break;
+                    case 'MATTR_HR':
+                        $modifiers['hitRate'] += ($param >> 32) & 0xFFFFFFFF;
+                        break;
+                    case 'MATTR_ER':
+                    case 'MATTR_ER_SET':
+                        $modifiers['parry'] += ($param >> 32) & 0xFFFFFFFF;
+                        break;
+                }
+            }
+        }
+
+        if (
+            (int) ($item->TypeID1 ?? 0) === 3 &&
+            (int) ($item->TypeID2 ?? 0) === 1 &&
+            (
+                (int) ($item->TypeID3 ?? 0) === 6 ||
+                ((int) ($item->TypeID3 ?? 0) === 4 && in_array((int) ($item->TypeID4 ?? 0), [1, 2], true)) ||
+                in_array((int) ($item->TypeID3 ?? 0), [1, 2, 3, 9, 10, 11], true)
             )
-            : '';
+        ) {
+            $durability = self::rollInt((int) ($item->Dur_L ?? 0), (int) ($item->Dur_U ?? 0), (((int) ($item->Variance ?? 0)) & 0x1F));
+            if ($modifiers['durability'] !== 0) {
+                $durability = self::applyPercent($durability, $modifiers['durability']);
+            }
+            if ($durability !== 0) {
+                // Client divides the roll byte by 0.31f, so the max roll shows 99%.
+                $whiteInfo->Durability = sprintf('Durability %d/%d (+%d%%)', (int) ($item->Data ?? $durability), $durability, (int) ((((int) ($item->Variance ?? 0)) & 0x1F) / 0.3100000023841858));
+            }
+        }
 
-        $whiteInfo->BlockRate = ($item->BR_L > 0)
-            ? sprintf(
-                'Block Rate %d (+%d%%)',
-                (int)(($item->BR_L) + (($item->BR_U - $item->BR_L) * $percentage($Variance, 3) / 100)),
-                $percentage($Variance, 3)
+        if ((int) ($item->TypeID1 ?? 0) === 3 && (int) ($item->TypeID2 ?? 0) === 1 && (int) ($item->TypeID3 ?? 0) === 4 && in_array((int) ($item->TypeID4 ?? 0), [1, 2], true)) {
+            if (self::rollInt((int) ($item->BR_L ?? 0), (int) ($item->BR_U ?? 0), (((int) ($item->Variance ?? 0)) >> 15 & 0x1F)) != 0) {
+                $whiteInfo->BlockRate = sprintf(
+                    'Block Rate %d (+%d%%)',
+                    self::rollInt((int) ($item->BR_L ?? 0), (int) ($item->BR_U ?? 0), (((int) ($item->Variance ?? 0)) >> 15 & 0x1F)),
+                    self::rangePercent(
+                        (float) self::rollInt((int) ($item->BR_L ?? 0), (int) ($item->BR_U ?? 0), (((int) ($item->Variance ?? 0)) >> 15 & 0x1F)),
+                        (float) (int) ($item->BR_L ?? 0),
+                        (float) (int) ($item->BR_U ?? 0)
+                    )
+                );
+            }
+        }
+
+        if ((int) ($item->TypeID1 ?? 0) === 3 && (int) ($item->TypeID2 ?? 0) === 1 && (int) ($item->TypeID3 ?? 0) === 6 && (int) ($item->Range ?? 0) !== 0) {
+            $whiteInfo->AtackDist = sprintf('Attack distance %.1f m', (int) ($item->Range ?? 0) / 10.0);
+        }
+
+        if ((int) ($item->TypeID1 ?? 0) === 3 && (int) ($item->TypeID2 ?? 0) === 1 && (int) ($item->TypeID3 ?? 0) === 6) {
+            if (self::rollIntPlus((int) ($item->HR_L ?? 0), (int) ($item->HR_U ?? 0), (((int) ($item->Variance ?? 0)) >> 15 & 0x1F), (float) ($item->HRInc ?? 0), (int) ($item->OptLevel ?? 0)) != 0) {
+                $whiteInfo->AtackRate = sprintf(
+                    'Attack rate %d (+%d%%)',
+                    $modifiers['hitRate'] !== 0
+                        ? self::applyPercent(self::rollIntPlus((int) ($item->HR_L ?? 0), (int) ($item->HR_U ?? 0), (((int) ($item->Variance ?? 0)) >> 15 & 0x1F), (float) ($item->HRInc ?? 0), (int) ($item->OptLevel ?? 0)), $modifiers['hitRate'])
+                        : self::rollIntPlus((int) ($item->HR_L ?? 0), (int) ($item->HR_U ?? 0), (((int) ($item->Variance ?? 0)) >> 15 & 0x1F), (float) ($item->HRInc ?? 0), (int) ($item->OptLevel ?? 0)),
+                    self::rangePercent(
+                        (float) self::rollIntPlus((int) ($item->HR_L ?? 0), (int) ($item->HR_U ?? 0), (((int) ($item->Variance ?? 0)) >> 15 & 0x1F), (float) ($item->HRInc ?? 0), (int) ($item->OptLevel ?? 0)),
+                        (float) (int) ($item->HR_L ?? 0),
+                        (float) (int) ($item->HR_U ?? 0)
+                    )
+                );
+            }
+
+            if (self::rollInt((int) ($item->CHR_L ?? 0), (int) ($item->CHR_U ?? 0), (((int) ($item->Variance ?? 0)) >> 30 & 0x1F)) != 0) {
+                $whiteInfo->Critical = sprintf(
+                    'Critical %d (+%d%%)',
+                    self::rollInt((int) ($item->CHR_L ?? 0), (int) ($item->CHR_U ?? 0), (((int) ($item->Variance ?? 0)) >> 30 & 0x1F)),
+                    self::rangePercent(
+                        (float) self::rollInt((int) ($item->CHR_L ?? 0), (int) ($item->CHR_U ?? 0), (((int) ($item->Variance ?? 0)) >> 30 & 0x1F)),
+                        (float) (int) ($item->CHR_L ?? 0),
+                        (float) (int) ($item->CHR_U ?? 0)
+                    )
+                );
+            }
+
+            if (
+                self::rollFloat((float) ($item->PAStrMin_L ?? 0) / 1000.0, (float) ($item->PAStrMin_U ?? 0) / 1000.0, (((int) ($item->Variance ?? 0)) >> 5 & 0x1F)) != 0.0 ||
+                self::rollFloat((float) ($item->PAStrMax_L ?? 0) / 1000.0, (float) ($item->PAStrMax_U ?? 0) / 1000.0, (((int) ($item->Variance ?? 0)) >> 5 & 0x1F)) != 0.0
+            ) {
+                $whiteInfo->PReinforceWep = sprintf(
+                    'Phy. reinforce %.1f ~ %.1f (+%d%%)',
+                    self::rollFloat((float) ($item->PAStrMin_L ?? 0) / 1000.0, (float) ($item->PAStrMin_U ?? 0) / 1000.0, (((int) ($item->Variance ?? 0)) >> 5 & 0x1F)) * 100.0,
+                    self::rollFloat((float) ($item->PAStrMax_L ?? 0) / 1000.0, (float) ($item->PAStrMax_U ?? 0) / 1000.0, (((int) ($item->Variance ?? 0)) >> 5 & 0x1F)) * 100.0,
+                    self::meanPercent(
+                        self::rangeRatio(
+                            self::rollFloat((float) ($item->PAStrMin_L ?? 0) / 1000.0, (float) ($item->PAStrMin_U ?? 0) / 1000.0, (((int) ($item->Variance ?? 0)) >> 5 & 0x1F)),
+                            (float) ($item->PAStrMin_L ?? 0) / 1000.0,
+                            (float) ($item->PAStrMin_U ?? 0) / 1000.0
+                        ),
+                        self::rangeRatio(
+                            self::rollFloat((float) ($item->PAStrMax_L ?? 0) / 1000.0, (float) ($item->PAStrMax_U ?? 0) / 1000.0, (((int) ($item->Variance ?? 0)) >> 5 & 0x1F)),
+                            (float) ($item->PAStrMax_L ?? 0) / 1000.0,
+                            (float) ($item->PAStrMax_U ?? 0) / 1000.0
+                        )
+                    )
+                );
+            }
+
+            if (
+                self::rollFloat((float) ($item->MAInt_Min_L ?? 0) / 1000.0, (float) ($item->MAInt_Min_U ?? 0) / 1000.0, (((int) ($item->Variance ?? 0)) >> 10 & 0x1F)) != 0.0 ||
+                self::rollFloat((float) ($item->MAInt_Max_L ?? 0) / 1000.0, (float) ($item->MAInt_Max_U ?? 0) / 1000.0, (((int) ($item->Variance ?? 0)) >> 10 & 0x1F)) != 0.0
+            ) {
+                $whiteInfo->MReinforceWep = sprintf(
+                    'Mag. reinforce %.1f ~ %.1f (+%d%%)',
+                    self::rollFloat((float) ($item->MAInt_Min_L ?? 0) / 1000.0, (float) ($item->MAInt_Min_U ?? 0) / 1000.0, (((int) ($item->Variance ?? 0)) >> 10 & 0x1F)) * 100.0,
+                    self::rollFloat((float) ($item->MAInt_Max_L ?? 0) / 1000.0, (float) ($item->MAInt_Max_U ?? 0) / 1000.0, (((int) ($item->Variance ?? 0)) >> 10 & 0x1F)) * 100.0,
+                    self::meanPercent(
+                        self::rangeRatio(
+                            self::rollFloat((float) ($item->MAInt_Min_L ?? 0) / 1000.0, (float) ($item->MAInt_Min_U ?? 0) / 1000.0, (((int) ($item->Variance ?? 0)) >> 10 & 0x1F)),
+                            (float) ($item->MAInt_Min_L ?? 0) / 1000.0,
+                            (float) ($item->MAInt_Min_U ?? 0) / 1000.0
+                        ),
+                        self::rangeRatio(
+                            self::rollFloat((float) ($item->MAInt_Max_L ?? 0) / 1000.0, (float) ($item->MAInt_Max_U ?? 0) / 1000.0, (((int) ($item->Variance ?? 0)) >> 10 & 0x1F)),
+                            (float) ($item->MAInt_Max_L ?? 0) / 1000.0,
+                            (float) ($item->MAInt_Max_U ?? 0) / 1000.0
+                        )
+                    )
+                );
+            }
+        }
+
+        if ((int) ($item->TypeID1 ?? 0) === 3 && (int) ($item->TypeID2 ?? 0) === 1 && in_array((int) ($item->TypeID3 ?? 0), [1, 2, 3, 9, 10, 11], true)) {
+            if (self::rollIntPlus((int) ($item->ER_L ?? 0), (int) ($item->ER_U ?? 0), (((int) ($item->Variance ?? 0)) >> 25 & 0x1F), (float) ($item->ERInc ?? 0), (int) ($item->OptLevel ?? 0)) != 0) {
+                $whiteInfo->ParryRate = sprintf(
+                    'Parry rate %d (+%d%%)',
+                    $modifiers['parry'] !== 0
+                        ? self::applyPercent(self::rollIntPlus((int) ($item->ER_L ?? 0), (int) ($item->ER_U ?? 0), (((int) ($item->Variance ?? 0)) >> 25 & 0x1F), (float) ($item->ERInc ?? 0), (int) ($item->OptLevel ?? 0)), $modifiers['parry'])
+                        : self::rollIntPlus((int) ($item->ER_L ?? 0), (int) ($item->ER_U ?? 0), (((int) ($item->Variance ?? 0)) >> 25 & 0x1F), (float) ($item->ERInc ?? 0), (int) ($item->OptLevel ?? 0)),
+                    self::rangePercent(
+                        (float) self::rollIntPlus((int) ($item->ER_L ?? 0), (int) ($item->ER_U ?? 0), (((int) ($item->Variance ?? 0)) >> 25 & 0x1F), (float) ($item->ERInc ?? 0), (int) ($item->OptLevel ?? 0)),
+                        (float) (int) ($item->ER_L ?? 0),
+                        (float) (int) ($item->ER_U ?? 0)
+                    )
+                );
+            }
+        }
+
+        if (
+            (int) ($item->TypeID1 ?? 0) === 3 &&
+            (int) ($item->TypeID2 ?? 0) === 1 &&
+            (
+                ((int) ($item->TypeID3 ?? 0) === 4 && in_array((int) ($item->TypeID4 ?? 0), [1, 2], true)) ||
+                in_array((int) ($item->TypeID3 ?? 0), [1, 2, 3, 9, 10, 11], true)
             )
-            : '';
+        ) {
+            if (self::rollFloat((float) ($item->PDStr_L ?? 0) / 1000.0, (float) ($item->PDStr_U ?? 0) / 1000.0, (((int) ($item->Variance ?? 0)) >> 5 & 0x1F)) != 0.0) {
+                $whiteInfo->PReinforceSet = sprintf(
+                    'Phy. reinforce %.1f (+%d%%)',
+                    self::rollFloat((float) ($item->PDStr_L ?? 0) / 1000.0, (float) ($item->PDStr_U ?? 0) / 1000.0, (((int) ($item->Variance ?? 0)) >> 5 & 0x1F)) * 100.0,
+                    self::rangePercent(
+                        self::rollFloat((float) ($item->PDStr_L ?? 0) / 1000.0, (float) ($item->PDStr_U ?? 0) / 1000.0, (((int) ($item->Variance ?? 0)) >> 5 & 0x1F)),
+                        (float) ($item->PDStr_L ?? 0) / 1000.0,
+                        (float) ($item->PDStr_U ?? 0) / 1000.0
+                    )
+                );
+            }
 
-        $whiteInfo->AtackDist = ($item->Range > 0)
-            ? sprintf('Attack distance %.1f m', $item->Range / 10)
-            : '';
-
-        $whiteInfo->AtackRate = ($item->HR_L > 0)
-            ? sprintf(
-                'Attack rate %d (+%d%%)',
-                (int)(($item->HR_L + $item->HRInc * $OptLevel) + (($item->HR_U - $item->HR_L) * $percentage($Variance, 3) / 100)),
-                $percentage($Variance, 3)
-            )
-            : '';
-
-        $whiteInfo->Critical = ($item->CHR_L > 0)
-            ? sprintf(
-                'Critical %d (+%d%%)',
-                (int)(($item->CHR_L) + (($item->CHR_U - $item->CHR_L) * $percentage($Variance, 6) / 100)),
-                $percentage($Variance, 6)
-            )
-            : '';
-
-        $whiteInfo->ParryRate = ($item->ER_L > 0)
-            ? sprintf(
-                'Parry rate %d (+%d%%)',
-                (int)(($item->ER_L + $item->ERInc * $OptLevel) + (($item->ER_U - $item->ER_L) * $percentage($Variance, 5) / 100)),
-                $percentage($Variance, 5)
-            )
-            : '';
-
-        $whiteInfo->PReinforceWep = ($item->PAStrMin_L > 0 && $item->PAStrMax_L > 0)
-            ? sprintf(
-                'Phy. reinforce %.1f ~ %.1f (+%d%%)',
-                (float)(($item->PAStrMin_L) + (($item->PAStrMin_U - $item->PAStrMin_L) * $percentage($Variance, 1) / 100)) / 10,
-                (float)(($item->PAStrMax_L) + (($item->PAStrMax_U - $item->PAStrMax_L) * $percentage($Variance, 1) / 100)) / 10,
-                $percentage($Variance, 1)
-            )
-            : '';
-
-        $whiteInfo->MReinforceWep = ($item->MAInt_Min_L > 0 && $item->MAInt_Max_L > 0)
-            ? sprintf(
-                'Mag. reinforce %.1f ~ %.1f (+%d%%)',
-                (float)(($item->MAInt_Min_L) + (($item->MAInt_Min_U - $item->MAInt_Min_L) * $percentage($Variance, 2) / 100)) / 10,
-                (float)(($item->MAInt_Max_L) + (($item->MAInt_Max_U - $item->MAInt_Max_L) * $percentage($Variance, 2) / 100)) / 10,
-                $percentage($Variance, 2)
-            )
-            : '';
-
-        $whiteInfo->PReinforceSet = ($item->PDStr_L > 0)
-            ? sprintf(
-                'Phy. reinforce %.1f (+%d%%)',
-                (float)(($item->PDStr_L) + (($item->PDStr_U - $item->PDStr_L) * $percentage($Variance, 1) / 100)) / 10,
-                $percentage($Variance, 1)
-            )
-            : '';
-
-        $whiteInfo->MReinforceSet = ($item->MDInt_L > 0)
-            ? sprintf(
-                'Mag. reinforce %.1f (+%d%%)',
-                (float)(($item->MDInt_L) + (($item->MDInt_U - $item->MDInt_L) * $percentage($Variance, 2) / 100)) / 10,
-                $percentage($Variance, 2)
-            )
-            : '';
-
-        $whiteInfo->Pabsorp = ($item->PAR_L > 0)
-            ? sprintf(
-                'Phy. absorption %.1f (+%d%%)',
-                round(($item->PAR_L + $item->PARInc * $OptLevel) + (($item->PAR_U - $item->PAR_L) * $percentage($Variance, 0) / 100), 1),
-                $percentage($Variance, 0)
-            )
-            : '';
-
-        $whiteInfo->Mabsorp = ($item->MAR_L > 0)
-            ? sprintf(
-                'Mag. absorption %.1f (+%d%%)',
-                round(($item->MAR_L + $item->MARInc * $OptLevel) + (($item->MAR_U - $item->MAR_L) * $percentage($Variance, 1) / 100), 1),
-                $percentage($Variance, 1)
-            )
-            : '';
+            if (self::rollFloat((float) ($item->MDInt_L ?? 0) / 1000.0, (float) ($item->MDInt_U ?? 0) / 1000.0, (((int) ($item->Variance ?? 0)) >> 10 & 0x1F)) != 0.0) {
+                $whiteInfo->MReinforceSet = sprintf(
+                    'Mag. reinforce %.1f (+%d%%)',
+                    self::rollFloat((float) ($item->MDInt_L ?? 0) / 1000.0, (float) ($item->MDInt_U ?? 0) / 1000.0, (((int) ($item->Variance ?? 0)) >> 10 & 0x1F)) * 100.0,
+                    self::rangePercent(
+                        self::rollFloat((float) ($item->MDInt_L ?? 0) / 1000.0, (float) ($item->MDInt_U ?? 0) / 1000.0, (((int) ($item->Variance ?? 0)) >> 10 & 0x1F)),
+                        (float) ($item->MDInt_L ?? 0) / 1000.0,
+                        (float) ($item->MDInt_U ?? 0) / 1000.0
+                    )
+                );
+            }
+        }
 
         return $whiteInfo;
+    }
+
+    private static function rollInt(int $min, int $max, int $roll): int
+    {
+        return (int) (($max - $min) * ($roll / 31.0) + $min);
+    }
+
+    private static function rollIntPlus(int $min, int $max, int $roll, float $perPlus, int $plus): int
+    {
+        $bonus = (int) ($perPlus * (double) $plus);
+
+        return (int) (($max - $min) * ($roll / 31.0) + $min + (double) $bonus);
+    }
+
+    private static function rollFloat(float $min, float $max, int $roll): float
+    {
+        return ($max - $min) * ($roll / 31.0) + $min;
+    }
+
+    private static function rollFloatPlus(float $min, float $max, int $roll, float $perPlus, int $plus): float
+    {
+        return (float) (($max - $min) * ($roll / 31.0) + $min + $perPlus * (double) $plus);
+    }
+
+    private static function applyPercent(int $base, int $percent): int
+    {
+        $result = $base + (int) ((double) $percent / 100.0 * (double) $base);
+
+        return $result < 1 ? 1 : $result;
+    }
+
+    private static function rangeRatio(float $value, float $low, float $high): float
+    {
+        return $high - $low == 0.0 ? 1.0 : ($value - $low) / ($high - $low);
+    }
+
+    private static function rangePercent(float $value, float $low, float $high): int
+    {
+        return $high - $low == 0.0 ? 100 : (int) (($value - $low) / ($high - $low) * 100.0);
+    }
+
+    private static function meanPercent(float $ratio1, float $ratio2): int
+    {
+        return (int) (($ratio2 + $ratio1) * 0.5 * 100.0);
     }
 }
