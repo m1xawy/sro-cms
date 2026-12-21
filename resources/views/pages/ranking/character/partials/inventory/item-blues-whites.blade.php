@@ -28,15 +28,15 @@
         {{ __('Sort of item:') }} {{ $item->Type }}<br />
     @endisset
 
-    @if(in_array((int) $item->TypeID2, [1], true) && !in_array((int) $item->TypeID3, [13, 14], true))
+    @if(in_array((int) $item->TypeID2, [1, 4], true) && !in_array((int) $item->TypeID3, [13, 14], true))
         @isset($item->Detail)
             {{ __('Mounting part:') }} {{ $item->Detail }}<br />
         @endisset
         @if(in_array((int) $item->TypeID2, [4], true))
-            @isset($item->Degree)
+            @isset($item->JobDegree)
                 {{ __('Level:') }} {{ $item->JobDegree }}<br />
             @endisset
-        @elseif(!in_array((int) $item->TypeID2, [3], true))
+        @else
             @isset($item->Degree)
                 {{ __('Degree: :degree degrees', ['degree' => $item->Degree]) }}<br />
             @endisset
@@ -64,7 +64,7 @@
         @if(config('global.server.version') === 'vSRO')
             {{ __('Reqiure level:') }} {{ $item->ReqLevel1 }}<br />
         @else
-            @if(in_array((int) $item->TypeID3, [9, 10], true))
+            @if(in_array((int) $item->TypeID3, [9, 10, 11], true))
                 @if($item->ReqLevelType1 > 1)
                     {{ __('Mastery level:') }} {{ config('ranking.skill_mastery')[$item->ReqLevelType1]['name'] }} {{ __('Mastery') }} {{ $item->ReqLevel1 }}<br />
                 @endif
@@ -84,7 +84,7 @@
     @endif
 @endif
 
-@if(in_array((int) $item->TypeID2, [1], true) && in_array((int) $item->TypeID3, [1, 9, 10], true))
+@if(in_array((int) $item->TypeID2, [1], true) && in_array((int) $item->TypeID3, [1, 2, 3, 7, 9, 10, 11], true))
     @isset($item->Gender)
         {{ $item->Gender }}<br />
     @endisset
@@ -117,15 +117,15 @@
     <span style="color:#efdaa4;">{{ __('Attachment:') }} {{ $item->ChildItemCount == 1 ? 'Able to equip' : 'Unable to equip' }}</span><br />
 @endif
 
-@if(in_array((int) $item->TypeID2, [4], true) || in_array((int) $item->TypeID3, [13], true))
+@if(in_array((int) $item->TypeID2, [1, 4], true) && !in_array((int) $item->TypeID3, [14], true))
     <span style="color:#efdaa4;">{{ __('Max. no. of magic options: :unit Unit', ['unit' => $item->MaxMagicOptCount]) }}</span><br />
 @endif
 
-@if(config('global.server.version') === 'vSRO' && !in_array((int) $item->TypeID3, [13, 14], true))
+@if(config('global.server.version') === 'vSRO' && !in_array((int) $item->TypeID2, [1, 4], true) && !in_array((int) $item->TypeID3, [13, 14], true))
     <span style="color:#efdaa4;">{{ __('Max. no. of magic options: :unit Unit', ['unit' => $item->MaxMagicOptCount]) }}</span><br />
 @endif
 
-@if(in_array((int) $item->TypeID3, [13], true) && $item->MaxMagicOptCount != 0)
+@if(in_array((int) $item->TypeID3, [13], true))
     @isset($item->Gender)
         <br />{{ $item->Gender }}<br />
     @endisset
@@ -141,17 +141,13 @@
 
 @if(!config("global.item_stats_jid_{$data->jid}") || auth()->user()?->role?->is_admin)
     @if(!in_array((int) $item->TypeID2, [4], true) && !in_array((int) $item->TypeID3, [13, 14], true))
-        @if($item->MagParam1 >= 4611686018427387904)
-            <span style="color:#ff2f51;">{{ __('You may not use normal Magic Stone') }}</span><br />
-            @php
-                $STR = collect($item->BlueInfo)->where('code', 'MATTR_STR')->sum('value');
-                $INT = collect($item->BlueInfo)->where('code', 'MATTR_INT')->sum('value');
-            @endphp
+        @if(config('global.server.version') !== 'vSRO' && $item->MagParam1 >= 4611686018427387904)
+            <span style="color:#ff2f51;font-weight:bold;">{{ __('You may not use normal Magic Stone') }}</span><br />
 
             @if($item->BlueInfo->isNotEmpty())
                 <span style="color:#efdaa4;">{{ __('Wheels Count:') }} [{{ intval($item->MagParamNum - 1) }}]</span><br />
-                <span style="color:#efdaa4;">{{ __('STR Count:') }} [{{ $STR }}]</span><br />
-                <span style="color:#efdaa4;">{{ __('INT Count:') }} [{{ $INT }}]</span><br />
+                <span style="color:#efdaa4;">{{ __('STR Count:') }} [{{ collect($item->BlueInfo)->where('MOptName128', 'MATTR_STR')->sum('Value') }}]</span><br />
+                <span style="color:#efdaa4;">{{ __('INT Count:') }} [{{ collect($item->BlueInfo)->where('MOptName128', 'MATTR_INT')->sum('Value') }}]</span><br />
             @endif
         @endif
     @endif
@@ -159,12 +155,8 @@
     @if($item->BlueInfo->isNotEmpty())
         <br />
         @foreach($item->BlueInfo as $row)
-            <b style="color:#{{ in_array($row->code, ['MATTR_DEC_MAXDUR', 'MATTR_NOT_REPARABLE'], true) ? 'ff2f51' : '50cecd' }}">
-                {{ $row->name }}
-
-                @if($row->percent !== null)
-                    (+{{ $row->percent }}%)
-                @endif
+            <b style="color:#{{ in_array($row->MOptName128, ['MATTR_DEC_MAXDUR', 'MATTR_NOT_REPARABLE'], true) ? 'ff2f51' : '50cecd' }}">
+                {{ $row->Desc }} @if($row->Percent !== null)(+{{ $row->Percent }}%)@endif
             </b><br />
         @endforeach
     @endif

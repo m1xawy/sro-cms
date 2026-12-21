@@ -91,11 +91,8 @@ class UserController extends Controller
         ]);
 
         $userModel = User::where('jid', $user->JID)->first();
-        if (! $userModel) {
-            return back()->with('error', 'User account not found.');
-        }
 
-        $userModel->update(['password' => $validated['password']]);
+        $userModel?->update(['password' => $validated['password']]);
 
         $user->updatePassword($validated['password']);
 
@@ -105,17 +102,16 @@ class UserController extends Controller
     public function changeEmail(Request $request, TbUser $user)
     {
         $userModel = User::where('jid', $user->JID)->first();
-        if (! $userModel) {
-            return back()->with('error', 'User account not found.');
-        }
 
         $validated = $request->validate([
-            'email' => 'required|email|unique:users,email,'.$userModel->id,
+            'email' => 'required|email|unique:users,email'.($userModel ? ','.$userModel->id : ''),
         ]);
 
-        $userModel->email = $validated['email'];
-        $userModel->email_verified_at = null;
-        $userModel->save();
+        if ($userModel) {
+            $userModel->email = $validated['email'];
+            $userModel->email_verified_at = null;
+            $userModel->save();
+        }
 
         $user->updateEmail($validated['email']);
 
