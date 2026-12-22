@@ -7,7 +7,8 @@
  *      rarity layer, plus the additive weapon glow overlay.
  *   3. The .efp particle runtime (the client's CEFEffect simulation, 20 Hz).
  *   4. The .efp renderer (billboards, plates and linked ribbons, D3D9 blend state).
- *   5. createWeaponEffect(), which combines the above for weapons and shields.
+ *   5. createPaletteEffects(), the ambient .efp layers the item/avatar BSR palette carries.
+ *   6. createWeaponEffect(), which combines the above for weapons and shields.
  *
  * The file only reads game data; nothing here is baked art. It is loaded next to
  * SROLoader.js (file format parsers) and char-viewer.js (canvas + init).
@@ -1664,7 +1665,240 @@ export class EffectClock {
 }
 
 // =====================================================================================
-// 5. createWeaponEffect()
+// 5. createPaletteEffects()
+// =====================================================================================
+
+/** D3DX MatrixRotationYawPitchRoll-style Euler matrix (radians, row-major D3D order). */
+function eulerRotation(angles) {
+  const [x, y, z] = angles;
+  const cx = Math.cos(x);
+  const sx = Math.sin(x);
+  const cy = Math.cos(y);
+  const sy = Math.sin(y);
+  const cz = Math.cos(z);
+  const sz = Math.sin(z);
+  return new Float32Array([
+    cz * cy, -cy * sz, -sy,
+    sz * cx - sy * sx * cz, sy * sx * sz + cz * cx, -sx * cy,
+    sy * cx * cz + sz * sx, sx * cz - sz * sy * cx, cy * cx,
+  ]);
+}
+
+/**
+ * The model palette's always-active ambient particle keyframes (BSR `parseBsr().effects`).
+ *
+ * effects      keyframes [{ id, effect, bone, offset, rotation, attached }]
+ * options
+ *   mesh                 the item mesh (its topmost parent hosts the effect groups)
+ *   itemSkeleton         the item's own skeleton ({ boneByName } from createSkeleton)
+ *   itemSkeletonMounted  true when the item skeleton is attached in the scene (worn item);
+ *                        false for held items, where it is only the bind frame
+ *   contextObject        matrix source for direct keyframes (id != 0); defaults to mesh
+ *   visible()            false hides the effect and pauses its clock (outfit switching)
+ *   particles            false turns every layer off
+ *   scale                context scale (1 for character equipment)
+ *   loadParticleFile(path)      -> Promise<ArrayBuffer | null>
+ *   loadParticleTexture(path)   -> Promise<THREE.Texture | null>
+ *   loadParticleMesh(path)      -> { pos, uv, idx } | null (optional; RenderMesh nodes)
+ *   onWarning(message)
+ * Returns null when no layer could be created, otherwise
+ * { row: null, particleFile, particleFiles, particleCount, update(seconds, camera), dispose() }.
+ * Each keyframe hangs on its item-skeleton socket (Bone04/Bone07, Bone_center, ...) and follows
+ * the socket every frame; a missing socket is skipped rather than relocated.
+ */
+export async function createPaletteEffects(effects, {
+  mesh = null,
+  itemSkeleton = null,
+  itemSkeletonMounted = false,
+  contextObject = null,
+  visible = null,
+  particles = true,
+  scale = 1,
+  loadParticleFile = null,
+  loadParticleTexture = null,
+  loadParticleMesh = null,
+  onWarning = () => {},
+} = {}) {
+  const keyframes = (effects ?? []).filter((keyframe) => keyframe?.effect);
+  if (!particles || keyframes.length === 0 || !mesh || !loadParticleFile || !loadParticleTexture) return null;
+
+  const parts = [];
+  const particleFiles = [];
+  const textures = new Map();
+  const models = new Map();
+  const contextScale = scale > 0 ? scale : 1;
+
+  const textureFor = async (path) => {
+    if (!textures.has(path)) {
+      let texture = null;
+      try {
+        texture = await loadParticleTexture(path);
+      } catch (error) {
+        onWarning(`Effect texture ${path} failed to load: ${error.message}`);
+      }
+      if (texture) {
+        // the client samples effect textures in gamma space (no sRGB decode)
+        texture.colorSpace = THREE.NoColorSpace;
+        texture.needsUpdate = true;
+      } else {
+        onWarning(`Effect texture ${path} is not available, its plates are skipped`);
+      }
+      textures.set(path, texture);
+    }
+    return textures.get(path);
+  };
+
+  const modelFor = async (file) => {
+    if (!models.has(file)) {
+      let model = null;
+      try {
+        const buffer = await loadParticleFile(file);
+        if (buffer) model = prepareEffect(parseEffect(buffer));
+        else onWarning(`Effect file ${file} is not available`);
+      } catch (error) {
+        onWarning(`Effect file ${file} could not be read: ${error.message}`);
+      }
+      if (model) model.scale = contextScale;
+      models.set(file, model);
+    }
+    return models.get(file);
+  };
+
+  let host = mesh;
+  while (host.parent) host = host.parent;
+
+  for (const [index, keyframe] of keyframes.entries()) {
+    const model = await modelFor(keyframe.effect);
+    if (!model) continue;
+
+    let matrixObject = null;
+    let anchor = null;
+    let directOffset = null;
+    if (keyframe.attached) {
+      const socket = findBone(itemSkeleton, keyframe.bone);
+      if (!socket) {
+        onWarning(`Effect socket ${keyframe.bone} is not in the item skeleton, ${keyframe.effect} is skipped`);
+        continue;
+      }
+      if (itemSkeletonMounted) {
+        matrixObject = socket;
+      } else {
+        // Held item: the item skeleton is not in the scene graph, only its bind pose is.
+        // An anchor under the mesh carries the socket's bind transform and follows the hand.
+        anchor = new THREE.Group();
+        anchor.name = 'item-effect-anchor';
+        socket.updateWorldMatrix(true, false);
+        socket.matrixWorld.decompose(anchor.position, anchor.quaternion, new THREE.Vector3());
+        mesh.add(anchor);
+        matrixObject = anchor;
+      }
+    } else {
+      matrixObject = contextObject ?? mesh;
+      directOffset = keyframe.offset ?? [0, 0, 0];
+    }
+
+    const paths = new Set();
+    const walk = (node) => {
+      if (node.texture) paths.add(node.texture);
+      node.children.forEach(walk);
+    };
+    walk(model.root);
+    for (const path of paths) await textureFor(path);
+
+    const makeEffect = () => {
+      const effect = new EfpEffect(model, ((Math.random() * 0xffffffff) >>> 0) || 1);
+      effect.loop = true;
+      return effect;
+    };
+
+    let effect = makeEffect();
+    const view = new EfpView(effect, {
+      texture: (path) => textures.get(path) ?? null,
+      mesh: (path) => (loadParticleMesh ? loadParticleMesh(path) : null),
+    }, '', 10 + index * 1000);
+
+    // The vertices the view writes are in world units: keep the group at the root of the scene.
+    if (visible) view.group.visible = !!visible();
+    host.add(view.group);
+
+    const MIRROR = [1, 1, -1];
+    const rot = new Float32Array(9);
+    const extraRotation = keyframe.rotation ? eulerRotation(keyframe.rotation) : null;
+    const place = () => {
+      matrixObject.updateWorldMatrix(true, false);
+      const e = matrixObject.matrixWorld.elements; // column major
+      for (let i = 0; i < 3; i++) {
+        const length = Math.hypot(e[i * 4], e[i * 4 + 1], e[i * 4 + 2]) || 1; // column i = basis i
+        for (let j = 0; j < 3; j++) rot[i * 3 + j] = (e[i * 4 + j] / length) * MIRROR[i] * MIRROR[j];
+      }
+      let position = [e[12], e[13], -e[14]];
+      if (directOffset) {
+        const offset = [directOffset[0] * contextScale, directOffset[1] * contextScale, directOffset[2] * contextScale];
+        position = add3(position, transform3(offset, rot));
+      }
+      if (extraRotation) rot.set(multiply3(extraRotation, rot));
+      effect.setMatrix(rot, position);
+    };
+
+    const clock = new EffectClock();
+    let lastMs = null;
+    place();
+
+    parts.push({
+      update(seconds, camera) {
+        if (visible && !visible()) {
+          view.group.visible = false;
+          lastMs = null;
+          return;
+        }
+        view.group.visible = true;
+        const ms = Math.max(0, seconds) * 1000;
+        const dt = lastMs === null ? 0 : Math.max(0, ms - lastMs);
+        lastMs = ms;
+        place();
+        const steps = clock.advance(dt);
+        if (!effect.update(steps)) {
+          effect = makeEffect();
+          place();
+          view.effect = effect;
+        }
+        view.draw(camera);
+      },
+      dispose() {
+        view.dispose();
+        if (anchor) mesh.remove(anchor);
+      },
+    });
+    particleFiles.push(keyframe.effect);
+  }
+
+  if (parts.length === 0) return null;
+
+  if (textures.size > 0) {
+    parts.push({
+      update() {},
+      dispose() {
+        textures.forEach((texture) => texture?.dispose());
+      },
+    });
+  }
+
+  return {
+    row: null,
+    particleFile: particleFiles[0] ?? null,
+    particleFiles,
+    particleCount: particleFiles.length,
+    update(seconds, camera) {
+      parts.forEach((part) => part.update(seconds, camera));
+    },
+    dispose() {
+      parts.forEach((part) => part.dispose());
+    },
+  };
+}
+
+// =====================================================================================
+// 6. createWeaponEffect()
 // =====================================================================================
 
 /**

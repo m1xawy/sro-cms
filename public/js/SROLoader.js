@@ -34,6 +34,10 @@ const decoder = new TextDecoder('latin1');
  *                 slots: [{ slotId, meshIndex }], slotId: 0 hair, 1 face, 2 torso_upper,
  *                 3 torso_lower, 5 arm_upper, 6 arm_lower, 7 left hand, 9 right hand,
  *                 10 spear, 11 pelvis, 12 thigh, 13 calf, 14 attach/cape
+ *   effects       [{ id, set, effect, bone, offset, rotation, key, flags, attached }]
+ *                 the Particle modifiers of the palette's always-on program set (flags == 2),
+ *                 e.g. an avatar wing or shoulder cape glow; effect is the .efp path and bone
+ *                 the attachment socket name (attached == false uses offset instead).
  */
 export function parseBsr(buffer) {
     const view = new DataView(buffer);
@@ -66,6 +70,7 @@ export function parseBsr(buffer) {
         meshGroups: [],
         aniGroups: [],
         attach: null,
+        effects: [],
     };
 
     const nameLength = view.getUint32(0x44, true);
@@ -184,6 +189,149 @@ export function parseBsr(buffer) {
                 animations.push({ type, fileIndex, events, walkLength });
             }
             result.aniGroups.push({ name, animations });
+        }
+    }
+
+    // Mod palette: named data sets; flags == 2 is the always-active program set (the game's
+    // ambient set). Its Particle modifier is class 0x00030000: a list of keyframes whose nameA
+    // is the .efp and nameB the attachment bone (id != 0 = free/direct at the offset instead).
+    // Other modifier classes are skipped by their serialized payload size.
+    if (offsets.modPalette) {
+        let pos = offsets.modPalette;
+        const readPaletteName = () => {
+            const length = view.getUint32(pos, true);
+            pos += 4;
+            if (length > bytes.length - pos) throw new Error('Palette string past end of file');
+            const value = decoder.decode(bytes.subarray(pos, pos + length));
+            pos += length;
+            return value;
+        };
+        const skipPaletteName = () => {
+            const length = view.getUint32(pos, true);
+            pos += 4 + length;
+        };
+        const readParticleKeyframes = () => {
+            const count = view.getUint32(pos, true);
+            pos += 4;
+            const keyframes = [];
+            for (let k = 0; k < count; k++) {
+                const id = view.getUint32(pos, true);
+                pos += 4;
+                const effect = readPaletteName();
+                const bone = readPaletteName();
+                const offset = [
+                    view.getFloat32(pos, true),
+                    view.getFloat32(pos + 4, true),
+                    view.getFloat32(pos + 8, true),
+                ];
+                pos += 12;
+                const key = view.getUint32(pos, true);
+                pos += 4;
+                const flags = [bytes[pos], bytes[pos + 1], bytes[pos + 2], bytes[pos + 3]];
+                pos += 4;
+                let rotation = null;
+                if (flags[3]) {
+                    rotation = [
+                        view.getFloat32(pos, true),
+                        view.getFloat32(pos + 4, true),
+                        view.getFloat32(pos + 8, true),
+                    ];
+                    pos += 12;
+                }
+                keyframes.push({ id, effect, bone, offset, rotation, key, flags, attached: id === 0 });
+            }
+            return keyframes;
+        };
+        const skipPaletteModifier = (classId) => {
+            const category = classId >>> 16;
+            const variant = classId & 0xffff;
+            pos += 28; // IModData base payload (float, five words, four bytes)
+            if (category === 0 && variant === 0) {
+                // ModDataMtrl: +0x24, flags, type tag, layers, optional texture frames, tail
+                pos += 4;
+                const flags = view.getUint32(pos, true);
+                pos += 12;
+                const layers = view.getUint32(pos, true);
+                pos += 4 + layers * 20;
+                if (flags & 4) {
+                    const frames = view.getUint32(pos, true);
+                    pos += 4 + frames * 8;
+                }
+                pos += 36;
+            } else if (category === 1 && variant === 0) {
+                pos += 84; // ModDataTexAni
+            } else if (category === 1 && (variant === 1 || variant === 2)) {
+                // ModDataMultiTex / ModDataMultiTexRev: index, name, option
+                pos += 4;
+                skipPaletteName();
+                pos += 4;
+            } else if (category === 4 && variant === 0) {
+                pos += 16; // ModDataEnvMap
+            } else if (category === 4 && variant === 1) {
+                // ModDataBumpEnv: env map, six floats, present bitmap + optional names
+                pos += 16 + 24;
+                const count = view.getUint32(pos, true);
+                pos += 4;
+                for (let i = 0; i < count; i++) {
+                    if (bytes[pos++] === 1) skipPaletteName();
+                }
+            } else if (category === 5 && variant === 0) {
+                // ModDataSound: optional description + named sets of tracks
+                const sets = view.getInt32(pos, true);
+                pos += 4;
+                if (sets > 0) {
+                    pos += 32; // SPrimSoundDesc
+                    for (let s = 0; s < sets; s++) {
+                        skipPaletteName();
+                        const tracks = view.getUint32(pos, true);
+                        pos += 4;
+                        for (let t = 0; t < tracks; t++) {
+                            const hasSound = view.getInt32(pos, true);
+                            pos += 4;
+                            if (hasSound === 1) {
+                                skipPaletteName();
+                                pos += 4;
+                                skipPaletteName();
+                            }
+                        }
+                    }
+                }
+            } else if ((category === 6 && variant <= 2) || (category === 7 && variant === 0)) {
+                // ModDataDyVertex / DyJoint / DyLattice / ProgEquipPow: base payload only
+            } else {
+                throw new Error(`Unsupported palette modifier 0x${classId.toString(16)}`);
+            }
+        };
+
+        try {
+            const namedCount = view.getUint32(pos, true);
+            pos += 4;
+            let programEffects = [];
+            for (let i = 0; i < namedCount; i++) {
+                const flags = view.getUint32(pos, true);
+                pos += 4;
+                pos += 4; // data set key (0xFFFFFFFF for named sets)
+                const setName = readPaletteName();
+                const modifierCount = view.getUint32(pos, true);
+                pos += 4;
+                const setEffects = [];
+                for (let m = 0; m < modifierCount; m++) {
+                    const classId = view.getUint32(pos, true);
+                    pos += 4;
+                    if ((classId >>> 16) === 3 && (classId & 0xffff) === 0) {
+                        pos += 28;
+                        for (const keyframe of readParticleKeyframes()) {
+                            setEffects.push({ ...keyframe, set: setName });
+                        }
+                    } else {
+                        skipPaletteModifier(classId);
+                    }
+                }
+                if (flags === 2) programEffects = setEffects;
+            }
+            result.effects = programEffects;
+        } catch (e) {
+            // An unsupported modifier or truncated palette must not stop the model from loading.
         }
     }
 

@@ -29,14 +29,16 @@
     @endisset
 
     @if(in_array((int) $item->TypeID2, [1, 4], true) && !in_array((int) $item->TypeID3, [13, 14], true))
-        @isset($item->Detail)
-            {{ __('Mounting part:') }} {{ $item->Detail }}<br />
-        @endisset
+        @if(in_array((int) $item->TypeID2, [4], true) || (int) $item->TypeID3 !== 7)
+            @isset($item->Detail)
+                {{ __('Mounting part:') }} {{ $item->Detail }}<br />
+            @endisset
+        @endif
         @if(in_array((int) $item->TypeID2, [4], true))
             @isset($item->JobDegree)
                 {{ __('Level:') }} {{ $item->JobDegree }}<br />
             @endisset
-        @else
+        @elseif(in_array((int) $item->TypeID3, [1, 2, 3, 4, 5, 6, 9, 10, 11, 12], true))
             @isset($item->Degree)
                 {{ __('Degree: :degree degrees', ['degree' => $item->Degree]) }}<br />
             @endisset
@@ -57,55 +59,53 @@
     @endif
 @endif
 
-@if($item->ReqLevel1)
-    @if(in_array((int) $item->TypeID2, [4], true))
+@if(in_array((int) $item->TypeID2, [4], true))
+    @if($item->ReqLevel1)
         {{ __('Job level:') }} {{ $item->ReqLevel1 }}<br />
-    @else
-        @if(config('global.server.version') === 'vSRO')
-            {{ __('Reqiure level:') }} {{ $item->ReqLevel1 }}<br />
-        @else
-            @if(in_array((int) $item->TypeID3, [9, 10, 11], true))
-                @if($item->ReqLevelType1 > 1)
-                    {{ __('Mastery level:') }} {{ config('ranking.skill_mastery')[$item->ReqLevelType1]['name'] }} {{ __('Mastery') }} {{ $item->ReqLevel1 }}<br />
-                @endif
-                @if($item->ReqLevelType2 > 1)
-                    {{ __('Mastery level:') }} {{ config('ranking.skill_mastery')[$item->ReqLevelType2]['name'] }} {{ __('Mastery') }} {{ $item->ReqLevel2 }}<br />
-                @endif
-                @if($item->ReqLevelType3 > 1)
-                    {{ __('Mastery level:') }} {{ config('ranking.skill_mastery')[$item->ReqLevelType3]['name'] }} {{ __('Mastery') }} {{ $item->ReqLevel3 }}<br />
-                @endif
-                @if($item->ReqLevelType4 > 1)
-                    {{ __('Mastery level:') }} {{ config('ranking.skill_mastery')[$item->ReqLevelType4]['name'] }} {{ __('Mastery') }} {{ $item->ReqLevel4 }}<br />
-                @endif
-            @else
-                {{ __('Reqiure level:') }} {{ $item->ReqLevel1 }}<br />
-            @endif
-        @endif
     @endif
+@elseif(config('global.server.version') === 'vSRO')
+    @if($item->ReqLevel1)
+        {{ __('Reqiure level:') }} {{ $item->ReqLevel1 }}<br />
+    @endif
+@else
+    @php $jobGrades = [2 => 'Trader', 3 => 'Thief', 4 => 'Hunter']; @endphp
+    @foreach([1, 2, 3, 4] as $i)
+        @php
+            $reqType = (int) $item->{"ReqLevelType{$i}"};
+            $reqLevel = (int) $item->{"ReqLevel{$i}"};
+            $mastery = config('ranking.skill_mastery')[$reqType]['name'] ?? null;
+        @endphp
+        @if($reqType === 1 && $reqLevel > 0)
+            {{ __('Reqiure level:') }} {{ $reqLevel }}<br />
+        @elseif(in_array($reqType, [2, 3, 4], true) && $reqLevel > 0 && $item->Country)
+            {{ __('Job grade:') }} {{ __($jobGrades[$reqType]) }} {{ $reqLevel }}<br />
+        @elseif($reqType === 10 && $reqLevel > 0)
+            {{ __('Guild level:') }} {{ $reqLevel }}<br />
+        @elseif($reqLevel > 0 && $mastery)
+            {{ __('Mastery level:') }} {{ $mastery }} {{ __('Mastery') }} {{ $reqLevel }}<br />
+        @endif
+    @endforeach
 @endif
 
-@if(in_array((int) $item->TypeID2, [1], true) && in_array((int) $item->TypeID3, [1, 2, 3, 7, 9, 10, 11], true))
+@if(!in_array((int) $item->TypeID3, [13, 14], true))
     @isset($item->Gender)
         {{ $item->Gender }}<br />
     @endisset
-@endif
-
-@if(!in_array((int) $item->TypeID2, [3, 4], true) && !in_array((int) $item->TypeID3, [13, 14], true))
     @isset($item->Country)
         {{ $item->Country }}<br />
     @endisset
 @endif
 
 @if(in_array((int) $item->TypeID3, [13, 14], true) || in_array((int) $item->TypeID2, [3], true))
-    @if($item->TypeID3 == 14)
+    @if((int) $item->TypeID2 === 1 && (int) $item->TypeID3 === 14)
         {{ __('Basic stats (HP/MP) increase when equipped.  Also, upon awakening the bracelet and activating it, the outer appearance becomes extravagant and divine power becomes available to the wearer for a time.') }}
         <br /><br />
         {{ __('When awakened, the Awakening Time is counted down.') }}
-    @elseif($item->TypeID3 == 13 && $item->TypeID4 == 4 && $item->MaxMagicOptCount == 0)
+    @elseif((int) $item->TypeID2 === 1 && (int) $item->TypeID3 === 13 && (int) $item->TypeID4 === 4 && (int) $item->MaxMagicOptCount === 0)
         {{ __('Flag with enormous, magnificent dragon pattern engraved. Can be equipped in the job slot.') }}<br />
-    @elseif($item->TypeID3 == 13)
+    @elseif((int) $item->TypeID2 === 1 && (int) $item->TypeID3 === 13)
         {{ $item->Desc ?? 'Dress worn by undefined' }} <br />
-    @elseif(($item->TypeID3 == 4 && $item->TypeID4 == 1) || ($item->TypeID3 == 4 && $item->TypeID4 == 2))
+    @elseif((int) $item->TypeID2 === 3 && (int) $item->TypeID3 === 4 && in_array((int) $item->TypeID4, [1, 2], true))
         {{ $item->Desc ?? 'A quiver of 10,000 arrows.' }} <br />
     @else
         {{ $item->Desc }} <br />
@@ -113,11 +113,11 @@
     <br />
 @endif
 
-@if(!in_array((int) $item->TypeID2, [4], true) && in_array((int) $item->TypeID3, [13], true) && in_array((int) $item->TypeID4, [2], true))
+@if((int) $item->TypeID2 === 1 && (int) $item->TypeID3 === 13 && (int) $item->TypeID4 === 2)
     <span style="color:#efdaa4;">{{ __('Attachment:') }} {{ $item->ChildItemCount == 1 ? 'Able to equip' : 'Unable to equip' }}</span><br />
 @endif
 
-@if(in_array((int) $item->TypeID2, [1, 4], true) && !in_array((int) $item->TypeID3, [14], true))
+@if(in_array((int) $item->TypeID2, [1, 4], true) && !in_array((int) $item->TypeID3, [6, 10, 12, 14], true))
     <span style="color:#efdaa4;">{{ __('Max. no. of magic options: :unit Unit', ['unit' => $item->MaxMagicOptCount]) }}</span><br />
 @endif
 
@@ -125,13 +125,15 @@
     <span style="color:#efdaa4;">{{ __('Max. no. of magic options: :unit Unit', ['unit' => $item->MaxMagicOptCount]) }}</span><br />
 @endif
 
-@if(in_array((int) $item->TypeID3, [13], true))
-    @isset($item->Gender)
-        <br />{{ $item->Gender }}<br />
-    @endisset
+@if((int) $item->TypeID2 === 1 && (int) $item->TypeID3 === 13)
+    @if(isset($item->Gender) || isset($item->Country))
+        <br />
+        @isset($item->Gender){{ $item->Gender }}<br />@endisset
+        @isset($item->Country){{ $item->Country }}<br />@endisset
+    @endif
 @endif
 
-@if(in_array((int) $item->TypeID3, [14], true))
+@if((int) $item->TypeID2 === 1 && (int) $item->TypeID3 === 14)
     <br />
     <span style="color:#efdaa4;">{{ __('Basic Option') }}</span><br />
     {{ __('MaximumHP :max% Increase', ['max' => $item->DevilMaxHP]) }}<br />
@@ -172,7 +174,7 @@
     @endif
 @endif
 
-@if(in_array((int) $item->TypeID3, [14], true))
+@if((int) $item->TypeID2 === 1 && (int) $item->TypeID3 === 14)
     <br/><span style="color:#efdaa4;font-weight:bold;">{{ __('Awaken period') }}</span><br/>
     @isset($item->TimeEnd)
         {{ $item->TimeEnd }}<br/>

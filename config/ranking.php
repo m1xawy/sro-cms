@@ -299,6 +299,11 @@ return [
         5 => 'images/com_honor_level_5.png',
     ],
     'job_type' => [
+        0 => [
+            'name' => 'None',
+            'small_image' => '',
+            'image' => '',
+        ],
         1 => [
             'name' => 'Hunter',
             'small_image' => 'images/com_job_hunter.png',
@@ -316,20 +321,25 @@ return [
         ],
     ],
     'job_type_vsro' => [
-        3 => [
-            'name' => 'Hunter',
-            'small_image' => 'images/com_job_hunter.png',
-            'image' => 'images/job_hunter_icon.png',
+        0 => [
+            'name' => 'None',
+            'small_image' => '',
+            'image' => '',
+        ],
+        1 => [
+            'name' => 'Trader',
+            'small_image' => 'images/com_job_merchant.png',
+            'image' => 'images/job_trader_icon.png',
         ],
         2 => [
             'name' => 'Thief',
             'small_image' => 'images/com_job_thief.png',
             'image' => 'images/job_teaf_icon.png',
         ],
-        1 => [
-            'name' => 'Trader',
-            'small_image' => 'images/com_job_merchant.png',
-            'image' => 'images/job_trader_icon.png',
+        3 => [
+            'name' => 'Hunter',
+            'small_image' => 'images/com_job_hunter.png',
+            'image' => 'images/job_hunter_icon.png',
         ],
     ],
     'vip_level' => [
@@ -371,6 +381,14 @@ return [
             3 => "Returne",
             4 => "Free"
         ]
+    ],
+    'guild_permission' => [
+        -1 => 'All',
+        1 => 'Join',
+        2 => 'Withdraw',
+        4 => 'Union',
+        8 => 'Storage',
+        16 => 'Notice',
     ],
     'guild_authority' => [
         1 => 'Leader',

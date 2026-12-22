@@ -4,7 +4,7 @@ import {
     parseBsr, parseBms, parseBmt, parseDdj, parseBsk, parseBan,
     createSkeleton, createSkinnedMesh, createAnimationClip,
 } from './SROLoader.js';
-import { createWeaponEffect, parseResinfoTables } from './SROEffect.js';
+import { createPaletteEffects, createWeaponEffect, parseResinfoTables } from './SROEffect.js';
 
 /*
  * char-viewer.js = the character assembler (loadCharacter) and the 3D viewer in one file.
@@ -345,6 +345,7 @@ export async function loadCharacter({
                 itemSkeleton: item.itemSkeleton,
                 itemSkeletonHolder: item.itemSkeletonHolder,
                 itemAttachmentBone: item.itemSkeletonAttachBone,
+                effects: item.bsr.effects ?? [],
                 attachBone: null,
                 boneSpace: false,
             });
@@ -557,7 +558,7 @@ export async function loadCharacter({
             }
             holder.add(heldMesh);
             skeletonData.boneByName.get(boneName).add(holder);
-            parts.push({ name: part.name, origin: part.origin, material: materialName, attachedTo: boneName, mesh: heldMesh, holder, layer: 'equipment', attachKind: part.attachKind, slot: part.slot, itemSkeleton: part.itemSkeleton, outfits: part.outfits });
+            parts.push({ name: part.name, origin: part.origin, material: materialName, attachedTo: boneName, mesh: heldMesh, holder, layer: 'equipment', attachKind: part.attachKind, slot: part.slot, itemSkeleton: part.itemSkeleton, itemSkeletonMounted: false, effects: part.effects, outfits: part.outfits });
             continue;
         }
 
@@ -625,7 +626,7 @@ export async function loadCharacter({
                 }
                 holder.add(mounted);
                 skeletonData.boneByName.get(part.mountBone).add(holder);
-                parts.push({ name: part.name, origin: part.origin, material: materialName, attachedTo: part.mountBone, mesh: mounted, holder, layer: part.layer, attachKind: part.attachKind, slot: part.slot, outfits: part.outfits });
+                parts.push({ name: part.name, origin: part.origin, material: materialName, attachedTo: part.mountBone, mesh: mounted, holder, layer: part.layer, attachKind: part.attachKind, slot: part.slot, itemSkeleton: part.itemSkeleton, itemSkeletonMounted: !!part.itemSkeletonHolder, effects: part.effects, outfits: part.outfits });
                 warnings.push(`Mounted ${part.name} on ${part.mountBone} (its own skeleton is not the body skeleton)`);
                 return mounted;
             }
@@ -654,7 +655,7 @@ export async function loadCharacter({
             group.add(mesh);
         }
 
-        parts.push({ name: part.name, origin: part.origin, material: materialName, attachedTo: part.attachedTo ?? null, mesh, holder, layer: part.layer, slot: part.slot, outfits: part.outfits });
+        parts.push({ name: part.name, origin: part.origin, material: materialName, attachedTo: part.attachedTo ?? null, mesh, holder, layer: part.layer, slot: part.slot, itemSkeleton: part.itemSkeleton, itemSkeletonMounted: !!part.itemSkeletonHolder, effects: part.effects, outfits: part.outfits });
     }
 
     return {
@@ -957,6 +958,17 @@ async function mountViewer(canvas) {
         // and shields (slot 7) both carry effects, and a rare item can stack several layers.
         if (canvas.dataset.effects !== 'false') {
             const tables = await loadResinfoTables(resinfoUrl);
+            const loadParticleFile = async (file) => {
+                const normalized = String(file).replaceAll('\\', '/');
+                const path = normalized.includes('/') ? normalized : `system/${normalized}`;
+                const response = await fetch(`${particlesUrl}/${path}`);
+                return response.ok ? response.arrayBuffer() : null;
+            };
+            const loadParticleTexture = async (path) => {
+                const response = await fetch(`${particlesUrl}/${path.replaceAll('\\', '/')}`);
+                return response.ok ? parseDdj(await response.arrayBuffer()) : null;
+            };
+            const onEffectWarning = (message) => console.warn(`[char-viewer] ${message}`);
             for (const slot of [WEAPON_SLOT, SHIELD_SLOT]) {
                 const item = equipmentItems.find((entry) => Number(entry.slot) === slot)
                     ?? avatarItems.find((entry) => Number(entry.slot) === slot);
@@ -975,15 +987,29 @@ async function mountViewer(canvas) {
                         const response = await fetchAsset(assetsUrl, path);
                         return response.ok ? parseDdj(await response.arrayBuffer()) : null;
                     },
-                    loadParticleFile: async (file) => {
-                        const response = await fetch(`${particlesUrl}/system/${file}`);
-                        return response.ok ? response.arrayBuffer() : null;
-                    },
-                    loadParticleTexture: async (path) => {
-                        const response = await fetch(`${particlesUrl}/${path.replaceAll('\\', '/')}`);
-                        return response.ok ? parseDdj(await response.arrayBuffer()) : null;
-                    },
-                    onWarning: (message) => console.warn(`[char-viewer] ${message}`),
+                    loadParticleFile,
+                    loadParticleTexture,
+                    onWarning: onEffectWarning,
+                });
+                if (effect) itemEffects.push(effect);
+            }
+
+            // Ambient .efp layers carried by the item/avatar BSR palette (wings, shoulder capes,
+            // hats, legend weapons, ...). One set per item; outfit switching pauses/hides it.
+            const seenPaletteItems = new Set();
+            for (const part of character.parts) {
+                if (!part.effects?.length || seenPaletteItems.has(part.origin)) continue;
+                seenPaletteItems.add(part.origin);
+                const effect = await createPaletteEffects(part.effects, {
+                    mesh: part.mesh,
+                    itemSkeleton: part.itemSkeleton ?? null,
+                    itemSkeletonMounted: part.itemSkeletonMounted === true,
+                    contextObject: part.holder ?? part.mesh,
+                    visible: () => part.mesh.visible,
+                    particles: canvas.dataset.particles !== 'false',
+                    loadParticleFile,
+                    loadParticleTexture,
+                    onWarning: onEffectWarning,
                 });
                 if (effect) itemEffects.push(effect);
             }
