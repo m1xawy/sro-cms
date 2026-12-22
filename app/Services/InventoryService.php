@@ -256,7 +256,7 @@ class InventoryService
 
             if (! str_contains((string) $option->AttrType, '+')) {
                 if ($option->MOptName128 === 'MATTR_DEC_MAXDUR') {
-                    if (in_array((int) ($item->TypeID3 ?? 0), [5, 12], true) || ! array_key_exists($option->MOptName128, config('magopt'))) {
+                    if (in_array((int) ($item->TypeID3 ?? 0), [5, 12], true) || ! array_key_exists($option->MOptName128, config('magopt.magic_attributes'))) {
                         continue;
                     }
 
@@ -264,7 +264,7 @@ class InventoryService
                         'ID' => (int) $option->ID,
                         'MOptName128' => $option->MOptName128,
                         'MLevel' => (int) $option->MLevel,
-                        'Desc' => str_replace('%desc%', $value, config('magopt')[$option->MOptName128]),
+                        'Desc' => sprintf(config('magopt.magic_attributes')[$option->MOptName128], $value),
                         'Value' => $value,
                         'Percent' => null,
                     ]);
@@ -273,7 +273,7 @@ class InventoryService
                         'ID' => (int) $option->ID,
                         'MOptName128' => $option->MOptName128,
                         'MLevel' => (int) $option->MLevel,
-                        'Desc' => sprintf('Repair invalid (Maximum durability %d%% increase)', (int) $option->Param3),
+                        'Desc' => sprintf(config('magopt.magic_attributes')[$option->MOptName128], (int) $option->Param3),
                         'Value' => (int) $option->Param3,
                         'Percent' => null,
                     ]);
@@ -286,7 +286,7 @@ class InventoryService
                 continue;
             }
 
-            if (! array_key_exists($option->MOptName128, config('magopt'))) {
+            if (! array_key_exists($option->MOptName128, config('magopt.magic_attributes'))) {
                 continue;
             }
 
@@ -314,39 +314,49 @@ class InventoryService
                 'ID' => (int) $option->ID,
                 'MOptName128' => $option->MOptName128,
                 'MLevel' => (int) $option->MLevel,
-                'Desc' => str_replace('%desc%', $value, config('magopt')[$option->MOptName128]),
+                'Desc' => sprintf(config('magopt.magic_attributes')[$option->MOptName128], $value),
                 'Value' => $value,
                 'Percent' => in_array($option->MOptName128, config('magopt.percent'), true) && ($option->MOptName128 === 'MATTR_NASRUN_UMDU' || ! ((int) ($item->TypeID2 ?? 0) === 1 && in_array((int) ($item->TypeID3 ?? 0), [7, 13, 14], true))) ? ($max === $min ? 0 : (((($param >> 32) & 0xFFFFFFFF) === 0 && in_array($option->MOptName128, ['MATTR_STR', 'MATTR_STR_SET', 'MATTR_INT', 'MATTR_INT_SET', 'MATTR_STR_AVATAR', 'MATTR_INT_AVATAR'], true)) ? (int) (($value - $min) / ($max - $min) * 100) : max(0, (int) ((((($param >> 32) & 0xFFFFFFFF) - $min) / ($max - $min)) * 100)))) : null,
             ]);
         }
 
-        $blueInfo = $blueInfo->sortBy('ID')->values();
-
         if (config('global.server.version') !== 'vSRO') {
-            // iSRO packs magic stone counts into MagParam1 as base-8 digits.
+            // iSRO packs stone counts and the durability penalty into MagParam1.
             $param = (int) ($item->MagParam1 ?? 0) - ($isWheel ? 4611686018427387904 : 0);
-            $stoneInfo = collect();
+            $decMaxDur = $param >> 21;
+            $class = intdiv((int) ($item->ItemClass ?? 0) - 1, 3) + 1;
+            $stoneOptions = RefMagicOpt::getMagicOptions()['MOptName128'];
 
-            foreach ([512 => 'MATTR_ASTRAL', 64 => 'MATTR_LUCK', 8 => 'MATTR_SOLID', 1 => 'MATTR_ATHANASIA'] as $bit => $name) {
-                $count = intdiv($param, $bit);
-                $param %= $bit;
+            if ($decMaxDur > 0 && ! in_array((int) ($item->TypeID3 ?? 0), [5, 12], true) && isset(config('magopt.magic_attributes')['MATTR_DEC_MAXDUR'])) {
+                $blueInfo->push((object) [
+                    'ID' => 1,
+                    'MOptName128' => 'MATTR_DEC_MAXDUR',
+                    'MLevel' => 1,
+                    'Desc' => sprintf(config('magopt.magic_attributes')['MATTR_DEC_MAXDUR'], $decMaxDur),
+                    'Value' => $decMaxDur,
+                    'Percent' => null,
+                ]);
+            }
 
-                if ($count > 0 && $count <= 6 && isset(config('magopt')[$name])) {
-                    $stoneInfo->prepend((object) [
-                        'ID' => 0,
+            foreach ([9 => 'MATTR_ASTRAL', 6 => 'MATTR_LUCK', 3 => 'MATTR_SOLID', 0 => 'MATTR_ATHANASIA'] as $shift => $name) {
+                $count = ($param >> $shift) & 7;
+                $options = $stoneOptions[$name] ?? [];
+                $option = $options[$class] ?? ($options ? $options[array_key_last($options)] : null);
+
+                if ($count > 0 && $count <= 6 && $option && isset(config('magopt.magic_attributes')[$name])) {
+                    $blueInfo->push((object) [
+                        'ID' => (int) $option->ID,
                         'MOptName128' => $name,
-                        'MLevel' => 15,
-                        'Desc' => str_replace('%desc%', $count, config('magopt')[$name]),
+                        'MLevel' => (int) $option->MLevel,
+                        'Desc' => sprintf(config('magopt.magic_attributes')[$name], $count),
                         'Value' => $count,
                         'Percent' => null,
                     ]);
                 }
             }
-
-            $blueInfo = $blueInfo->concat($stoneInfo);
         }
 
-        return $blueInfo;
+        return $blueInfo->sortBy('ID')->values();
     }
 
     private function getWhiteInfo(object $item): object
