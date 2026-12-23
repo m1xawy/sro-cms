@@ -97,27 +97,16 @@
 @endif
 
 @if(in_array((int) $item->TypeID3, [13, 14], true) || in_array((int) $item->TypeID2, [3], true))
-    @if((int) $item->TypeID2 === 1 && (int) $item->TypeID3 === 14)
-        {{ __('Basic stats (HP/MP) increase when equipped.  Also, upon awakening the bracelet and activating it, the outer appearance becomes extravagant and divine power becomes available to the wearer for a time.') }}
-        <br /><br />
-        {{ __('When awakened, the Awakening Time is counted down.') }}
-    @elseif((int) $item->TypeID2 === 1 && (int) $item->TypeID3 === 13 && (int) $item->TypeID4 === 4 && (int) $item->MaxMagicOptCount === 0)
-        {{ __('Flag with enormous, magnificent dragon pattern engraved. Can be equipped in the job slot.') }}<br />
-    @elseif((int) $item->TypeID2 === 1 && (int) $item->TypeID3 === 13)
-        {{ $item->Desc ?? 'Dress worn by undefined' }} <br />
-    @elseif((int) $item->TypeID2 === 3 && (int) $item->TypeID3 === 4 && in_array((int) $item->TypeID4, [1, 2], true))
-        {{ $item->Desc ?? 'A quiver of 10,000 arrows.' }} <br />
-    @else
-        {{ $item->Desc }} <br />
+    @if($item->Desc)
+        {!! $item->Desc !!}<br /><br />
     @endif
-    <br />
 @endif
 
 @if((int) $item->TypeID2 === 1 && (int) $item->TypeID3 === 13 && (int) $item->TypeID4 === 2)
     <span style="color:#efdaa4;">{{ __('Attachment:') }} {{ $item->ChildItemCount == 1 ? 'Able to equip' : 'Unable to equip' }}</span><br />
 @endif
 
-@if(in_array((int) $item->TypeID2, [1, 4], true) && !in_array((int) $item->TypeID3, [6, 10, 12, 14], true))
+@if(in_array((int) $item->TypeID2, [1, 4], true) && !in_array((int) $item->TypeID3, [14], true))
     <span style="color:#efdaa4;">{{ __('Max. no. of magic options: :unit Unit', ['unit' => $item->MaxMagicOptCount]) }}</span><br />
 @endif
 
@@ -134,11 +123,27 @@
 @endif
 
 @if((int) $item->TypeID2 === 1 && (int) $item->TypeID3 === 14)
-    <br />
-    <span style="color:#efdaa4;">{{ __('Basic Option') }}</span><br />
-    {{ __('MaximumHP :max% Increase', ['max' => $item->DevilMaxHP]) }}<br />
-    {{ __('MaximumMP :max% Increase', ['max' => $item->DevilMaxHP]) }}<br />
-    <br />
+    @php
+        $devilBasic = $item->BlueInfo->filter(fn ($row) => isset($row->TooltipType) && (int) $row->TooltipType === 0);
+        $devilAdditional = $item->BlueInfo->filter(fn ($row) => isset($row->TooltipType) && (int) $row->TooltipType === 1);
+    @endphp
+    @if($devilBasic->isNotEmpty() || $devilAdditional->isNotEmpty())
+        <br />
+        @if($devilBasic->isNotEmpty())
+            <span style="color:#efdaa4;">{{ __('Basic Option') }}</span><br />
+            @foreach($devilBasic as $row)
+                {{ $row->Desc }}<br />
+            @endforeach
+        @endif
+        @if($devilAdditional->isNotEmpty())
+            @if($devilBasic->isNotEmpty())<br />@endif
+            <span style="color:#efdaa4;">{{ __('Additional magic Option') }}</span><br />
+            @foreach($devilAdditional as $row)
+                <span style="color:#6ce675;">{{ $row->Desc }}</span><br />
+            @endforeach
+        @endif
+        <br />
+    @endif
 @endif
 
 @if(!config("global.item_stats_jid_{$data->jid}") || auth()->user()?->role?->is_admin)
@@ -154,9 +159,10 @@
         @endif
     @endif
 
-    @if($item->BlueInfo->isNotEmpty())
+    @if($item->BlueInfo->contains(fn ($row) => ! isset($row->TooltipType)))
         <br />
         @foreach($item->BlueInfo as $row)
+            @continue(isset($row->TooltipType))
             <b style="color:#{{ in_array($row->MOptName128, ['MATTR_DEC_MAXDUR', 'MATTR_NOT_REPARABLE'], true) ? 'ff2f51' : '50cecd' }}">
                 {{ $row->Desc }} @if($row->Percent !== null)(+{{ $row->Percent }}%)@endif
             </b><br />

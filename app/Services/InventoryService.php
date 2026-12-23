@@ -2,12 +2,13 @@
 
 namespace App\Services;
 
-use App\Models\SRO\Account\ItemNameDesc;
 use App\Models\SRO\Shard\Chest;
 use App\Models\SRO\Shard\InvCOS;
 use App\Models\SRO\Shard\Inventory;
 use App\Models\SRO\Shard\InventoryForAvatar;
+use App\Models\SRO\Shard\RefAbilityByItemOptLevel;
 use App\Models\SRO\Shard\RefMagicOpt;
+use App\Models\SRO\Shard\RefMagicOptByItemOptLevel;
 use App\Models\SRO\Shard\RefObjCommon;
 use App\Models\SRO\Shard\TradeEquipInventory;
 use Illuminate\Support\Collection;
@@ -71,11 +72,13 @@ class InventoryService
             return $convertedItems;
         }
 
-        $itemNames = ItemNameDesc::getItemNames(collect($inventory)->pluck('NameStrID128')->filter()->unique()->values()->all());
+        $nameIds = collect($inventory)->pluck('NameStrID128')->filter()->unique()->values()->all();
+        $descIds = collect($inventory)->pluck('DescStrID128')->filter()->unique()->values()->all();
+        $itemNames = $itemDescriptions = app(TextDataService::class)->getMany(array_merge($nameIds, $descIds));
 
         foreach ($inventory as $key => $item) {
             try {
-                $convertedItems->{$key} = $this->getItemInfo($item, $itemNames);
+                $convertedItems->{$key} = $this->getItemInfo($item, $itemNames, $itemDescriptions);
             } catch (\Throwable $e) {
                 Log::error('Error processing inventory item', [
                     'item' => $item,
@@ -90,7 +93,7 @@ class InventoryService
     /**
      * Convert a single inventory or reference item row into a view-ready object.
      */
-    private function getItemInfo(object $item, array $itemNames): object
+    private function getItemInfo(object $item, array $itemNames, array $itemDescriptions): object
     {
         return (object) [
             'ID64' => $item->ID64 ?? 0,
@@ -130,10 +133,8 @@ class InventoryService
             'Variance' => $item->Variance ?? 0,
             'RefItemID' => $item->RefItemID ?? $item->ID ?? 0,
             'Slot' => $item->Slot ?? $item->ID64 ?? 0,
-            'AssocFileIcon128' => $this->getItemIcon($item->AssocFileIcon128),
+            'AssocFileIcon128' => $item->AssocFileIcon128,
             'AssocFileObj128' => $item->AssocFileObj128 != 'xxx' ? $item->AssocFileObj128 : null,
-            'Name' => $itemNames[$item->NameStrID128] ?? $item->NameStrID128 ?? 'Unknown',
-            'Desc' => config('itemdesc')[$item->DescStrID128] ?? null,
             'MaxStack' => ($item->MaxStack ?? 0) > 1 ? ($item->Data ?? 0) : 0,
             'Country' => match ((int) $item->Country) {0 => 'Chinese',1 => 'European',default => null,},
             'Gender' => match ((int) $item->ReqGender) {0 => 'Female',1 => 'Male',default => null,},
@@ -141,13 +142,49 @@ class InventoryService
             'JobDegree' => config('item.job_degree')[$item->ItemClass] ?? null,
             'Type' => config('item.types')[$item->TypeID1][$item->TypeID2][$item->TypeID3][$item->TypeID4] ?? null,
             'Detail' => config('item.detail')[$item->Slot ?? 0] ?? null,
+            'Icon' => $this->getItemIcon($item->AssocFileIcon128),
+            'Name' => $this->getItemName($item->NameStrID128),
+            'Desc' => $this->getItemDesc($item->DescStrID128),
             'SoxType' => $this->getSoxType($item),
             'SoxName' => $this->getSoxName($item),
-            'DevilMaxHP' => $this->getDevilMaxHP($item),
             'WhiteInfo' => $this->getWhiteInfo($item),
-            'TimeEnd' => $this->getTimeEnd($item),
             'BlueInfo' => $this->getBlueInfo($item),
+            'TimeEnd' => $this->getTimeEnd($item),
         ];
+    }
+
+    private function formatDescription(?string $description): ?string
+    {
+        $description = trim((string) $description);
+
+        if ($description === '' || $description === '0') {
+            return null;
+        }
+
+        $description = str_replace(["\r\n", "\r", '/n'], "\n", $description);
+        $description = strip_tags($description, '<sml2><sml3><br><strong><font>');
+        $description = e($description);
+
+        $description = preg_replace('#&lt;/?sml[23]&gt;#i', '', $description);
+        $description = preg_replace('#&lt;br\s*/?&gt;#i', '<br />', $description);
+        $description = preg_replace('#&lt;strong&gt;#i', '<strong>', $description);
+        $description = preg_replace('#&lt;/strong&gt;#i', '</strong>', $description);
+        $description = preg_replace_callback('#&lt;font\s+color=&quot;+([0-9,]+)&quot;+&gt;#i', static function (array $matches) {
+            $parts = explode(',', $matches[1]);
+
+            if (count($parts) === 4) {
+                array_shift($parts);
+            }
+
+            if (count($parts) < 3) {
+                return '';
+            }
+
+            return sprintf('<span style="color:#%02x%02x%02x;">', (int) $parts[0], (int) $parts[1], (int) $parts[2]);
+        }, $description);
+        $description = preg_replace('#&lt;/font&gt;#i', '</span>', $description);
+
+        return nl2br($description, false);
     }
 
     private function getItemIcon(?string $assocFile): string
@@ -163,6 +200,16 @@ class InventoryService
         }
 
         return $iconPath.'.ddj';
+    }
+
+    private function getItemName(?string $assocFile): string
+    {
+        return 'Unknown';
+    }
+
+    private function getItemDesc(?string $assocFile): string
+    {
+        return 'Unknown';
     }
 
     private function getSoxType(object $item): ?string
@@ -191,22 +238,6 @@ class InventoryService
         }
 
         return null;
-    }
-
-    private function getDevilMaxHP(object $item): ?int
-    {
-        $config = config('item.devil_type');
-        uksort($config, function ($a, $b) {
-            return strlen($b) - strlen($a);
-        });
-
-        foreach ($config as $key => $value) {
-            if (str_contains($item->CodeName128, $key)) {
-                return $value;
-            }
-        }
-
-        return 0;
     }
 
     public function getTimeEnd(object $item): string
@@ -318,6 +349,34 @@ class InventoryService
                 'Value' => $value,
                 'Percent' => in_array($option->MOptName128, config('magopt.percent'), true) && ($option->MOptName128 === 'MATTR_NASRUN_UMDU' || ! ((int) ($item->TypeID2 ?? 0) === 1 && in_array((int) ($item->TypeID3 ?? 0), [7, 13, 14], true))) ? ($max === $min ? 0 : (((($param >> 32) & 0xFFFFFFFF) === 0 && in_array($option->MOptName128, ['MATTR_STR', 'MATTR_STR_SET', 'MATTR_INT', 'MATTR_INT_SET', 'MATTR_STR_AVATAR', 'MATTR_INT_AVATAR'], true)) ? (int) (($value - $min) / ($max - $min) * 100) : max(0, (int) ((((($param >> 32) & 0xFFFFFFFF) - $min) / ($max - $min)) * 100)))) : null,
             ]);
+        }
+
+        if ((int) ($item->TypeID2 ?? 0) === 1 && (int) ($item->TypeID3 ?? 0) === 14) {
+            // Devil's Spirit options are stored per item opt level.
+            $abilities = RefAbilityByItemOptLevel::getItemAbilities()[(int) ($item->RefItemID ?: ($item->ID ?? 0))] ?? [];
+            $levels = array_filter(array_keys($abilities), static fn ($level) => $level <= (int) ($item->OptLevel ?? 0));
+            $link = $levels ? $abilities[max($levels)] : null;
+            $attributes = config('magopt.magic_attributes');
+            $supported = config('magopt.supported');
+
+            foreach (RefMagicOptByItemOptLevel::getOptionsByLink()[$link] ?? [] as $row) {
+                $option = RefMagicOpt::getMagicOptions()['ID'][(int) $row->RefMagicOptID] ?? null;
+
+                if (! $option || ! in_array($option->MOptName128, $supported, true) || ! array_key_exists($option->MOptName128, $attributes)) {
+                    continue;
+                }
+
+                $value = (int) $row->MagicOptValue;
+                $blueInfo->push((object) [
+                    'ID' => (int) $option->ID,
+                    'MOptName128' => $option->MOptName128,
+                    'MLevel' => (int) $option->MLevel,
+                    'Desc' => sprintf($attributes[$option->MOptName128], $value),
+                    'Value' => $value,
+                    'Percent' => null,
+                    'TooltipType' => (int) $row->TooltipType,
+                ]);
+            }
         }
 
         if (config('global.server.version') !== 'vSRO') {
