@@ -11,7 +11,7 @@ Route::get('/ranking/unique', [RankingController::class, 'unique']);
 Route::get('/ranking/level', [RankingController::class, 'level']);
 Route::get('/ranking/fortress-player', [RankingController::class, 'fortress_player']);
 Route::get('/ranking/fortress-guild', [RankingController::class, 'fortress_guild']);
-Route::get('/ranking/character/{char}', [RankingController::class, 'characterView']);
+Route::get('/ranking/character/{char}', [RankingController::class, 'characterView'])->name('api.ranking.character.view');
 Route::get('/ranking/guild/{guild}', [RankingController::class, 'guildView']);
 
 Route::get('/news', [PagesController::class, 'news']);

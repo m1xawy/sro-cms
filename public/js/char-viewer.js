@@ -11,8 +11,8 @@ import { createPaletteEffects, createWeaponEffect, parseResinfoTables } from './
  *
  *   1. Asset helpers and loadCharacter(): loads the base .bsr, skeleton, equipment, materials and
  *      the animation, and builds the skinned character.
- *   2. The viewer: reads window.CHAR_VIEWER_DATA, picks the animation group, adds the weapon glow
- *      and the +N .efp particles, and renders on every <canvas class="char-viewer-canvas">.
+ *   2. The viewer: fetches the character data from the canvas API URL, picks the animation group,
+ *      adds the weapon glow and the +N .efp particles, and renders it on the canvas.
  *
  * Needs SROLoader.js (the file format parsers) and SROEffect.js (weapon effects) next to it.
  */
@@ -24,6 +24,7 @@ import { createPaletteEffects, createWeaponEffect, parseResinfoTables } from './
 // AVATAR: when an avatar is worn, its items are shown instead of the equipment, and without one only the
 // equipment is shown.
 //   - an avatar that only adds something (wings, flags: attach kind 16, or only slot 14) hides nothing
+//   - an avatar accessory (TypeID4 = 3) hides the avatar flag (TypeID4 = 4)
 //   - an avatar hat (attach kind 0, or only the hair/face slots) hides the head equipment only
 //   - any other avatar (a dress, or one whose attach block says nothing useful) hides ALL armor
 //     equipment, the helmet included
@@ -120,9 +121,10 @@ function safeParseBms(buffer, options, path, warnings) {
  *                  backslashes turned into slashes; the route must match names
  *                  case-insensitively, the way PK2 does.
  *   bsrPath        Base character .bsr
- *   equipment      [{ bsrPath, layer?: 'equipment' | 'avatar', replaces?: ['woman_arm_fore'] }]
+ *   equipment      [{ bsrPath, layer?: 'equipment' | 'avatar', type?: 1..4, replaces?: ['woman_arm_fore'] }]
  *                  A path is tried as given, then under 'prim\\mesh\\' (the database may store it
  *                  without that folder). A worn avatar hides the equipment, see AVATAR below.
+ *                  Avatar `type` is TypeID4: 3 = accessory, 4 = flag; an accessory hides the flag.
  *   extraMaterialPaths  Optional extra .bmt files to search for materials by name.
  *   textureUrl     (textureName, bmtPath) => url. Default: same folder as the .bmt (a guess).
  *   aniGroup       Which animation group of the base .bsr to use. Pass a name, or an ordered list
@@ -166,6 +168,12 @@ export async function loadCharacter({
     const warnings = [];
     const group = new THREE.Group();
 
+    // Wearing an avatar accessory (TypeID4 = 3) hides the avatar flag (TypeID4 = 4).
+    const hasAvatarAccessory = equipment.some((entry) => entry.layer === 'avatar' && Number(entry.type ?? entry.typeId4 ?? 0) === 3);
+    const wornEquipment = hasAvatarAccessory
+        ? equipment.filter((entry) => !(entry.layer === 'avatar' && Number(entry.type ?? entry.typeId4 ?? 0) === 4))
+        : equipment;
+
     const baseAsset = await fetchFirstAsset(baseUrl, bsrPath);
     const baseResponse = baseAsset.response;
     if (!baseResponse || !baseResponse.ok) {
@@ -200,7 +208,7 @@ export async function loadCharacter({
 
     // Item .bsr files
     const items = [];
-    for (const entry of equipment) {
+    for (const entry of wornEquipment) {
         const rawBsrPath = entry.bsr ?? entry.bsrPath;
         if (!rawBsrPath) {
             warnings.push(`Equipment missing BSR path, skipped`);
@@ -684,30 +692,22 @@ export async function loadCharacter({
 // ====================================================================================
 
 /**
- * Mounts a 3D viewer on every <canvas class="char-viewer-canvas">.
+ * Mounts a 3D viewer on every <canvas id="char-viewer-canvas">.
  *
- * Data comes only from window.CHAR_VIEWER_DATA, set by an inline Blade @push('scripts') block before
- * this module (there is no API fallback):
- *   {
- *     clientUrl: '/SRO',                               // root of the extracted client folders
- *     base: '<base character .bsr path>',
- *     refObjID: 1928,                                  // selects Chinese vs European animation groups
- *     equipment: [ { slot: 3, bsr: '<item .bsr path>', code: 'ITEM_EU_...', level: 8 }, ... ],
- *     weaponEffect: 'system_enchant_b_01.efp',         // optional override of the +N .efp row
- *     avatar:    [ { slot: 0, bsr: '<item .bsr path>' }, ... ],
- *     aniGroup: 'twohand_sword',                       // optional override, see below
- *     outfit: 'set',                                   // 'set' (default) or 'avatar'
- *     avatarView: false,                               // true = always show avatar; false = tabs switch set/avatar
- *     zoom: 1                                          // > 1 zooms in, < 1 zooms out
- *   }
- * clientUrl covers every asset folder: <clientUrl>/Data (meshes, textures), <clientUrl>/Particles
- * (system/*.efp, textures/*.ddj) and <clientUrl>/Media/resinfo (the item effect tables).
+ * Character data is fetched from the URL in the canvas's data-api-url attribute:
+ *   data      character row, with CharModel (base .bsr), RefObjID and inventory fields
+ *   inventory equipment and avatar item rows (Slot, AssocFileObj128, CodeName128, OptLevel, TypeID4)
+ * The client folder defaults to /SRO and covers every asset folder: <clientUrl>/Data (meshes,
+ * textures), <clientUrl>/Particles (system/*.efp, textures/*.ddj) and <clientUrl>/Media/resinfo
+ * (the item effect tables).
  * Paths are the database values (AssocFileObj128). They are tried as given, then under
  * res\ and prim\mesh\, and may use backslashes. Slots 0-7 of `equipment` are used (head, chest,
  * shoulder, hands, legs, foot, weapon, shield); anything else is ignored. Avatar items take the
  * place of equipment items of the same kind.
  *
- * Attributes on the canvas (all optional):
+ * Attributes on the canvas:
+ *   data-api-url       API endpoint returning the character viewer data (required)
+ *   data-client-url    root of the extracted client folders (default "/SRO")
  *   data-stance        "auto" (default), "idle" or "battle": which animation of the weapon group to play
  *   data-animate       "false" to skip animation and show the bind pose
  *   data-effects       "false" to turn all weapon effects off
@@ -879,29 +879,53 @@ async function mountViewer(canvas) {
             throw new Error('This GPU/browser cannot show the game textures (S3TC compression is missing)');
         }
 
-        // Data comes only from Blade (@push('scripts')), never from an API call.
-        const source = window.CHAR_VIEWER_DATA ?? null;
-        if (!source) {
-            throw new Error('No character data: window.CHAR_VIEWER_DATA is missing (Blade @push(\'scripts\'))');
+        const apiUrl = canvas.dataset.apiUrl;
+        if (!apiUrl) {
+            throw new Error('No character data: the canvas has no data-api-url attribute');
         }
+        const response = await fetch(apiUrl, { headers: { Accept: 'application/json' } });
+        if (!response.ok) {
+            throw new Error(`Character data request failed (HTTP ${response.status})`);
+        }
+        const payload = await response.json();
+        const char = payload?.data;
+        const inventory = payload?.inventory;
+        if (!char || !inventory) {
+            throw new Error('Character data response is missing data or inventory');
+        }
+
+        const viewerItems = (items, withType = false) => Object.values(items ?? {}).map((item) => ({
+            slot: Number(item.Slot ?? 0),
+            bsr: item.AssocFileObj128,
+            code: item.CodeName128,
+            level: Number(item.OptLevel ?? 0),
+            ...(withType ? { type: Number(item.TypeID4 ?? 0) } : {}),
+        })).filter((item) => item.bsr && String(item.bsr).toLowerCase() !== 'xxx');
+
+        const source = {
+            base: char.CharModel,
+            refObjID: char.RefObjID,
+            equipment: viewerItems(inventory.equipment),
+            avatar: viewerItems(inventory.avatar, true),
+        };
 
         const baseBsr = source.base;
         if (!baseBsr) {
-            throw new Error('No base model: the character data has no "base" path');
+            throw new Error('No base model: the character data has no "CharModel" path');
         }
 
         // One client root for every folder: Data, Particles and Media/resinfo.
-        const clientUrl = String(source.clientUrl ?? '/SRO').replace(/\/+$/, '');
-        const assetsUrl = source.assetsUrl ?? `${clientUrl}/Data`;
-        const particlesUrl = source.particlesUrl ?? `${clientUrl}/Particles`;
-        const resinfoUrl = source.resinfoUrl ?? `${clientUrl}/Media/resinfo`;
+        const clientUrl = String(canvas.dataset.clientUrl ?? '/SRO').replace(/\/+$/, '');
+        const assetsUrl = `${clientUrl}/Data`;
+        const particlesUrl = `${clientUrl}/Particles`;
+        const resinfoUrl = `${clientUrl}/Media/resinfo`;
 
         // Prepare equipment items (slots 0-7) - do not pass job items to 3D viewer
-        const equipmentItems = (source.equipment ?? []).filter((entry) => entry.bsr && String(entry.bsr).toLowerCase() !== 'xxx' && VISIBLE_SLOTS.includes(Number(entry.slot)));
-        const avatarItems = (source.avatar ?? []).filter((entry) => entry.bsr && String(entry.bsr).toLowerCase() !== 'xxx');
+        const equipmentItems = source.equipment.filter((entry) => VISIBLE_SLOTS.includes(Number(entry.slot)));
+        const avatarItems = source.avatar;
         const equipment = [
-            ...equipmentItems.map((entry) => ({ bsrPath: entry.bsr, layer: 'equipment', replaces: entry.replaces, slot: Number(entry.slot), code: entry.code, level: entry.level ?? 0 })),
-            ...avatarItems.map((entry) => ({ bsrPath: entry.bsr, layer: 'avatar', replaces: entry.replaces, slot: Number(entry.slot), code: entry.code, level: entry.level ?? 0 })),
+            ...equipmentItems.map((entry) => ({ bsrPath: entry.bsr, layer: 'equipment', slot: Number(entry.slot), code: entry.code, level: entry.level ?? 0 })),
+            ...avatarItems.map((entry) => ({ bsrPath: entry.bsr, layer: 'avatar', slot: Number(entry.slot), code: entry.code, level: entry.level ?? 0, type: Number(entry.type ?? 0) })),
         ];
 
         // Pick the animation group from the weapon in slot 6 (WEAPON_SLOT) and the character's
@@ -913,12 +937,12 @@ async function mountViewer(canvas) {
             aniGroup = animationGroupsFor(source, weapon);
         }
 
-        const avatarView = String(canvas.dataset.avatarView ?? source.avatarView ?? false) === 'true';
+        const avatarView = String(canvas.dataset.avatarView ?? false) === 'true';
         const initialOutfit = avatarView
             ? 'avatar'
-            : ((canvas.dataset.outfit ?? source.outfit) === 'avatar' ? 'avatar' : 'set');
+            : (canvas.dataset.outfit === 'avatar' ? 'avatar' : 'set');
         canvas.dataset.outfit = initialOutfit;
-        const rawZoom = Number.parseFloat(canvas.dataset.zoom ?? source.zoom ?? 1);
+        const rawZoom = Number.parseFloat(canvas.dataset.zoom ?? 1);
         const zoom = Number.isFinite(rawZoom) && rawZoom > 0 ? Math.min(rawZoom, 4) : 1;
 
         const character = await loadCharacter({

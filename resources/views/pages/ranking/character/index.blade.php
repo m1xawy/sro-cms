@@ -142,7 +142,7 @@
                                 </div>
                             </div>
 
-                            <canvas id="char-viewer-canvas" class="position-absolute top-0 start-0 w-100 h-100" aria-label="3D character view" tabindex="0" data-auto-rotate="false"></canvas>
+                            <canvas id="char-viewer-canvas" class="position-absolute top-0 start-0 w-100 h-100" aria-label="3D character view" tabindex="0" data-auto-rotate="false" data-api-url="{{ route('api.ranking.character.view', ['char' => $data->CharName16]) }}" data-zoom="1" data-avatar-view="false"></canvas>
 
                             <div class="d-flex justify-content-center gap-2 mt-auto position-relative z-1">
                                 <button type="button" class="btn btn-secondary active" data-inventory-tab="set" aria-pressed="true">{{ __('Set') }}</button>
@@ -286,36 +286,6 @@
 
             tabs.forEach((tab) => tab.addEventListener('click', () => showPanel(tab.dataset.inventoryTab)));
         });
-    </script>
-
-    <script>
-        window.CHAR_VIEWER_DATA = {!! json_encode([
-        'zoom' => 1,
-        'avatarView' => false,
-        'clientUrl' => '/SRO',
-        'base' => $data->getChar3D,
-        'refObjID' => (int) $data->RefObjID,
-        'equipment' => collect($data->getCharInventorySet())
-            ->map(fn (object $item): array => [
-                'slot' => (int) ($item->Slot ?? 0),
-                'bsr' => $item->AssocFileObj128,
-                'code' => $item->CodeName128,
-                'level' => (int) ($item->OptLevel ?? 0),
-            ])
-            ->filter(fn (array $item): bool => filled($item['bsr']))
-            ->values()
-            ->all(),
-        'avatar' => collect($data->charInventoryAvatar)
-            ->map(fn (object $item): array => [
-                'slot' => (int) ($item->Slot ?? 0),
-                'bsr' => $item->AssocFileObj128,
-                'code' => $item->CodeName128,
-                'level' => (int) ($item->OptLevel ?? 0),
-            ])
-            ->filter(fn (array $item): bool => filled($item['bsr']))
-            ->values()
-            ->all(),
-    ]) !!};
     </script>
 
     <script type="module" src="{{ asset('js/char-viewer.js') }}?v={{ filemtime(public_path('js/char-viewer.js')) }}"></script>

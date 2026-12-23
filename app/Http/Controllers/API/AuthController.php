@@ -29,6 +29,10 @@ class AuthController extends Controller
 {
     public function register(Request $request)
     {
+        if (config('global.disable_register')) {
+            return response()->json(['message' => 'Registration is currently disabled.'], 403);
+        }
+
         $rules = [
             'username' => ['required', 'regex:/^[A-Za-z0-9]*$/', 'min:6', 'max:16', 'unique:'.User::class],
             'email' => ['required', 'email', 'max:70', 'unique:'.User::class],
@@ -93,6 +97,13 @@ class AuthController extends Controller
 
             if (config('global.register_confirm')) {
                 event(new Registered($user));
+
+                return response()->json([
+                    'message' => 'Registration successful. Please verify your email address.',
+                    'user' => $user,
+                    'verify_required' => true,
+                    'redirect' => route('verification.notice'),
+                ], 201);
             }
 
             $token = $user->createToken('api-token')->plainTextToken;

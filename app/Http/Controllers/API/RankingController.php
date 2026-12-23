@@ -109,6 +109,7 @@ class RankingController extends Controller
     public function characterView($name)
     {
         $char = Char::getCharByName($name);
+        $char->append('CharModel');
 
         $config = (object) [
             'topImage' => config('ranking.top_image'),

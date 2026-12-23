@@ -1,7 +1,7 @@
 /**
  * SROEffect.js - everything about weapon effects.
  *
- *   1. The .efp reader ("JMXVEFF 0011"), the game's particle effect files.
+ *   1. The .efp reader ("JMXVEFF 0010".."0013"), the game's particle effect files.
  *   2. The resinfo tables (itemtypenumber, itemoption, itemoptionefp, itemrare) under
  *      /SRO/Media/resinfo that map an item code to its glow row, its +N effect and every
  *      rarity layer, plus the additive weapon glow overlay.
@@ -250,15 +250,22 @@ export function parseEffect(buffer) {
     throw new Error(`EFP: bad signature "${signature}"`);
   }
   const version = Number(c.text(4));
-  if (version !== 11) {
-    throw new Error(`EFP: version ${version} not supported (only 0011, which is what the retail client uses)`);
+  if (![10, 11, 12, 13].includes(version)) {
+    throw new Error(`EFP: version ${version} not supported (only 0010-0013)`);
+  }
+  // 0012 added the effect's own scale; 0013 added a draw-order flag and two reserved words.
+  const scale = version >= 12 ? c.f32() : 1;
+  const flags = version >= 13 ? c.u32() : 0;
+  if (version >= 13) {
+    c.u32();
+    c.u32();
   }
 
   const root = readEffectObject(c);
   if (c.pos !== c.bytes.length) {
     throw new Error(`EFP: ${c.bytes.length - c.pos} unread byte(s) at 0x${c.pos.toString(16)}`);
   }
-  return { version, root };
+  return { version, root, scale, flags };
 }
 
 /** Every texture path an effect (and its children) names, for preloading. */
@@ -794,7 +801,7 @@ export function prepareEffect(parsed) {
 
   const root = build(parsed.root);
   compileTable(root);
-  return { root, nodeCount, scale: 1 };
+  return { root, nodeCount, scale: parsed.scale > 0 ? parsed.scale : 1 };
 }
 
 const usesParent = (command) => {
@@ -1758,7 +1765,7 @@ export async function createPaletteEffects(effects, {
       } catch (error) {
         onWarning(`Effect file ${file} could not be read: ${error.message}`);
       }
-      if (model) model.scale = contextScale;
+      if (model) model.scale = (model.scale > 0 ? model.scale : 1) * contextScale;
       models.set(file, model);
     }
     return models.get(file);
@@ -2095,7 +2102,7 @@ export async function createWeaponEffect(weaponMesh, level, {
         continue;
       }
 
-      model.scale = layer.scale;
+      model.scale = (model.scale > 0 ? model.scale : 1) * layer.scale;
       const paths = new Set();
       const walk = (node) => {
         if (node.texture) paths.add(node.texture);
