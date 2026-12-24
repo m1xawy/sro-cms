@@ -62,8 +62,8 @@
                                     <div class="card-body d-flex flex-column position-relative h-100" id="display-inventory-equipment">
                                         <h2 class="text-center">Equipment</h2>
 
-                                        <div class="position-absolute top-0 start-0 w-100 h-100 p-4 d-block" id="display-inventory-set">
-                                            @include('pages.ranking.character.partials.inventory.inventory-view', ['inventorySetList' => $data->getCharInventorySet(12, 0, 0)])
+                                        <div class="position-absolute top-0 start-0 w-100 h-100 p-4" id="display-inventory-set">
+                                            @include('pages.ranking.character.partials.inventory.inventory-view', ['inventorySetList' => $data->getCharInventorySet()])
                                         </div>
                                         @if(config('global.server.version') !== 'vSRO')
                                             <div class="position-absolute top-0 start-0 w-100 h-100 p-4 d-none" id="display-inventory-job">
@@ -74,7 +74,13 @@
                                             @include('pages.ranking.character.partials.inventory.inventory-avatar-view', ['inventoryAvatarList' => $data->charInventoryAvatar])
                                         </div>
 
-                                        <button id="display-inventory-switch-isro" data-type="set" class="btn btn-secondary mt-auto w-auto align-self-center position-relative z-1">{{ __('Switch') }}</button>
+                                        <div class="d-flex justify-content-center gap-2 mt-auto position-relative z-1">
+                                            <button type="button" class="btn btn-secondary active" data-inventory-tab="set" aria-pressed="true">{{ __('Set') }}</button>
+                                            <button type="button" class="btn btn-secondary" data-inventory-tab="avatar" aria-pressed="false">{{ __('Avatar') }}</button>
+                                            @if(config('global.server.version') !== 'vSRO')
+                                                <button type="button" class="btn btn-secondary" data-inventory-tab="job" aria-pressed="false">{{ __('Job') }}</button>
+                                            @endif
+                                        </div>
                                     </div>
                                 </div>
                             </div>
@@ -361,97 +367,58 @@
 @push('styles')
     <style>
         .sro-item-detail {
-            background: #808080;
+            background: url("{{ asset('images/slot.png') }}") no-repeat center center;
             width: 38px;
             margin: 0 auto;
         }
-
-        .sro-item-detail.sro-item-special {
-            background: #FF8C00;
-        }
-
         .sro-item-detail.sro-item-special .sro-item-special-seal {
             z-index: 4;
         }
-
         .sro-item-detail .item {
             width: 32px;
             height: 32px;
             float: left;
             margin: 3px;
-            padding: 0 !important;
-            color: #fff;
-            background: #5f5f5f;
             position: relative;
         }
-        .sro-item-detail .item img {
+        .sro-item-detail .item > img {
             position: absolute;
         }
-
         .sro-item-detail .item .amount {
             background: rgba(50, 50, 50, 0.5);
             padding: 1px 2px;
             float: left;
             font-size: 11px;
         }
-
         .sro-item-detail .info {
-            color: #fff;
-            z-index: 80;
-            position: absolute;
-            left: 34px;
-            top: 3px;
-            width: 180px;
-            background: rgba(88, 98, 170, 0.85);
-            border: 2px solid #303d4d;
-            padding: 5px;
             display: none;
-            line-height: 18px;
-            font-size: 10px;
         }
-
-        .table.table-inventory td, .table.table-inventory th {
-            padding: 4px;
-        }
-
         .sro-item-detail .tooltip {
-            font-size: 10px;
-            line-height: 15px;
-            background: rgba(0, 0, 0, 0.8);
-            color: #fff;
             position: fixed;
-            padding: 5px;
-            border: 1px solid #ccc;
+            z-index: 999;
+            width: 300px;
+            min-height: 200px;
+            padding: 6px;
+            background: rgba(28, 30, 52, 0.8);
+            border: 1px solid #808bba;
+            border-radius: 5px;
+            color: #fff;
+            text-align: left !important;
+            font-size: 12px;
+            line-height: 15px;
             visibility: hidden;
-            box-shadow: -2px 2px 5px rgba(0, 0, 0, 0.2);
             opacity: 0;
-            transition:
-                opacity 0.3s,
-                visiblity 0s;
+            transition: opacity 0.3s;
         }
         .sro-item-detail:hover .tooltip {
             visibility: visible;
             opacity: 1;
         }
-
-        /********/
-        .sro-item-detail .tooltip {
-            text-align: left !important;
-            font-size: 12px;
-            width: 300px;
-            min-height: 200px;
-            background-color: rgba(28, 30, 52, .8);
-            color: #fff;
-            padding: 6px;
-            border: 1px solid #808bba;
-            border-radius: 5px;
-            box-shadow: none;
-            z-index: 999;
-        }
-        .sro-item-detail .item > img {
-            position: absolute;
-            width: 32px;
-            height: 32px;
+        .table.table-inventory td,
+        .table.table-inventory th {
+            padding: 4px;
+            background: none !important;
+            border: none !important;
         }
     </style>
 
@@ -483,7 +450,6 @@
             font-weight: bold;
         }
         #display-inventory .sro-item-detail {
-            background: #808080;
             width: 38px;
             height: 38px;
             margin: 0 auto;
@@ -731,39 +697,57 @@
         document.addEventListener('DOMContentLoaded', () => {
             document.querySelectorAll('[data-iteminfo]').forEach(el => {
                 const info = el.parentElement.querySelector('.info');
+
                 if (!info || info.innerHTML === '') return;
+
                 const tip = document.createElement('div');
                 tip.classList.add('tooltip');
                 tip.innerHTML = info.innerHTML;
-                tip.style.transform = `translate(${el.hasAttribute('tip-left') ? 'calc(-100% - 5px)' : '15px'}, ${el.hasAttribute('tip-top') ? '-100%' : '0'})`;
+
                 el.appendChild(tip);
+
                 el.addEventListener('mousemove', e => {
-                    tip.style.left = e.clientX + 'px';
-                    tip.style.top = e.clientY + 'px';
+                    const gap = 15;
+                    const margin = 8;
+                    tip.style.maxHeight = `${Math.max(120, window.innerHeight - margin * 2)}px`;
+                    tip.style.maxWidth = `${Math.max(160, window.innerWidth - margin * 2)}px`;
+                    tip.style.overflowY = 'auto';
+                    const width = tip.offsetWidth;
+                    const height = tip.offsetHeight;
+
+                    let left = el.hasAttribute('tip-left') ? e.clientX - width - gap : e.clientX + gap;
+                    let top = el.hasAttribute('tip-top') ? e.clientY - height : e.clientY;
+                    const maxLeft = Math.max(margin, window.innerWidth - width - margin);
+                    const maxTop = Math.max(margin, window.innerHeight - height - margin);
+
+                    left = Math.min(Math.max(left, margin), maxLeft);
+                    top = Math.min(Math.max(top, margin), maxTop);
+
+                    tip.style.left = `${left}px`;
+                    tip.style.top = `${top}px`;
                 });
             });
+        });
+    </script>
 
-            const switchBtn = document.getElementById('display-inventory-switch-isro');
-            if (switchBtn) {
-                switchBtn.addEventListener('click', function () {
-                    const current = this.dataset.type;
-                    const stages = ['set'];
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const tabs = document.querySelectorAll('[data-inventory-tab]');
+            if (!tabs.length) return;
 
-                    @if(config('global.server.version') !== 'vSRO')
-                    stages.push('job');
-                    @endif
-                    stages.push('avatar');
+            const showPanel = (type) => {
+                tabs.forEach((tab) => {
+                    const panelType = tab.dataset.inventoryTab;
+                    const active = panelType === type;
+                    const panel = document.getElementById('display-inventory-' + panelType);
 
-                    const currentIndex = stages.indexOf(current);
-                    const nextIndex = (currentIndex + 1) % stages.length;
-                    const change = stages[nextIndex];
-
-                    document.getElementById('display-inventory-' + current).classList.add('d-none');
-                    document.getElementById('display-inventory-' + change).classList.remove('d-none');
-
-                    this.dataset.type = change;
+                    tab.classList.toggle('active', active);
+                    tab.setAttribute('aria-pressed', active);
+                    panel?.classList.toggle('d-none', !active);
                 });
-            }
+            };
+
+            tabs.forEach((tab) => tab.addEventListener('click', () => showPanel(tab.dataset.inventoryTab)));
         });
     </script>
 @endpush

@@ -1,9 +1,9 @@
 @php
     $inventoryList = [
-        2 => null,
-        0 => null,
         1 => null,
         3 => null,
+        0 => null,
+        2 => null,
         4 => null,
     ];
 

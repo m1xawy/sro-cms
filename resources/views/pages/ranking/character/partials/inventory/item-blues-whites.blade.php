@@ -158,7 +158,7 @@
     <span style="color:#ff2f51">{{ __('Item details are restricted by User') }}</span><br />
 @endif
 
-@if(!in_array((int) $item->TypeID2, [3, 4], true) && !in_array((int) $item->TypeID3, [13, 14], true))
+@if((int) $item->TypeID2 === 1 && in_array((int) $item->TypeID3, [1, 2, 3, 4, 5, 6, 9, 10, 11, 12], true))
     @if(!$item->nOptValue)
         {{ __('Able to use Advanced elixir.') }}
     @else

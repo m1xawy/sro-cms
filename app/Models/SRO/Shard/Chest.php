@@ -81,6 +81,10 @@ class Chest extends Model
                 ->join('_RefObjItem', '_RefObjCommon.Link', '_RefObjItem.ID')
                 ->join('_User', '_Chest.UserJID', '=', '_User.UserJID')
                 ->join('_Char', '_User.CharID', '=', '_Char.CharID')
+                ->leftJoin('_BindingOptionWithItem', static function ($join) {
+                    $join->on('_BindingOptionWithItem.nItemDBID', '_Items.ID64');
+                    $join->where('_BindingOptionWithItem.bOptType', '=', '2');
+                })
                 ->where('_Chest.UserJID', '=', $UserJID)
                 ->where('Slot', '<=', $max)
                 ->where('Slot', '>=', $min)
