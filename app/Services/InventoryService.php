@@ -6,9 +6,6 @@ use App\Models\SRO\Shard\Chest;
 use App\Models\SRO\Shard\InvCOS;
 use App\Models\SRO\Shard\Inventory;
 use App\Models\SRO\Shard\InventoryForAvatar;
-use App\Models\SRO\Shard\RefAbilityByItemOptLevel;
-use App\Models\SRO\Shard\RefMagicOpt;
-use App\Models\SRO\Shard\RefMagicOptByItemOptLevel;
 use App\Models\SRO\Shard\TradeEquipInventory;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
@@ -272,7 +269,9 @@ class InventoryService
         }
 
         $blueInfo = collect();
-        $magicOptions = config('item.magic_options');
+        $textData = app(TextDataService::class);
+        $magicOptions = $textData->getMagicOptions();
+        $magicOptionConfig = config('item.magic_options');
         $isWheel = config('global.server.version') !== 'vSRO' && (int) ($item->MagParam1 ?? 0) >= 4611686018427387904;
 
         for ($i = config('global.server.version') !== 'vSRO' ? 2 : 1; $i <= min(12, (int) ($item->MagParamNum ?? 12)); $i++) {
@@ -281,14 +280,14 @@ class InventoryService
                 continue;
             }
 
-            $option = RefMagicOpt::getMagicOptions()['ID'][$param & 0xFFFF] ?? null;
+            $option = $magicOptions['ID'][$param & 0xFFFF] ?? null;
             if (! $option) {
                 continue;
             }
 
             $value = ($param >> 32) & 0xFFFFFFFF;
 
-            $optionConfig = $magicOptions[$option->MOptName128] ?? null;
+            $optionConfig = $magicOptionConfig[$option->MOptName128] ?? null;
 
             if (! str_contains((string) $option->AttrType, '+')) {
                 if ($option->MOptName128 === 'MATTR_DEC_MAXDUR') {
@@ -322,7 +321,7 @@ class InventoryService
                 continue;
             }
 
-            $rangeOption = (int) $option->MLevel === intdiv((int) ($item->ItemClass ?? 0) - 1, 3) + 1 ? $option : (RefMagicOpt::getMagicOptions()['MOptName128'][$option->MOptName128][intdiv((int) ($item->ItemClass ?? 0) - 1, 3) + 1] ?? null);
+            $rangeOption = (int) $option->MLevel === intdiv((int) ($item->ItemClass ?? 0) - 1, 3) + 1 ? $option : ($magicOptions['MOptName128'][$option->MOptName128][intdiv((int) ($item->ItemClass ?? 0) - 1, 3) + 1] ?? null);
             if (! $rangeOption) {
                 continue;
             }
@@ -354,14 +353,14 @@ class InventoryService
 
         if ((int) ($item->TypeID2 ?? 0) === 1 && (int) ($item->TypeID3 ?? 0) === 14) {
             // Devil's Spirit options are stored per item opt level.
-            $abilities = RefAbilityByItemOptLevel::getItemAbilities()[(int) ($item->RefItemID ?: ($item->ID ?? 0))] ?? [];
+            $abilities = $textData->getItemAbilities()[(int) ($item->RefItemID ?: ($item->ID ?? 0))] ?? [];
             $levels = array_filter(array_keys($abilities), static fn ($level) => $level <= (int) ($item->OptLevel ?? 0));
             $link = $levels ? $abilities[max($levels)] : null;
 
-            foreach (RefMagicOptByItemOptLevel::getOptionsByLink()[$link] ?? [] as $row) {
-                $option = RefMagicOpt::getMagicOptions()['ID'][(int) $row->RefMagicOptID] ?? null;
+            foreach ($textData->getOptionsByLink()[$link] ?? [] as $row) {
+                $option = $magicOptions['ID'][(int) $row->RefMagicOptID] ?? null;
                 $name = $option->MOptName128 ?? null;
-                $optionConfig = $magicOptions[$name] ?? null;
+                $optionConfig = $magicOptionConfig[$name] ?? null;
 
                 if (! $option || ! $optionConfig || ! in_array($optionConfig['scope'] ?? null, ['equipment', 'both'], true)) {
                     continue;
@@ -386,8 +385,8 @@ class InventoryService
             $param = (int) ($item->MagParam1 ?? 0) - ($isWheel ? 4611686018427387904 : 0);
             $decMaxDur = $param >> 21;
             $class = intdiv((int) ($item->ItemClass ?? 0) - 1, 3) + 1;
-            $stoneOptions = RefMagicOpt::getMagicOptions()['MOptName128'];
-            $decMaxDurName = $magicOptions['MATTR_DEC_MAXDUR']['name'] ?? null;
+            $stoneOptions = $magicOptions['MOptName128'];
+            $decMaxDurName = $magicOptionConfig['MATTR_DEC_MAXDUR']['name'] ?? null;
 
             if ($decMaxDur > 0 && ! in_array((int) ($item->TypeID3 ?? 0), [5, 12], true) && $decMaxDurName !== null) {
                 $blueInfo->push((object) [
@@ -404,7 +403,7 @@ class InventoryService
                 $count = ($param >> $shift) & 7;
                 $options = $stoneOptions[$name] ?? [];
                 $option = $options[$class] ?? ($options ? $options[array_key_last($options)] : null);
-                $optionName = $magicOptions[$name]['name'] ?? null;
+                $optionName = $magicOptionConfig[$name]['name'] ?? null;
 
                 if ($count > 0 && $count <= 6 && $option && $optionName !== null) {
                     $blueInfo->push((object) [
@@ -539,7 +538,7 @@ class InventoryService
 
         $modifiers = ['durability' => 0, 'hitRate' => 0, 'parry' => 0, 'critical' => 0];
         if ($isWeapon || $isArmor) {
-            $magicOptions = RefMagicOpt::getMagicOptions()['ID'];
+            $magicOptions = app(TextDataService::class)->getMagicOptions()['ID'];
 
             for ($i = 1; $i <= min(12, (int) ($item->MagParamNum ?? 12)); $i++) {
                 $param = (int) ($item->{"MagParam{$i}"} ?? 0);

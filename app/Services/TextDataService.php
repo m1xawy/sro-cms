@@ -23,6 +23,15 @@ class TextDataService
     /** @var array<string, string>|null */
     protected ?array $texts = null;
 
+    /** @var array{ID: array<int, object>, MOptName128: array<string, array<int, object>>}|null */
+    protected ?array $magicOptions = null;
+
+    /** @var array<int, array<int, int>>|null */
+    protected ?array $itemAbilities = null;
+
+    /** @var array<int, array<int, object>>|null */
+    protected ?array $optionsByLink = null;
+
     public function __construct(?string $textDataPath = null)
     {
         $this->textDataPath = $textDataPath ?? public_path('SRO/Media/server_dep/silkroad/textdata');
@@ -57,6 +66,141 @@ class TextDataService
     }
 
     /**
+     * Magic option definitions indexed by ID and by name + level.
+     *
+     * @return array{ID: array<int, object>, MOptName128: array<string, array<int, object>>}
+     */
+    public function getMagicOptions(): array
+    {
+        if ($this->magicOptions !== null) {
+            return $this->magicOptions;
+        }
+
+        $files = $this->magicOptionFiles();
+
+        return $this->magicOptions = $this->rememberTable('sro_magic_options', $files, function () use ($files) {
+            $options = [];
+
+            foreach ($files as $file) {
+                foreach ($this->readTableFile($file) as $row) {
+                    if (count($row) < 11) {
+                        continue;
+                    }
+
+                    $option = (object) [
+                        'Service' => (int) $row[0],
+                        'ID' => (int) $row[1],
+                        'MOptName128' => $row[2],
+                        'AttrType' => $row[3],
+                        'MLevel' => (int) $row[4],
+                        'Prob' => (float) $row[5],
+                        'Weight' => (int) $row[6],
+                        'Param1' => (int) $row[7],
+                        'Param2' => (int) $row[8],
+                        'Param3' => (int) $row[9],
+                        'Param4' => (int) $row[10],
+                    ];
+
+                    $options[$option->ID] = $option;
+                }
+            }
+
+            ksort($options);
+
+            $indexed = ['ID' => $options, 'MOptName128' => []];
+
+            foreach ($options as $option) {
+                $indexed['MOptName128'][$option->MOptName128][$option->MLevel] ??= $option;
+            }
+
+            return $indexed;
+        });
+    }
+
+    /**
+     * Ability link IDs keyed by RefItemID and ItemOptLevel.
+     *
+     * @return array<int, array<int, int>>
+     */
+    public function getItemAbilities(): array
+    {
+        if ($this->itemAbilities !== null) {
+            return $this->itemAbilities;
+        }
+
+        $file = $this->findFile('refabilitybyitemoptleveldata.txt');
+        $files = $file ? [$file] : [];
+
+        return $this->itemAbilities = $this->rememberTable('sro_item_abilities', $files, function () use ($files) {
+            $abilities = [];
+
+            foreach ($files as $file) {
+                foreach ($this->readTableFile($file) as $row) {
+                    if (count($row) < 4) {
+                        continue;
+                    }
+
+                    $abilities[(int) $row[2]][(int) $row[3]] = (int) $row[1];
+                }
+            }
+
+            ksort($abilities);
+
+            foreach ($abilities as &$levels) {
+                ksort($levels);
+            }
+            unset($levels);
+
+            return $abilities;
+        });
+    }
+
+    /**
+     * Magic option rows grouped by ability link ID.
+     *
+     * @return array<int, array<int, object>>
+     */
+    public function getOptionsByLink(): array
+    {
+        if ($this->optionsByLink !== null) {
+            return $this->optionsByLink;
+        }
+
+        $file = $this->findFile('refmagicoptbyitemoptleveldata.txt');
+        $files = $file ? [$file] : [];
+
+        return $this->optionsByLink = $this->rememberTable('sro_magic_options_by_link', $files, function () use ($files) {
+            $options = [];
+
+            foreach ($files as $file) {
+                foreach ($this->readTableFile($file) as $row) {
+                    if (count($row) < 5) {
+                        continue;
+                    }
+
+                    $link = (int) $row[0];
+                    $options[$link][] = (object) [
+                        'Link' => $link,
+                        'RefMagicOptID' => (int) $row[1],
+                        'MagicOptValue' => (int) $row[2],
+                        'TooltipType' => (int) $row[3],
+                        'TooltipCodename' => $row[4],
+                    ];
+                }
+            }
+
+            ksort($options);
+
+            foreach ($options as &$rows) {
+                usort($rows, static fn (object $a, object $b) => $a->RefMagicOptID <=> $b->RefMagicOptID);
+            }
+            unset($rows);
+
+            return $options;
+        });
+    }
+
+    /**
      * Load the cached text index, rebuilding it when the files change.
      *
      * @return array<string, string>
@@ -73,10 +217,7 @@ class TextDataService
             return $this->texts = [];
         }
 
-        $fingerprint = md5(implode('|', array_map(
-            static fn (string $file) => basename($file).':'.@filemtime($file).':'.@filesize($file),
-            $files,
-        )));
+        $fingerprint = $this->fingerprint($files);
 
         $cached = Cache::get(self::CACHE_KEY);
 
@@ -110,6 +251,107 @@ class TextDataService
         sort($files);
 
         return $files;
+    }
+
+    /**
+     * @param  array<int, string>  $files
+     */
+    private function rememberTable(string $cacheKey, array $files, callable $parser): array
+    {
+        $fingerprint = $this->fingerprint($files);
+        $cached = Cache::get($cacheKey);
+
+        if (is_array($cached) && ($cached['fingerprint'] ?? null) === $fingerprint) {
+            return $cached['data'];
+        }
+
+        $data = $parser();
+        Cache::forever($cacheKey, ['fingerprint' => $fingerprint, 'data' => $data]);
+
+        return $data;
+    }
+
+    /**
+     * @param  array<int, string>  $files
+     */
+    private function fingerprint(array $files): string
+    {
+        return md5(implode('|', array_map(
+            static fn (string $file) => basename($file).':'.@filemtime($file).':'.@filesize($file),
+            $files,
+        )));
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function magicOptionFiles(): array
+    {
+        if (! is_dir($this->textDataPath)) {
+            return [];
+        }
+
+        $files = [];
+
+        foreach (scandir($this->textDataPath) ?: [] as $name) {
+            if (preg_match('/^magicoption_\d+\.txt$/i', $name)) {
+                $files[] = $this->textDataPath.'/'.$name;
+            }
+        }
+
+        sort($files);
+
+        return $files;
+    }
+
+    private function findFile(string $name): ?string
+    {
+        $path = $this->textDataPath.'/'.$name;
+
+        if (is_file($path)) {
+            return $path;
+        }
+
+        if (! is_dir($this->textDataPath)) {
+            return null;
+        }
+
+        foreach (scandir($this->textDataPath) ?: [] as $file) {
+            if (strcasecmp($file, $name) === 0) {
+                return $this->textDataPath.'/'.$file;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @return array<int, array<int, string>>
+     */
+    private function readTableFile(string $file): array
+    {
+        $raw = @file_get_contents($file);
+
+        if ($raw === false || $raw === '') {
+            return [];
+        }
+
+        if (str_starts_with($raw, "\xFF\xFE")) {
+            $raw = substr($raw, 2);
+        }
+
+        $content = str_replace(["\r\n", "\r"], "\n", mb_convert_encoding($raw, 'UTF-8', 'UTF-16LE'));
+        $rows = [];
+
+        foreach (explode("\n", $content) as $line) {
+            if ($line === '') {
+                continue;
+            }
+
+            $rows[] = explode("\t", $line);
+        }
+
+        return $rows;
     }
 
     /**
