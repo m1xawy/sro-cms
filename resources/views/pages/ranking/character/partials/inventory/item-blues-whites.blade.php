@@ -4,8 +4,8 @@
     <span style="color:#50cecd;font-weight: bold;margin-left: 5px">
         {{ $item->Name }} {{ ($item->OptLevel > 0) ? '(+' . $item->OptLevel . ')' : '' }}
     </span>
-@elseif($item->SoxType != 'Normal' || $item->BlueInfo->isNotEmpty())
-    <span style="color:#{{ $item->SoxType != 'Normal' ? 'f2e43d' : '50cecd' }};font-weight: bold;margin-left: 5px">
+@elseif($item->SoxType || $item->BlueInfo->isNotEmpty())
+    <span style="color:#{{ $item->SoxType ? 'f2e43d' : '50cecd' }};font-weight: bold;margin-left: 5px">
         {{ $item->Name }} {{ (($item->OptLevel + $item->nOptValue) > 0) ? '(+' . ($item->OptLevel + $item->nOptValue) . ')' : '' }}
     </span>
 @else
@@ -15,7 +15,7 @@
 @endif
 <br /><br />
 
-@if($item->SoxType != 'Normal' && !in_array((int) $item->TypeID2, [4], true))
+@if($item->SoxType && !in_array((int) $item->TypeID2, [4], true))
     <b style="color:#f2e43d;">{{ $item->SoxType }}</b><br />
 @endif
 
@@ -68,21 +68,15 @@
         {{ __('Reqiure level:') }} {{ $item->ReqLevel1 }}<br />
     @endif
 @else
-    @php $jobGrades = [2 => 'Trader', 3 => 'Thief', 4 => 'Hunter']; @endphp
     @foreach([1, 2, 3, 4] as $i)
-        @php
-            $reqType = (int) $item->{"ReqLevelType{$i}"};
-            $reqLevel = (int) $item->{"ReqLevel{$i}"};
-            $mastery = config('ranking.skill_mastery')[$reqType]['name'] ?? null;
-        @endphp
-        @if($reqType === 1 && $reqLevel > 0)
-            {{ __('Reqiure level:') }} {{ $reqLevel }}<br />
-        @elseif(in_array($reqType, [2, 3, 4], true) && $reqLevel > 0 && $item->Country)
-            {{ __('Job grade:') }} {{ __($jobGrades[$reqType]) }} {{ $reqLevel }}<br />
-        @elseif($reqType === 10 && $reqLevel > 0)
-            {{ __('Guild level:') }} {{ $reqLevel }}<br />
-        @elseif($reqLevel > 0 && $mastery)
-            {{ __('Mastery level:') }} {{ $mastery }} {{ __('Mastery') }} {{ $reqLevel }}<br />
+        @if((int) $item->{"ReqLevelType{$i}"} === 1 && (int) $item->{"ReqLevel{$i}"} > 0)
+            {{ __('Reqiure level:') }} {{ (int) $item->{"ReqLevel{$i}"} }}<br />
+        @elseif(in_array((int) $item->{"ReqLevelType{$i}"}, [2, 3, 4], true) && (int) $item->{"ReqLevel{$i}"} > 0 && $item->Country)
+            {{ __('Job grade:') }} {{ __([2 => 'Trader', 3 => 'Thief', 4 => 'Hunter'][(int) $item->{"ReqLevelType{$i}"}]) }} {{ (int) $item->{"ReqLevel{$i}"} }}<br />
+        @elseif((int) $item->{"ReqLevelType{$i}"} === 10 && (int) $item->{"ReqLevel{$i}"} > 0)
+            {{ __('Guild level:') }} {{ (int) $item->{"ReqLevel{$i}"} }}<br />
+        @elseif((int) $item->{"ReqLevel{$i}"} > 0 && (config('ranking.skill_mastery')[(int) $item->{"ReqLevelType{$i}"}]['name'] ?? null))
+            {{ __('Mastery level:') }} {{ config('ranking.skill_mastery')[(int) $item->{"ReqLevelType{$i}"}]['name'] }} {{ __('Mastery') }} {{ (int) $item->{"ReqLevel{$i}"} }}<br />
         @endif
     @endforeach
 @endif
@@ -106,11 +100,7 @@
     <span style="color:#efdaa4;">{{ __('Attachment:') }} {{ $item->ChildItemCount == 1 ? 'Able to equip' : 'Unable to equip' }}</span><br />
 @endif
 
-@if(in_array((int) $item->TypeID2, [1, 4], true) && !in_array((int) $item->TypeID3, [14], true))
-    <span style="color:#efdaa4;">{{ __('Max. no. of magic options: :unit Unit', ['unit' => $item->MaxMagicOptCount]) }}</span><br />
-@endif
-
-@if(config('global.server.version') === 'vSRO' && !in_array((int) $item->TypeID2, [1, 4], true) && !in_array((int) $item->TypeID3, [13, 14], true))
+@if((int) $item->TypeID3 !== 14 && (config('global.server.version') === 'vSRO' ? (in_array((int) $item->TypeID2, [1, 4], true) || (int) $item->TypeID3 !== 13) : in_array((int) $item->TypeID2, [1, 4], true) && ((int) $item->TypeID2 !== 1 || !in_array((int) $item->TypeID3, [1, 2, 3, 4, 5, 6, 9, 10, 11, 12], true))))
     <span style="color:#efdaa4;">{{ __('Max. no. of magic options: :unit Unit', ['unit' => $item->MaxMagicOptCount]) }}</span><br />
 @endif
 
@@ -123,22 +113,18 @@
 @endif
 
 @if((int) $item->TypeID2 === 1 && (int) $item->TypeID3 === 14)
-    @php
-        $devilBasic = $item->BlueInfo->filter(fn ($row) => isset($row->TooltipType) && (int) $row->TooltipType === 0);
-        $devilAdditional = $item->BlueInfo->filter(fn ($row) => isset($row->TooltipType) && (int) $row->TooltipType === 1);
-    @endphp
-    @if($devilBasic->isNotEmpty() || $devilAdditional->isNotEmpty())
+    @if($item->BlueInfo->whereStrict('TooltipType', 0)->isNotEmpty() || $item->BlueInfo->whereStrict('TooltipType', 1)->isNotEmpty())
         <br />
-        @if($devilBasic->isNotEmpty())
+        @if($item->BlueInfo->whereStrict('TooltipType', 0)->isNotEmpty())
             <span style="color:#efdaa4;">{{ __('Basic Option') }}</span><br />
-            @foreach($devilBasic as $row)
+            @foreach($item->BlueInfo->whereStrict('TooltipType', 0) as $row)
                 {{ $row->Desc }}<br />
             @endforeach
         @endif
-        @if($devilAdditional->isNotEmpty())
-            @if($devilBasic->isNotEmpty())<br />@endif
+        @if($item->BlueInfo->whereStrict('TooltipType', 1)->isNotEmpty())
+            @if($item->BlueInfo->whereStrict('TooltipType', 0)->isNotEmpty())<br />@endif
             <span style="color:#efdaa4;">{{ __('Additional magic Option') }}</span><br />
-            @foreach($devilAdditional as $row)
+            @foreach($item->BlueInfo->whereStrict('TooltipType', 1) as $row)
                 <span style="color:#6ce675;">{{ $row->Desc }}</span><br />
             @endforeach
         @endif

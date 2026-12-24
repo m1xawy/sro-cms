@@ -9,7 +9,6 @@ use App\Models\SRO\Shard\InventoryForAvatar;
 use App\Models\SRO\Shard\RefAbilityByItemOptLevel;
 use App\Models\SRO\Shard\RefMagicOpt;
 use App\Models\SRO\Shard\RefMagicOptByItemOptLevel;
-use App\Models\SRO\Shard\RefObjCommon;
 use App\Models\SRO\Shard\TradeEquipInventory;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
@@ -72,13 +71,9 @@ class InventoryService
             return $convertedItems;
         }
 
-        $nameIds = collect($inventory)->pluck('NameStrID128')->filter()->unique()->values()->all();
-        $descIds = collect($inventory)->pluck('DescStrID128')->filter()->unique()->values()->all();
-        $itemNames = $itemDescriptions = app(TextDataService::class)->getMany(array_merge($nameIds, $descIds));
-
         foreach ($inventory as $key => $item) {
             try {
-                $convertedItems->{$key} = $this->getItemInfo($item, $itemNames, $itemDescriptions);
+                $convertedItems->{$key} = $this->getItemInfo($item);
             } catch (\Throwable $e) {
                 Log::error('Error processing inventory item', [
                     'item' => $item,
@@ -93,7 +88,7 @@ class InventoryService
     /**
      * Convert a single inventory or reference item row into a view-ready object.
      */
-    private function getItemInfo(object $item, array $itemNames, array $itemDescriptions): object
+    private function getItemInfo(object $item): object
     {
         return (object) [
             'ID64' => $item->ID64 ?? 0,
@@ -142,9 +137,9 @@ class InventoryService
             'JobDegree' => config('item.job_degree')[$item->ItemClass] ?? null,
             'Type' => config('item.types')[$item->TypeID1][$item->TypeID2][$item->TypeID3][$item->TypeID4] ?? null,
             'Detail' => config('item.detail')[$item->Slot ?? 0] ?? null,
-            'Icon' => $this->getItemIcon($item->AssocFileIcon128),
-            'Name' => $this->getItemName($item->NameStrID128),
-            'Desc' => $this->getItemDesc($item->DescStrID128),
+            'Icon' => $this->getItemIcon($item),
+            'Name' => $this->getItemName($item),
+            'Desc' => $this->getItemDesc($item),
             'SoxType' => $this->getSoxType($item),
             'SoxName' => $this->getSoxName($item),
             'WhiteInfo' => $this->getWhiteInfo($item),
@@ -153,9 +148,41 @@ class InventoryService
         ];
     }
 
-    private function formatDescription(?string $description): ?string
+    private function getItemIcon(object $item): string
     {
-        $description = trim((string) $description);
+        $iconPath = strtolower(str_replace('\\', '/', trim((string) ($item->AssocFileIcon128 ?? null))));
+        $iconPath = preg_replace('/\.(ddj|dds|png)$/i', '', $iconPath);
+        $iconPath = preg_replace('#^(?:sro/)?media/icon/#', '', $iconPath);
+        $iconPath = preg_replace('#^icon/#', '', $iconPath);
+        $iconPath = ltrim((string) $iconPath, '/');
+
+        if ($iconPath === '' || $iconPath === 'xxx' || str_contains($iconPath, '..')) {
+            return 'icon_default.ddj';
+        }
+
+        return $iconPath.'.ddj';
+    }
+
+    private function getItemName(object $item): string
+    {
+        $strId = trim((string) ($item->NameStrID128 ?? null));
+
+        if ($strId === '') {
+            return 'Unknown';
+        }
+
+        return app(TextDataService::class)->get($strId) ?? $strId;
+    }
+
+    private function getItemDesc(object $item): ?string
+    {
+        $strId = trim((string) ($item->DescStrID128 ?? null));
+
+        if ($strId === '') {
+            return null;
+        }
+
+        $description = trim((string) app(TextDataService::class)->get($strId));
 
         if ($description === '' || $description === '0') {
             return null;
@@ -187,31 +214,6 @@ class InventoryService
         return nl2br($description, false);
     }
 
-    private function getItemIcon(?string $assocFile): string
-    {
-        $iconPath = strtolower(str_replace('\\', '/', trim((string) $assocFile)));
-        $iconPath = preg_replace('/\.(ddj|dds|png)$/i', '', $iconPath);
-        $iconPath = preg_replace('#^(?:sro/)?media/icon/#', '', $iconPath);
-        $iconPath = preg_replace('#^icon/#', '', $iconPath);
-        $iconPath = ltrim((string) $iconPath, '/');
-
-        if ($iconPath === '' || $iconPath === 'xxx' || str_contains($iconPath, '..')) {
-            return 'icon_default.ddj';
-        }
-
-        return $iconPath.'.ddj';
-    }
-
-    private function getItemName(?string $assocFile): string
-    {
-        return 'Unknown';
-    }
-
-    private function getItemDesc(?string $assocFile): string
-    {
-        return 'Unknown';
-    }
-
     private function getSoxType(object $item): ?string
     {
         $config = config('item.sox_type');
@@ -225,7 +227,7 @@ class InventoryService
             }
         }
 
-        return 'Normal';
+        return null;
     }
 
     private function getSoxName(object $item): ?string
@@ -361,17 +363,19 @@ class InventoryService
 
             foreach (RefMagicOptByItemOptLevel::getOptionsByLink()[$link] ?? [] as $row) {
                 $option = RefMagicOpt::getMagicOptions()['ID'][(int) $row->RefMagicOptID] ?? null;
+                $name = $option->MOptName128 ?? null;
 
-                if (! $option || ! in_array($option->MOptName128, $supported, true) || ! array_key_exists($option->MOptName128, $attributes)) {
+                if (! $option || ! in_array($name, $supported, true) || ! array_key_exists($name, $attributes)) {
                     continue;
                 }
 
                 $value = (int) $row->MagicOptValue;
+
                 $blueInfo->push((object) [
                     'ID' => (int) $option->ID,
-                    'MOptName128' => $option->MOptName128,
+                    'MOptName128' => $name,
                     'MLevel' => (int) $option->MLevel,
-                    'Desc' => sprintf($attributes[$option->MOptName128], $value),
+                    'Desc' => sprintf($attributes[$name], $value),
                     'Value' => $value,
                     'Percent' => null,
                     'TooltipType' => (int) $row->TooltipType,
@@ -422,20 +426,37 @@ class InventoryService
     {
         $whiteInfo = new \stdClass();
 
-        if ((int) ($item->TypeID1 ?? 0) === 3 && (int) ($item->TypeID2 ?? 0) === 1 && (int) ($item->TypeID3 ?? 0) === 6) {
-            if (self::rollIntPlus((int) ($item->PAttackMax_L ?? 0), (int) ($item->PAttackMax_U ?? 0), (((int) ($item->Variance ?? 0)) >> 20 & 0x1F), (float) ($item->PAttackInc ?? 0), (int) ($item->OptLevel ?? 0)) != 0) {
+        $typeId1 = (int) ($item->TypeID1 ?? 0);
+        $typeId2 = (int) ($item->TypeID2 ?? 0);
+        $typeId3 = (int) ($item->TypeID3 ?? 0);
+        $typeId4 = (int) ($item->TypeID4 ?? 0);
+
+        $isEquipment = $typeId1 === 3 && $typeId2 === 1;
+        $isJobEquipment = $typeId1 === 3 && $typeId2 === 4;
+        $isShield = $isEquipment && $typeId3 === 4 && in_array($typeId4, [1, 2], true);
+        $isWeapon = ($isEquipment && $typeId3 === 6) || ($isJobEquipment && in_array($typeId3, [2, 5, 7], true));
+        $isArmor = ($isEquipment && (in_array($typeId3, [1, 2, 3, 9, 10, 11], true) || $isShield)) || ($isJobEquipment && in_array($typeId3, [1, 4, 8], true));
+        $isAccessory = ($isEquipment && in_array($typeId3, [5, 12], true)) || ($isJobEquipment && in_array($typeId3, [3, 6, 9], true));
+        $isRegularArmor = $isArmor && ! $isShield;
+        $pdShift = $isShield ? 4 : 3;
+        $mdShift = $isShield ? 5 : 4;
+        // Advanced elixir adds to the effective enhancement level for white stats.
+        $optLevel = (int) ($item->OptLevel ?? 0) + (int) ($item->nOptValue ?? 0);
+
+        if ($isWeapon) {
+            if (self::rollIntPlus((int) ($item->PAttackMax_L ?? 0), (int) ($item->PAttackMax_U ?? 0), (((int) ($item->Variance ?? 0)) >> 20 & 0x1F), self::statInc($item->PAttackInc ?? 0), $optLevel) != 0) {
                 $whiteInfo->PAtack = sprintf(
                     'Phy. atk. pwr. %d ~ %d (+%d%%)',
-                    self::rollIntPlus((int) ($item->PAttackMin_L ?? 0), (int) ($item->PAttackMin_U ?? 0), (((int) ($item->Variance ?? 0)) >> 20 & 0x1F), (float) ($item->PAttackInc ?? 0), (int) ($item->OptLevel ?? 0)),
-                    self::rollIntPlus((int) ($item->PAttackMax_L ?? 0), (int) ($item->PAttackMax_U ?? 0), (((int) ($item->Variance ?? 0)) >> 20 & 0x1F), (float) ($item->PAttackInc ?? 0), (int) ($item->OptLevel ?? 0)),
+                    self::rollIntPlus((int) ($item->PAttackMin_L ?? 0), (int) ($item->PAttackMin_U ?? 0), (((int) ($item->Variance ?? 0)) >> 20 & 0x1F), self::statInc($item->PAttackInc ?? 0), $optLevel),
+                    self::rollIntPlus((int) ($item->PAttackMax_L ?? 0), (int) ($item->PAttackMax_U ?? 0), (((int) ($item->Variance ?? 0)) >> 20 & 0x1F), self::statInc($item->PAttackInc ?? 0), $optLevel),
                     self::meanPercent(
                         self::rangeRatio(
-                            (float) (self::rollIntPlus((int) ($item->PAttackMin_L ?? 0), (int) ($item->PAttackMin_U ?? 0), (((int) ($item->Variance ?? 0)) >> 20 & 0x1F), (float) ($item->PAttackInc ?? 0), (int) ($item->OptLevel ?? 0)) - (int) ((float) ($item->PAttackInc ?? 0) * (double) (int) ($item->OptLevel ?? 0))),
+                            (float) (self::rollIntPlus((int) ($item->PAttackMin_L ?? 0), (int) ($item->PAttackMin_U ?? 0), (((int) ($item->Variance ?? 0)) >> 20 & 0x1F), self::statInc($item->PAttackInc ?? 0), $optLevel) - (int) (self::statInc($item->PAttackInc ?? 0) * (double) $optLevel)),
                             (float) (int) ($item->PAttackMin_L ?? 0),
                             (float) (int) ($item->PAttackMin_U ?? 0)
                         ),
                         self::rangeRatio(
-                            (float) (self::rollIntPlus((int) ($item->PAttackMax_L ?? 0), (int) ($item->PAttackMax_U ?? 0), (((int) ($item->Variance ?? 0)) >> 20 & 0x1F), (float) ($item->PAttackInc ?? 0), (int) ($item->OptLevel ?? 0)) - (int) ((float) ($item->PAttackInc ?? 0) * (double) (int) ($item->OptLevel ?? 0))),
+                            (float) (self::rollIntPlus((int) ($item->PAttackMax_L ?? 0), (int) ($item->PAttackMax_U ?? 0), (((int) ($item->Variance ?? 0)) >> 20 & 0x1F), self::statInc($item->PAttackInc ?? 0), $optLevel) - (int) (self::statInc($item->PAttackInc ?? 0) * (double) $optLevel)),
                             (float) (int) ($item->PAttackMax_L ?? 0),
                             (float) (int) ($item->PAttackMax_U ?? 0)
                         )
@@ -443,19 +464,19 @@ class InventoryService
                 );
             }
 
-            if (self::rollIntPlus((int) ($item->MAttackMax_L ?? 0), (int) ($item->MAttackMax_U ?? 0), (((int) ($item->Variance ?? 0)) >> 25 & 0x1F), (float) ($item->MAttackInc ?? 0), (int) ($item->OptLevel ?? 0)) != 0) {
+            if (self::rollIntPlus((int) ($item->MAttackMax_L ?? 0), (int) ($item->MAttackMax_U ?? 0), (((int) ($item->Variance ?? 0)) >> 25 & 0x1F), self::statInc($item->MAttackInc ?? 0), $optLevel) != 0) {
                 $whiteInfo->MAtack = sprintf(
                     'Mag. atk. pwr. %d ~ %d (+%d%%)',
-                    self::rollIntPlus((int) ($item->MAttackMin_L ?? 0), (int) ($item->MAttackMin_U ?? 0), (((int) ($item->Variance ?? 0)) >> 25 & 0x1F), (float) ($item->MAttackInc ?? 0), (int) ($item->OptLevel ?? 0)),
-                    self::rollIntPlus((int) ($item->MAttackMax_L ?? 0), (int) ($item->MAttackMax_U ?? 0), (((int) ($item->Variance ?? 0)) >> 25 & 0x1F), (float) ($item->MAttackInc ?? 0), (int) ($item->OptLevel ?? 0)),
+                    self::rollIntPlus((int) ($item->MAttackMin_L ?? 0), (int) ($item->MAttackMin_U ?? 0), (((int) ($item->Variance ?? 0)) >> 25 & 0x1F), self::statInc($item->MAttackInc ?? 0), $optLevel),
+                    self::rollIntPlus((int) ($item->MAttackMax_L ?? 0), (int) ($item->MAttackMax_U ?? 0), (((int) ($item->Variance ?? 0)) >> 25 & 0x1F), self::statInc($item->MAttackInc ?? 0), $optLevel),
                     self::meanPercent(
                         self::rangeRatio(
-                            (float) (self::rollIntPlus((int) ($item->MAttackMin_L ?? 0), (int) ($item->MAttackMin_U ?? 0), (((int) ($item->Variance ?? 0)) >> 25 & 0x1F), (float) ($item->MAttackInc ?? 0), (int) ($item->OptLevel ?? 0)) - (int) ((float) ($item->MAttackInc ?? 0) * (double) (int) ($item->OptLevel ?? 0))),
+                            (float) (self::rollIntPlus((int) ($item->MAttackMin_L ?? 0), (int) ($item->MAttackMin_U ?? 0), (((int) ($item->Variance ?? 0)) >> 25 & 0x1F), self::statInc($item->MAttackInc ?? 0), $optLevel) - (int) (self::statInc($item->MAttackInc ?? 0) * (double) $optLevel)),
                             (float) (int) ($item->MAttackMin_L ?? 0),
                             (float) (int) ($item->MAttackMin_U ?? 0)
                         ),
                         self::rangeRatio(
-                            (float) (self::rollIntPlus((int) ($item->MAttackMax_L ?? 0), (int) ($item->MAttackMax_U ?? 0), (((int) ($item->Variance ?? 0)) >> 25 & 0x1F), (float) ($item->MAttackInc ?? 0), (int) ($item->OptLevel ?? 0)) - (int) ((float) ($item->MAttackInc ?? 0) * (double) (int) ($item->OptLevel ?? 0))),
+                            (float) (self::rollIntPlus((int) ($item->MAttackMax_L ?? 0), (int) ($item->MAttackMax_U ?? 0), (((int) ($item->Variance ?? 0)) >> 25 & 0x1F), self::statInc($item->MAttackInc ?? 0), $optLevel) - (int) (self::statInc($item->MAttackInc ?? 0) * (double) $optLevel)),
                             (float) (int) ($item->MAttackMax_L ?? 0),
                             (float) (int) ($item->MAttackMax_U ?? 0)
                         )
@@ -464,25 +485,25 @@ class InventoryService
             }
         }
 
-        if ((int) ($item->TypeID1 ?? 0) === 3 && (int) ($item->TypeID2 ?? 0) === 1 && (((int) ($item->TypeID3 ?? 0) === 4 && in_array((int) ($item->TypeID4 ?? 0), [1, 2], true)) || in_array((int) ($item->TypeID3 ?? 0), [1, 2, 3, 9, 10, 11], true))) {
-            if (self::rollFloatPlus((float) ($item->PD_L ?? 0), (float) ($item->PD_U ?? 0), (((int) ($item->Variance ?? 0)) >> (5 * (((int) ($item->TypeID1 ?? 0) === 3 && (int) ($item->TypeID2 ?? 0) === 1 && (int) ($item->TypeID3 ?? 0) === 4 && in_array((int) ($item->TypeID4 ?? 0), [1, 2], true)) ? 4 : 3)) & 0x1F), (float) ($item->PDInc ?? 0), (int) ($item->OptLevel ?? 0)) > 0.0) {
+        if ($isArmor) {
+            if (self::rollFloatPlus((float) ($item->PD_L ?? 0), (float) ($item->PD_U ?? 0), (((int) ($item->Variance ?? 0)) >> (5 * $pdShift) & 0x1F), self::statInc($item->PDInc ?? 0), $optLevel) > 0.0) {
                 $whiteInfo->PDefance = sprintf(
                     'Phy. def. pwr. %.1f (+%d%%)',
-                    self::rollFloatPlus((float) ($item->PD_L ?? 0), (float) ($item->PD_U ?? 0), (((int) ($item->Variance ?? 0)) >> (5 * (((int) ($item->TypeID1 ?? 0) === 3 && (int) ($item->TypeID2 ?? 0) === 1 && (int) ($item->TypeID3 ?? 0) === 4 && in_array((int) ($item->TypeID4 ?? 0), [1, 2], true)) ? 4 : 3)) & 0x1F), (float) ($item->PDInc ?? 0), (int) ($item->OptLevel ?? 0)),
+                    self::rollFloatPlus((float) ($item->PD_L ?? 0), (float) ($item->PD_U ?? 0), (((int) ($item->Variance ?? 0)) >> (5 * $pdShift) & 0x1F), self::statInc($item->PDInc ?? 0), $optLevel),
                     self::rangePercent(
-                        self::rollFloatPlus((float) ($item->PD_L ?? 0), (float) ($item->PD_U ?? 0), (((int) ($item->Variance ?? 0)) >> (5 * (((int) ($item->TypeID1 ?? 0) === 3 && (int) ($item->TypeID2 ?? 0) === 1 && (int) ($item->TypeID3 ?? 0) === 4 && in_array((int) ($item->TypeID4 ?? 0), [1, 2], true)) ? 4 : 3)) & 0x1F), (float) ($item->PDInc ?? 0), (int) ($item->OptLevel ?? 0)) - (float) ($item->PDInc ?? 0) * (double) (int) ($item->OptLevel ?? 0),
+                        self::rollFloatPlus((float) ($item->PD_L ?? 0), (float) ($item->PD_U ?? 0), (((int) ($item->Variance ?? 0)) >> (5 * $pdShift) & 0x1F), self::statInc($item->PDInc ?? 0), $optLevel) - self::statInc($item->PDInc ?? 0) * (double) $optLevel,
                         (float) ($item->PD_L ?? 0),
                         (float) ($item->PD_U ?? 0)
                     )
                 );
             }
 
-            if (self::rollFloatPlus((float) ($item->MD_L ?? 0), (float) ($item->MD_U ?? 0), (((int) ($item->Variance ?? 0)) >> (5 * (((int) ($item->TypeID1 ?? 0) === 3 && (int) ($item->TypeID2 ?? 0) === 1 && (int) ($item->TypeID3 ?? 0) === 4 && in_array((int) ($item->TypeID4 ?? 0), [1, 2], true)) ? 5 : 4)) & 0x1F), (float) ($item->MDInc ?? 0), (int) ($item->OptLevel ?? 0)) != 0.0) {
+            if (self::rollFloatPlus((float) ($item->MD_L ?? 0), (float) ($item->MD_U ?? 0), (((int) ($item->Variance ?? 0)) >> (5 * $mdShift) & 0x1F), self::statInc($item->MDInc ?? 0), $optLevel) != 0.0) {
                 $whiteInfo->MDefance = sprintf(
                     'Mag. def. pwr. %.1f (+%d%%)',
-                    self::rollFloatPlus((float) ($item->MD_L ?? 0), (float) ($item->MD_U ?? 0), (((int) ($item->Variance ?? 0)) >> (5 * (((int) ($item->TypeID1 ?? 0) === 3 && (int) ($item->TypeID2 ?? 0) === 1 && (int) ($item->TypeID3 ?? 0) === 4 && in_array((int) ($item->TypeID4 ?? 0), [1, 2], true)) ? 5 : 4)) & 0x1F), (float) ($item->MDInc ?? 0), (int) ($item->OptLevel ?? 0)),
+                    self::rollFloatPlus((float) ($item->MD_L ?? 0), (float) ($item->MD_U ?? 0), (((int) ($item->Variance ?? 0)) >> (5 * $mdShift) & 0x1F), self::statInc($item->MDInc ?? 0), $optLevel),
                     self::rangePercent(
-                        self::rollFloatPlus((float) ($item->MD_L ?? 0), (float) ($item->MD_U ?? 0), (((int) ($item->Variance ?? 0)) >> (5 * (((int) ($item->TypeID1 ?? 0) === 3 && (int) ($item->TypeID2 ?? 0) === 1 && (int) ($item->TypeID3 ?? 0) === 4 && in_array((int) ($item->TypeID4 ?? 0), [1, 2], true)) ? 5 : 4)) & 0x1F), (float) ($item->MDInc ?? 0), (int) ($item->OptLevel ?? 0)) - (float) ($item->MDInc ?? 0) * (double) (int) ($item->OptLevel ?? 0),
+                        self::rollFloatPlus((float) ($item->MD_L ?? 0), (float) ($item->MD_U ?? 0), (((int) ($item->Variance ?? 0)) >> (5 * $mdShift) & 0x1F), self::statInc($item->MDInc ?? 0), $optLevel) - self::statInc($item->MDInc ?? 0) * (double) $optLevel,
                         (float) ($item->MD_L ?? 0),
                         (float) ($item->MD_U ?? 0)
                     )
@@ -490,25 +511,25 @@ class InventoryService
             }
         }
 
-        if ((int) ($item->TypeID1 ?? 0) === 3 && (int) ($item->TypeID2 ?? 0) === 1 && in_array((int) ($item->TypeID3 ?? 0), [5, 12], true)) {
-            if (self::rollFloatPlus((float) ($item->PAR_L ?? 0), (float) ($item->PAR_U ?? 0), (((int) ($item->Variance ?? 0)) & 0x1F), (float) ($item->PARInc ?? 0), (int) ($item->OptLevel ?? 0)) != 0.0) {
+        if ($isAccessory) {
+            if (self::rollFloatPlus((float) ($item->PAR_L ?? 0), (float) ($item->PAR_U ?? 0), (((int) ($item->Variance ?? 0)) & 0x1F), self::statInc($item->PARInc ?? 0), $optLevel) != 0.0) {
                 $whiteInfo->Pabsorp = sprintf(
                     'Phy. absorption %.1f (+%d%%)',
-                    self::rollFloatPlus((float) ($item->PAR_L ?? 0), (float) ($item->PAR_U ?? 0), (((int) ($item->Variance ?? 0)) & 0x1F), (float) ($item->PARInc ?? 0), (int) ($item->OptLevel ?? 0)),
+                    self::rollFloatPlus((float) ($item->PAR_L ?? 0), (float) ($item->PAR_U ?? 0), (((int) ($item->Variance ?? 0)) & 0x1F), self::statInc($item->PARInc ?? 0), $optLevel),
                     self::rangePercent(
-                        self::rollFloatPlus((float) ($item->PAR_L ?? 0), (float) ($item->PAR_U ?? 0), (((int) ($item->Variance ?? 0)) & 0x1F), (float) ($item->PARInc ?? 0), (int) ($item->OptLevel ?? 0)) - (float) ($item->PARInc ?? 0) * (double) (int) ($item->OptLevel ?? 0),
+                        self::rollFloatPlus((float) ($item->PAR_L ?? 0), (float) ($item->PAR_U ?? 0), (((int) ($item->Variance ?? 0)) & 0x1F), self::statInc($item->PARInc ?? 0), $optLevel) - self::statInc($item->PARInc ?? 0) * (double) $optLevel,
                         (float) ($item->PAR_L ?? 0),
                         (float) ($item->PAR_U ?? 0)
                     )
                 );
             }
 
-            if (self::rollFloatPlus((float) ($item->MAR_L ?? 0), (float) ($item->MAR_U ?? 0), (((int) ($item->Variance ?? 0)) >> 5 & 0x1F), (float) ($item->MARInc ?? 0), (int) ($item->OptLevel ?? 0)) != 0.0) {
+            if (self::rollFloatPlus((float) ($item->MAR_L ?? 0), (float) ($item->MAR_U ?? 0), (((int) ($item->Variance ?? 0)) >> 5 & 0x1F), self::statInc($item->MARInc ?? 0), $optLevel) != 0.0) {
                 $whiteInfo->Mabsorp = sprintf(
                     'Mag. absorption %.1f (+%d%%)',
-                    self::rollFloatPlus((float) ($item->MAR_L ?? 0), (float) ($item->MAR_U ?? 0), (((int) ($item->Variance ?? 0)) >> 5 & 0x1F), (float) ($item->MARInc ?? 0), (int) ($item->OptLevel ?? 0)),
+                    self::rollFloatPlus((float) ($item->MAR_L ?? 0), (float) ($item->MAR_U ?? 0), (((int) ($item->Variance ?? 0)) >> 5 & 0x1F), self::statInc($item->MARInc ?? 0), $optLevel),
                     self::rangePercent(
-                        self::rollFloatPlus((float) ($item->MAR_L ?? 0), (float) ($item->MAR_U ?? 0), (((int) ($item->Variance ?? 0)) >> 5 & 0x1F), (float) ($item->MARInc ?? 0), (int) ($item->OptLevel ?? 0)) - (float) ($item->MARInc ?? 0) * (double) (int) ($item->OptLevel ?? 0),
+                        self::rollFloatPlus((float) ($item->MAR_L ?? 0), (float) ($item->MAR_U ?? 0), (((int) ($item->Variance ?? 0)) >> 5 & 0x1F), self::statInc($item->MARInc ?? 0), $optLevel) - self::statInc($item->MARInc ?? 0) * (double) $optLevel,
                         (float) ($item->MAR_L ?? 0),
                         (float) ($item->MAR_U ?? 0)
                     )
@@ -516,8 +537,8 @@ class InventoryService
             }
         }
 
-        $modifiers = ['durability' => 0, 'hitRate' => 0, 'parry' => 0];
-        if ((int) ($item->TypeID1 ?? 0) === 3 && (int) ($item->TypeID2 ?? 0) === 1 && ((int) ($item->TypeID3 ?? 0) === 6 || ((int) ($item->TypeID3 ?? 0) === 4 && in_array((int) ($item->TypeID4 ?? 0), [1, 2], true)) || in_array((int) ($item->TypeID3 ?? 0), [1, 2, 3, 9, 10, 11], true))) {
+        $modifiers = ['durability' => 0, 'hitRate' => 0, 'parry' => 0, 'critical' => 0];
+        if ($isWeapon || $isArmor) {
             $magicOptions = RefMagicOpt::getMagicOptions()['ID'];
 
             for ($i = 1; $i <= min(12, (int) ($item->MagParamNum ?? 12)); $i++) {
@@ -546,11 +567,14 @@ class InventoryService
                     case 'MATTR_ER_SET':
                         $modifiers['parry'] += ($param >> 32) & 0xFFFFFFFF;
                         break;
+                    case 'MATTR_CRITICAL':
+                        $modifiers['critical'] += ($param >> 32) & 0xFFFFFFFF;
+                        break;
                 }
             }
         }
 
-        if ((int) ($item->TypeID1 ?? 0) === 3 && (int) ($item->TypeID2 ?? 0) === 1 && ((int) ($item->TypeID3 ?? 0) === 6 || ((int) ($item->TypeID3 ?? 0) === 4 && in_array((int) ($item->TypeID4 ?? 0), [1, 2], true)) || in_array((int) ($item->TypeID3 ?? 0), [1, 2, 3, 9, 10, 11], true))) {
+        if ($isWeapon || $isArmor) {
             $durability = self::rollInt((int) ($item->Dur_L ?? 0), (int) ($item->Dur_U ?? 0), (((int) ($item->Variance ?? 0)) & 0x1F));
             if ($modifiers['durability'] !== 0) {
                 $durability = self::applyPercent($durability, $modifiers['durability']);
@@ -561,7 +585,7 @@ class InventoryService
             }
         }
 
-        if ((int) ($item->TypeID1 ?? 0) === 3 && (int) ($item->TypeID2 ?? 0) === 1 && (int) ($item->TypeID3 ?? 0) === 4 && in_array((int) ($item->TypeID4 ?? 0), [1, 2], true)) {
+        if ($isShield) {
             if (self::rollInt((int) ($item->BR_L ?? 0), (int) ($item->BR_U ?? 0), (((int) ($item->Variance ?? 0)) >> 15 & 0x1F)) != 0) {
                 $whiteInfo->BlockRate = sprintf(
                     'Block Rate %d (+%d%%)',
@@ -575,34 +599,27 @@ class InventoryService
             }
         }
 
-        if ((int) ($item->TypeID1 ?? 0) === 3 && (int) ($item->TypeID2 ?? 0) === 1 && (int) ($item->TypeID3 ?? 0) === 6 && (int) ($item->Range ?? 0) !== 0) {
+        if ($isWeapon && (int) ($item->Range ?? 0) !== 0) {
             $whiteInfo->AtackDist = sprintf('Attack distance %.1f m', (int) ($item->Range ?? 0) / 10.0);
         }
 
-        if ((int) ($item->TypeID1 ?? 0) === 3 && (int) ($item->TypeID2 ?? 0) === 1 && (int) ($item->TypeID3 ?? 0) === 6) {
-            if (self::rollIntPlus((int) ($item->HR_L ?? 0), (int) ($item->HR_U ?? 0), (((int) ($item->Variance ?? 0)) >> 15 & 0x1F), (float) ($item->HRInc ?? 0), (int) ($item->OptLevel ?? 0)) != 0) {
+        if ($isWeapon) {
+            if (self::rollIntPlus((int) ($item->HR_L ?? 0), (int) ($item->HR_U ?? 0), (((int) ($item->Variance ?? 0)) >> 15 & 0x1F), self::statInc($item->HRInc ?? 0), $optLevel) != 0) {
                 $whiteInfo->AtackRate = sprintf(
                     'Attack rate %d (+%d%%)',
                     $modifiers['hitRate'] !== 0
-                        ? self::applyPercent(self::rollIntPlus((int) ($item->HR_L ?? 0), (int) ($item->HR_U ?? 0), (((int) ($item->Variance ?? 0)) >> 15 & 0x1F), (float) ($item->HRInc ?? 0), (int) ($item->OptLevel ?? 0)), $modifiers['hitRate'])
-                        : self::rollIntPlus((int) ($item->HR_L ?? 0), (int) ($item->HR_U ?? 0), (((int) ($item->Variance ?? 0)) >> 15 & 0x1F), (float) ($item->HRInc ?? 0), (int) ($item->OptLevel ?? 0)),
-                    self::rangePercent(
-                        (float) self::rollIntPlus((int) ($item->HR_L ?? 0), (int) ($item->HR_U ?? 0), (((int) ($item->Variance ?? 0)) >> 15 & 0x1F), (float) ($item->HRInc ?? 0), (int) ($item->OptLevel ?? 0)),
-                        (float) (int) ($item->HR_L ?? 0),
-                        (float) (int) ($item->HR_U ?? 0)
-                    )
+                        ? self::applyPercent(self::rollIntPlus((int) ($item->HR_L ?? 0), (int) ($item->HR_U ?? 0), (((int) ($item->Variance ?? 0)) >> 15 & 0x1F), self::statInc($item->HRInc ?? 0), $optLevel), $modifiers['hitRate'])
+                        : self::rollIntPlus((int) ($item->HR_L ?? 0), (int) ($item->HR_U ?? 0), (((int) ($item->Variance ?? 0)) >> 15 & 0x1F), self::statInc($item->HRInc ?? 0), $optLevel),
+                    self::rollPercent((((int) ($item->Variance ?? 0)) >> 15) & 0x1F)
                 );
             }
 
-            if (self::rollInt((int) ($item->CHR_L ?? 0), (int) ($item->CHR_U ?? 0), (((int) ($item->Variance ?? 0)) >> 30 & 0x1F)) != 0) {
+            $critical = self::rollFloat((float) ($item->CHR_L ?? 0), (float) ($item->CHR_U ?? 0), (((int) ($item->Variance ?? 0)) >> 30 & 0x1F));
+            if ((int) $critical !== 0) {
                 $whiteInfo->Critical = sprintf(
                     'Critical %d (+%d%%)',
-                    self::rollInt((int) ($item->CHR_L ?? 0), (int) ($item->CHR_U ?? 0), (((int) ($item->Variance ?? 0)) >> 30 & 0x1F)),
-                    self::rangePercent(
-                        (float) self::rollInt((int) ($item->CHR_L ?? 0), (int) ($item->CHR_U ?? 0), (((int) ($item->Variance ?? 0)) >> 30 & 0x1F)),
-                        (float) (int) ($item->CHR_L ?? 0),
-                        (float) (int) ($item->CHR_U ?? 0)
-                    )
+                    (int) $critical + $modifiers['critical'],
+                    self::rangePercent($critical, (float) (int) ($item->CHR_L ?? 0), (float) (int) ($item->CHR_U ?? 0))
                 );
             }
 
@@ -647,23 +664,19 @@ class InventoryService
             }
         }
 
-        if ((int) ($item->TypeID1 ?? 0) === 3 && (int) ($item->TypeID2 ?? 0) === 1 && in_array((int) ($item->TypeID3 ?? 0), [1, 2, 3, 9, 10, 11], true)) {
-            if (self::rollIntPlus((int) ($item->ER_L ?? 0), (int) ($item->ER_U ?? 0), (((int) ($item->Variance ?? 0)) >> 25 & 0x1F), (float) ($item->ERInc ?? 0), (int) ($item->OptLevel ?? 0)) != 0) {
+        if ($isRegularArmor) {
+            if (self::rollIntPlus((int) ($item->ER_L ?? 0), (int) ($item->ER_U ?? 0), (((int) ($item->Variance ?? 0)) >> 25 & 0x1F), self::statInc($item->ERInc ?? 0), $optLevel) != 0) {
                 $whiteInfo->ParryRate = sprintf(
                     'Parry rate %d (+%d%%)',
                     $modifiers['parry'] !== 0
-                        ? self::applyPercent(self::rollIntPlus((int) ($item->ER_L ?? 0), (int) ($item->ER_U ?? 0), (((int) ($item->Variance ?? 0)) >> 25 & 0x1F), (float) ($item->ERInc ?? 0), (int) ($item->OptLevel ?? 0)), $modifiers['parry'])
-                        : self::rollIntPlus((int) ($item->ER_L ?? 0), (int) ($item->ER_U ?? 0), (((int) ($item->Variance ?? 0)) >> 25 & 0x1F), (float) ($item->ERInc ?? 0), (int) ($item->OptLevel ?? 0)),
-                    self::rangePercent(
-                        (float) self::rollIntPlus((int) ($item->ER_L ?? 0), (int) ($item->ER_U ?? 0), (((int) ($item->Variance ?? 0)) >> 25 & 0x1F), (float) ($item->ERInc ?? 0), (int) ($item->OptLevel ?? 0)),
-                        (float) (int) ($item->ER_L ?? 0),
-                        (float) (int) ($item->ER_U ?? 0)
-                    )
+                        ? self::applyPercent(self::rollIntPlus((int) ($item->ER_L ?? 0), (int) ($item->ER_U ?? 0), (((int) ($item->Variance ?? 0)) >> 25 & 0x1F), self::statInc($item->ERInc ?? 0), $optLevel), $modifiers['parry'])
+                        : self::rollIntPlus((int) ($item->ER_L ?? 0), (int) ($item->ER_U ?? 0), (((int) ($item->Variance ?? 0)) >> 25 & 0x1F), self::statInc($item->ERInc ?? 0), $optLevel),
+                    self::rollPercent((((int) ($item->Variance ?? 0)) >> 25) & 0x1F)
                 );
             }
         }
 
-        if ((int) ($item->TypeID1 ?? 0) === 3 && (int) ($item->TypeID2 ?? 0) === 1 && (((int) ($item->TypeID3 ?? 0) === 4 && in_array((int) ($item->TypeID4 ?? 0), [1, 2], true)) || in_array((int) ($item->TypeID3 ?? 0), [1, 2, 3, 9, 10, 11], true))) {
+        if ($isArmor) {
             if (self::rollFloat((float) ($item->PDStr_L ?? 0) / 1000.0, (float) ($item->PDStr_U ?? 0) / 1000.0, (((int) ($item->Variance ?? 0)) >> 5 & 0x1F)) != 0.0) {
                 $whiteInfo->PReinforceSet = sprintf(
                     'Phy. reinforce %.1f (+%d%%)',
@@ -699,9 +712,7 @@ class InventoryService
 
     private static function rollIntPlus(int $min, int $max, int $roll, float $perPlus, int $plus): int
     {
-        $bonus = (int) ($perPlus * (double) $plus);
-
-        return (int) (($max - $min) * ($roll / 31.0) + $min + (double) $bonus);
+        return (int) (($max - $min) * ($roll / 31.0) + $min + $perPlus * (double) $plus);
     }
 
     private static function rollFloat(float $min, float $max, int $roll): float
@@ -712,6 +723,17 @@ class InventoryService
     private static function rollFloatPlus(float $min, float $max, int $roll, float $perPlus, int $plus): float
     {
         return (float) (($max - $min) * ($roll / 31.0) + $min + $perPlus * (double) $plus);
+    }
+
+    private static function statInc($value): float
+    {
+        // Client uses the per-plus increment rounded to one decimal.
+        return round((float) $value, 1);
+    }
+
+    private static function rollPercent(int $roll): int
+    {
+        return (int) ($roll / 31.0 * 100.0);
     }
 
     private static function applyPercent(int $base, int $percent): int

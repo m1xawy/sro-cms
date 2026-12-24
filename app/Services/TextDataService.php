@@ -20,6 +20,9 @@ class TextDataService
 
     protected string $textDataPath;
 
+    /** @var array<string, string>|null */
+    protected ?array $texts = null;
+
     public function __construct(?string $textDataPath = null)
     {
         $this->textDataPath = $textDataPath ?? public_path('SRO/Media/server_dep/silkroad/textdata');
@@ -60,10 +63,14 @@ class TextDataService
      */
     private function load(): array
     {
+        if ($this->texts !== null) {
+            return $this->texts;
+        }
+
         $files = $this->files();
 
         if (empty($files)) {
-            return [];
+            return $this->texts = [];
         }
 
         $fingerprint = md5(implode('|', array_map(
@@ -74,13 +81,13 @@ class TextDataService
         $cached = Cache::get(self::CACHE_KEY);
 
         if (is_array($cached) && ($cached['fingerprint'] ?? null) === $fingerprint) {
-            return $cached['texts'];
+            return $this->texts = $cached['texts'];
         }
 
         $texts = $this->parse($files);
         Cache::forever(self::CACHE_KEY, ['fingerprint' => $fingerprint, 'texts' => $texts]);
 
-        return $texts;
+        return $this->texts = $texts;
     }
 
     /**
