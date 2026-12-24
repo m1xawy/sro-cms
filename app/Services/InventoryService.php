@@ -272,6 +272,7 @@ class InventoryService
         }
 
         $blueInfo = collect();
+        $magicOptions = config('item.magic_options');
         $isWheel = config('global.server.version') !== 'vSRO' && (int) ($item->MagParam1 ?? 0) >= 4611686018427387904;
 
         for ($i = config('global.server.version') !== 'vSRO' ? 2 : 1; $i <= min(12, (int) ($item->MagParamNum ?? 12)); $i++) {
@@ -287,9 +288,11 @@ class InventoryService
 
             $value = ($param >> 32) & 0xFFFFFFFF;
 
+            $optionConfig = $magicOptions[$option->MOptName128] ?? null;
+
             if (! str_contains((string) $option->AttrType, '+')) {
                 if ($option->MOptName128 === 'MATTR_DEC_MAXDUR') {
-                    if (in_array((int) ($item->TypeID3 ?? 0), [5, 12], true) || ! array_key_exists($option->MOptName128, config('magopt.magic_attributes'))) {
+                    if (in_array((int) ($item->TypeID3 ?? 0), [5, 12], true) || ! isset($optionConfig['name'])) {
                         continue;
                     }
 
@@ -297,7 +300,7 @@ class InventoryService
                         'ID' => (int) $option->ID,
                         'MOptName128' => $option->MOptName128,
                         'MLevel' => (int) $option->MLevel,
-                        'Desc' => sprintf(config('magopt.magic_attributes')[$option->MOptName128], $value),
+                        'Desc' => sprintf($optionConfig['name'], $value),
                         'Value' => $value,
                         'Percent' => null,
                     ]);
@@ -306,7 +309,7 @@ class InventoryService
                         'ID' => (int) $option->ID,
                         'MOptName128' => $option->MOptName128,
                         'MLevel' => (int) $option->MLevel,
-                        'Desc' => sprintf(config('magopt.magic_attributes')[$option->MOptName128], (int) $option->Param3),
+                        'Desc' => sprintf($optionConfig['name'], (int) $option->Param3),
                         'Value' => (int) $option->Param3,
                         'Percent' => null,
                     ]);
@@ -315,11 +318,7 @@ class InventoryService
                 continue;
             }
 
-            if (! in_array($option->MOptName128, config('magopt.supported'), true) && ! ((int) ($item->TypeID3 ?? 0) === 13 && in_array($option->MOptName128, config('magopt.avatar'), true))) {
-                continue;
-            }
-
-            if (! array_key_exists($option->MOptName128, config('magopt.magic_attributes'))) {
+            if (! $optionConfig || ! isset($optionConfig['scope']) || ($optionConfig['scope'] === 'avatar' && (int) ($item->TypeID3 ?? 0) !== 13)) {
                 continue;
             }
 
@@ -347,9 +346,9 @@ class InventoryService
                 'ID' => (int) $option->ID,
                 'MOptName128' => $option->MOptName128,
                 'MLevel' => (int) $option->MLevel,
-                'Desc' => sprintf(config('magopt.magic_attributes')[$option->MOptName128], $value),
+                'Desc' => sprintf($optionConfig['name'], $value),
                 'Value' => $value,
-                'Percent' => in_array($option->MOptName128, config('magopt.percent'), true) && ($option->MOptName128 === 'MATTR_NASRUN_UMDU' || ! ((int) ($item->TypeID2 ?? 0) === 1 && in_array((int) ($item->TypeID3 ?? 0), [7, 13, 14], true))) ? ($max === $min ? 0 : (((($param >> 32) & 0xFFFFFFFF) === 0 && in_array($option->MOptName128, ['MATTR_STR', 'MATTR_STR_SET', 'MATTR_INT', 'MATTR_INT_SET', 'MATTR_STR_AVATAR', 'MATTR_INT_AVATAR'], true)) ? (int) (($value - $min) / ($max - $min) * 100) : max(0, (int) ((((($param >> 32) & 0xFFFFFFFF) - $min) / ($max - $min)) * 100)))) : null,
+                'Percent' => ($optionConfig['percent'] ?? false) && ($option->MOptName128 === 'MATTR_NASRUN_UMDU' || ! ((int) ($item->TypeID2 ?? 0) === 1 && in_array((int) ($item->TypeID3 ?? 0), [7, 13, 14], true))) ? ($max === $min ? 0 : (((($param >> 32) & 0xFFFFFFFF) === 0 && in_array($option->MOptName128, ['MATTR_STR', 'MATTR_STR_SET', 'MATTR_INT', 'MATTR_INT_SET', 'MATTR_STR_AVATAR', 'MATTR_INT_AVATAR'], true)) ? (int) (($value - $min) / ($max - $min) * 100) : max(0, (int) ((((($param >> 32) & 0xFFFFFFFF) - $min) / ($max - $min)) * 100)))) : null,
             ]);
         }
 
@@ -358,14 +357,13 @@ class InventoryService
             $abilities = RefAbilityByItemOptLevel::getItemAbilities()[(int) ($item->RefItemID ?: ($item->ID ?? 0))] ?? [];
             $levels = array_filter(array_keys($abilities), static fn ($level) => $level <= (int) ($item->OptLevel ?? 0));
             $link = $levels ? $abilities[max($levels)] : null;
-            $attributes = config('magopt.magic_attributes');
-            $supported = config('magopt.supported');
 
             foreach (RefMagicOptByItemOptLevel::getOptionsByLink()[$link] ?? [] as $row) {
                 $option = RefMagicOpt::getMagicOptions()['ID'][(int) $row->RefMagicOptID] ?? null;
                 $name = $option->MOptName128 ?? null;
+                $optionConfig = $magicOptions[$name] ?? null;
 
-                if (! $option || ! in_array($name, $supported, true) || ! array_key_exists($name, $attributes)) {
+                if (! $option || ! $optionConfig || ! in_array($optionConfig['scope'] ?? null, ['equipment', 'both'], true)) {
                     continue;
                 }
 
@@ -375,7 +373,7 @@ class InventoryService
                     'ID' => (int) $option->ID,
                     'MOptName128' => $name,
                     'MLevel' => (int) $option->MLevel,
-                    'Desc' => sprintf($attributes[$name], $value),
+                    'Desc' => sprintf($optionConfig['name'], $value),
                     'Value' => $value,
                     'Percent' => null,
                     'TooltipType' => (int) $row->TooltipType,
@@ -389,13 +387,14 @@ class InventoryService
             $decMaxDur = $param >> 21;
             $class = intdiv((int) ($item->ItemClass ?? 0) - 1, 3) + 1;
             $stoneOptions = RefMagicOpt::getMagicOptions()['MOptName128'];
+            $decMaxDurName = $magicOptions['MATTR_DEC_MAXDUR']['name'] ?? null;
 
-            if ($decMaxDur > 0 && ! in_array((int) ($item->TypeID3 ?? 0), [5, 12], true) && isset(config('magopt.magic_attributes')['MATTR_DEC_MAXDUR'])) {
+            if ($decMaxDur > 0 && ! in_array((int) ($item->TypeID3 ?? 0), [5, 12], true) && $decMaxDurName !== null) {
                 $blueInfo->push((object) [
                     'ID' => 1,
                     'MOptName128' => 'MATTR_DEC_MAXDUR',
                     'MLevel' => 1,
-                    'Desc' => sprintf(config('magopt.magic_attributes')['MATTR_DEC_MAXDUR'], $decMaxDur),
+                    'Desc' => sprintf($decMaxDurName, $decMaxDur),
                     'Value' => $decMaxDur,
                     'Percent' => null,
                 ]);
@@ -405,13 +404,14 @@ class InventoryService
                 $count = ($param >> $shift) & 7;
                 $options = $stoneOptions[$name] ?? [];
                 $option = $options[$class] ?? ($options ? $options[array_key_last($options)] : null);
+                $optionName = $magicOptions[$name]['name'] ?? null;
 
-                if ($count > 0 && $count <= 6 && $option && isset(config('magopt.magic_attributes')[$name])) {
+                if ($count > 0 && $count <= 6 && $option && $optionName !== null) {
                     $blueInfo->push((object) [
                         'ID' => (int) $option->ID,
                         'MOptName128' => $name,
                         'MLevel' => (int) $option->MLevel,
-                        'Desc' => sprintf(config('magopt.magic_attributes')[$name], $count),
+                        'Desc' => sprintf($optionName, $count),
                         'Value' => $count,
                         'Percent' => null,
                     ]);
