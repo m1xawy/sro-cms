@@ -288,6 +288,6 @@
         });
     </script>
 
-    <script type="module" src="{{ asset('js/char-viewer.js') }}?v={{ filemtime(public_path('js/char-viewer.js')) }}"></script>
+    <script type="module" src="{{ asset('js/char-viewer.js') }}"></script>
 @endpush
 
