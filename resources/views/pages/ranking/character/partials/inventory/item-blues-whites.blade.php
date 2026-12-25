@@ -100,7 +100,7 @@
     <span style="color:#efdaa4;">{{ __('Attachment:') }} {{ $item->ChildItemCount == 1 ? 'Able to equip' : 'Unable to equip' }}</span><br />
 @endif
 
-@if((int) $item->TypeID3 !== 14 && (config('global.server.version') === 'vSRO' ? (in_array((int) $item->TypeID2, [1, 4], true) || (int) $item->TypeID3 !== 13) : in_array((int) $item->TypeID2, [1, 4], true) && ((int) $item->TypeID2 !== 1 || !in_array((int) $item->TypeID3, [1, 2, 3, 4, 5, 6, 9, 10, 11, 12], true))))
+@if((int) $item->TypeID1 === 3 && in_array((int) $item->TypeID2, [1, 4], true) && (int) $item->TypeID3 !== 14 && (int) $item->MaxMagicOptCount > 0 && (config('global.server.version') === 'vSRO' || (int) $item->TypeID2 !== 1 || !in_array((int) $item->TypeID3, [1, 2, 3, 4, 5, 6, 9, 10, 11, 12], true)))
     <span style="color:#efdaa4;">{{ __('Max. no. of magic options: :unit Unit', ['unit' => $item->MaxMagicOptCount]) }}</span><br />
 @endif
 
