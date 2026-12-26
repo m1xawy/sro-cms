@@ -34,6 +34,9 @@
                 <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-character" type="button" role="tab">{{ __('Character') }}</button>
             </li>
             <li class="nav-item" role="presentation">
+                <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-guild" type="button" role="tab">{{ __('Guild') }}</button>
+            </li>
+            <li class="nav-item" role="presentation">
                 <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-custom" type="button" role="tab">{{ __('Custom Ranking') }}</button>
             </li>
         </ul>
@@ -251,6 +254,27 @@
                                        data-rk="extra" data-key="{{ $key }}"
                                     {{ !empty($ranking['extra'][$key]) ? 'checked' : '' }}>
                                 <label class="form-check-label" for="char_extra_{{ $key }}">{{ $label }}</label>
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
+
+                {{-- ===================== GUILD ===================== --}}
+                <div class="tab-pane fade" id="tab-guild" role="tabpanel">
+
+                    <h5 class="fw-semibold mb-3">{{ __('Guild Ranking Extras') }}</h5>
+                    <p class="text-muted small mb-3">{{ __('Choose which extra sections to show on the guild ranking page.') }}</p>
+
+                    <div class="d-flex flex-column gap-2">
+                        @foreach([
+                            'guild_item_points' => __('Guild Item Points'),
+                        ] as $key => $label)
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox"
+                                       id="guild_extra_{{ $key }}"
+                                       data-rk="extra" data-key="{{ $key }}"
+                                    {{ !empty($ranking['extra'][$key]) ? 'checked' : '' }}>
+                                <label class="form-check-label" for="guild_extra_{{ $key }}">{{ $label }}</label>
                             </div>
                         @endforeach
                     </div>

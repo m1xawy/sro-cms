@@ -156,6 +156,7 @@ return [
         'character_global_history' => false,
         'character_pvp_kill' => false,
         'character_job_kill' => false,
+        'guild_item_points' => false,
     ],
     'uniques' => [
         'MOB_CH_TIGERWOMAN' => [

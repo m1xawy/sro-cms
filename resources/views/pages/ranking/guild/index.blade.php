@@ -27,10 +27,12 @@
                                         <h4 class="mb-0">{{ $data->LeaderName }}</h4>
                                         <p class="text-muted mb-0">{{ __('Leader') }}</p>
                                     </div>
-                                    <div class="col text-center">
-                                        <h4 class="mb-0">{{ $data->ItemPoint }}</h4>
-                                        <p class="text-muted mb-0">{{ __('Item Points') }}</p>
-                                    </div>
+                                    @if(config('ranking.extra.guild_item_points'))
+                                        <div class="col text-center">
+                                            <h4 class="mb-0">{{ $data->ItemPoint }}</h4>
+                                            <p class="text-muted mb-0">{{ __('Item Points') }}</p>
+                                        </div>
+                                    @endif
                                     <div class="col text-center">
                                         <h4 class="mb-0">{{ $data->Lvl }}</h4>
                                         <p class="text-muted mb-0">{{ __('Level') }}</p>

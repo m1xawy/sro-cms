@@ -182,6 +182,10 @@ class SettingController extends Controller
             config('ranking.job_menu', []),
             $ranking['job_menu'] ?? []
         );
+        $ranking['extra'] = array_replace_recursive(
+            config('ranking.extra', []),
+            $ranking['extra'] ?? []
+        );
 
         return view('admin.settings.ranking', ['ranking' => $ranking]);
     }
