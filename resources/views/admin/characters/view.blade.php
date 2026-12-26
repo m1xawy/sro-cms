@@ -208,7 +208,7 @@
                                     <th scope="row">Guild</th>
                                     <td>
                                         @if($data->GuildID)
-                                            <a href="{{ route('ranking.guild.view', ['name' => $data->guild->Name]) }}" class="text-decoration-none">{{ $data->guild->Name }}</a>
+                                            <a href="{{ route('admin.guilds.view', $data->GuildID) }}" class="text-decoration-none">{{ $data->guild->Name }}</a>
                                         @else
                                             {{ __('None') }}
                                         @endif

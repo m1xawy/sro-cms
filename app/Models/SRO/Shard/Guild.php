@@ -2,6 +2,7 @@
 
 namespace App\Models\SRO\Shard;
 
+use App\Services\InventoryService;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
@@ -97,8 +98,8 @@ class Guild extends Model
      */
     public function getAllianceAttribute()
     {
-        return Cache::remember("guild_info_alliance_{$this->ID}", config('global.cache.guild_info', 86400), function () {
-            return self::select('Name')
+        return Cache::remember("guild_info_alliance_v2_{$this->ID}", config('global.cache.guild_info', 86400), function () {
+            return self::select('ID', 'Name', 'Lvl', 'Alliance')
                 ->where('Alliance', function ($query) {
                     $query->select('Alliance')
                         ->from('_Guild')
@@ -106,6 +107,7 @@ class Guild extends Model
                         ->where('Alliance', '>', 0);
                 })
                 ->where('ID', '!=', $this->ID)
+                ->orderBy('Name')
                 ->get();
         });
     }
@@ -193,6 +195,16 @@ class Guild extends Model
         }
 
         return null;
+    }
+
+    /**
+     * Storage items belonging to the guild.
+     *
+     * @return object
+     */
+    public function getGuildStorageItemsAttribute()
+    {
+        return app(InventoryService::class)->getGuildStorageItems($this->ID, 210, 0);
     }
 
     /**

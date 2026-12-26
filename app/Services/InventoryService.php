@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\SRO\Shard\Chest;
+use App\Models\SRO\Shard\GuildChest;
 use App\Models\SRO\Shard\InvCOS;
 use App\Models\SRO\Shard\Inventory;
 use App\Models\SRO\Shard\InventoryForAvatar;
@@ -45,6 +46,15 @@ class InventoryService
     public function getStorageItems(int $UserJID, $max, $min): object
     {
         $inventory = Chest::getChest($UserJID, $max, $min);
+        return $this->convertItemList($inventory);
+    }
+
+    /**
+     * Get storage items for a guild within a slot range.
+     */
+    public function getGuildStorageItems(int $GuildID, $max, $min): object
+    {
+        $inventory = GuildChest::getGuildChest($GuildID, $max, $min);
         return $this->convertItemList($inventory);
     }
 

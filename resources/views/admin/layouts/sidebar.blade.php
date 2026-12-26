@@ -30,6 +30,12 @@
                 </a>
             </li>
             <li class="nav-item">
+                <a class="nav-link d-flex align-items-center gap-2 {{ request()->routeIs('admin.guilds.*') ? 'active' : '' }}" href="{{ route('admin.guilds.index') }}">
+                    <svg class="bi" aria-hidden="true"><use xlink:href="#people"/></svg>
+                    {{ __('Guilds') }}
+                </a>
+            </li>
+            <li class="nav-item">
                 <a class="nav-link d-flex align-items-center gap-2 {{ request()->routeIs('admin.news.index') ? 'active' : '' }}" href="{{ route('admin.news.index') }}">
                     <svg class="bi" aria-hidden="true"><use xlink:href="#file-earmark"/></svg>
                     {{ __('News') }}

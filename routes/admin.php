@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\CharacterController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\DownloadController;
+use App\Http\Controllers\Admin\GuildController;
 use App\Http\Controllers\Admin\LogController;
 use App\Http\Controllers\Admin\NewsController;
 use App\Http\Controllers\Admin\PagesController;
@@ -31,6 +32,9 @@ Route::middleware(['auth', 'admin'])->group(function () {
         Route::put('/characters/{char}', [CharacterController::class, 'update'])->name('characters.update');
         Route::put('/characters/{char}/unstuck', [CharacterController::class, 'unstuck'])->name('characters.unstuck');
         Route::post('/characters/{char}/add-item', [CharacterController::class, 'addItem'])->name('characters.add-item');
+
+        Route::get('/guilds', [GuildController::class, 'index'])->name('guilds.index');
+        Route::get('/guilds/{guild}/view', [GuildController::class, 'view'])->name('guilds.view');
 
         Route::get('/news', [NewsController::class, 'index'])->name('news.index');
         Route::get('/news/create', [NewsController::class, 'create'])->name('news.create');

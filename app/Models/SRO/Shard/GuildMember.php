@@ -86,6 +86,68 @@ class GuildMember extends Model
     }
 
     // ---------------------------------------------------------------------
+    // Accessors
+    // ---------------------------------------------------------------------
+
+    /**
+     * Human readable siege authority label from the ranking config.
+     *
+     * @return string|null
+     */
+    public function getAuthorityNameAttribute()
+    {
+        $authority = (int) $this->SiegeAuthority;
+
+        if ($authority <= 0) {
+            return null;
+        }
+
+        return config("ranking.guild_authority.{$authority}");
+    }
+
+    /**
+     * Human readable permission labels decoded from the Permission bitmask.
+     *
+     * @return array<int, string>
+     */
+    public function getPermissionNamesAttribute()
+    {
+        $permission = (int) $this->Permission;
+        $map = config('ranking.guild_permission', []);
+
+        if ($permission === -1) {
+            return [$map[-1] ?? 'All'];
+        }
+
+        if ($permission <= 0) {
+            return [$map[0] ?? 'None'];
+        }
+
+        $names = [];
+        $allBits = 0;
+
+        foreach ($map as $bit => $label) {
+            $bit = (int) $bit;
+
+            if ($bit <= 0) {
+                continue;
+            }
+
+            $allBits |= $bit;
+
+            if (($permission & $bit) === $bit) {
+                $names[] = $label;
+            }
+        }
+
+        if ($allBits > 0 && ($permission & $allBits) === $allBits) {
+            return [$map[-1] ?? 'All'];
+        }
+
+        return $names ?: [$map[0] ?? 'None'];
+    }
+
+    // ---------------------------------------------------------------------
     // Static read
     // ---------------------------------------------------------------------
 

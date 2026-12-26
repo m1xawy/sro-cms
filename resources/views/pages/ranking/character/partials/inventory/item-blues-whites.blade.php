@@ -179,7 +179,7 @@
     @endif
 @endif
 
-@if(auth()->user()?->role?->is_admin && request()->routeIs('admin.characters.*'))
+@if(auth()->user()?->role?->is_admin && request()->routeIs('admin.characters.*', 'admin.guilds.*'))
     <br/><br/><span style="color:#efdaa4;">{{ __('GM info:') }}</span><br/>
     <span style="color:#ff2f51;">{{ __('ItemID:') }} {{ $item->ID64 }}</span><br/>
     <span style="color:#ff2f51;">{{ __('RefItemID:') }} {{ $item->RefItemID }}</span><br/>

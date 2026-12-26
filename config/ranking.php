@@ -387,6 +387,7 @@ return [
     ],
     'guild_permission' => [
         -1 => 'All',
+        0 => 'None',
         1 => 'Join',
         2 => 'Withdraw',
         4 => 'Union',
