@@ -20,7 +20,7 @@ class SettingController extends Controller
     private const SCALAR_KEYS = [
         'site_name', 'site_desc', 'site_url', 'site_favicon', 'site_logo',
         'site_background', 'max_player', 'fake_player', 'max_level',
-        'dark_mode', 'default_locale', 'theme', 'timezone',
+        'flood_limit', 'dark_mode', 'default_locale', 'theme', 'timezone',
         'account_verify', 'disable_register', 'register_confirm',
         'duplicate_email', 'agree_terms',
     ];
@@ -378,6 +378,13 @@ class SettingController extends Controller
         // Remaining fields are either scalars or a single JSON blob.
         foreach ($input as $key => $value) {
             if (in_array($key, self::SCALAR_KEYS, true)) {
+                if ($key === 'flood_limit') {
+                    $limit = is_numeric($value) ? (int) $value : 0;
+                    $toSave[$key] = $limit > 0 ? (string) min($limit, 300) : 0;
+
+                    continue;
+                }
+
                 $toSave[$key] = is_array($value) ? json_encode($value) : $value;
 
                 continue;

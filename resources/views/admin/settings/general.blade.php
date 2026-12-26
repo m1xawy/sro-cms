@@ -175,6 +175,11 @@
                         </select>
                     </div>
                     <div class="mb-3">
+                        <label class="form-label" for="flood_limit">{{ __('Flood Protection') }}</label>
+                        <input type="number" class="form-control" name="flood_limit" id="flood_limit" min="0" max="300" value="{{ $settings['flood_limit'] ?? 0 }}" placeholder="0">
+                        <div class="form-text">{{ __('Maximum requests from the same IP in a 5-second window. Example: 10 = at most 10 requests per 5 seconds. 0 = disabled.') }}</div>
+                    </div>
+                    <div class="mb-3">
                         <label class="form-label d-block">{{ __('Disable Register') }}</label>
                         <div class="form-check">
                             <input type="hidden" name="disable_register" value="0">

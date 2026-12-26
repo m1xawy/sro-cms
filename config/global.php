@@ -12,6 +12,7 @@ return [
     'locale' => 'en',
     'theme' => 'default',
     'timezone' => 'Africa/Cairo',
+    'flood_limit' => 0,
     'max_level' => 140,
     'max_player' => 3500,
     'fake_player' => 0,

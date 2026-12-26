@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\AdminMiddleware;
 use App\Http\Middleware\DeviceIdentity;
+use App\Http\Middleware\FloodProtection;
 use App\Http\Middleware\LocaleMiddleware;
 use App\Http\Middleware\NoCache;
 use App\Http\Middleware\SecurityHeaders;
@@ -38,6 +39,7 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
         $middleware->append(SecurityHeaders::class);
         $middleware->append(SessionSecurity::class);
+        $middleware->append(FloodProtection::class);
         $middleware->validateCsrfTokens(except: [
             'callback/*',
             'webhook/*',
