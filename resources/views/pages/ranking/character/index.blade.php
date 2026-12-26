@@ -14,7 +14,9 @@
 
                     <div class="d-inline-block align-middle">
                         <h3 class="m-0">{{ $data->CharName16 }}</h3>
-                        <p class="m-0">{{ __('Item Points:') }} <span>{{ $data->ItemPoint }}</span></p>
+                        @if(config('ranking.extra.character_item_points'))
+                            <p class="m-0">{{ __('Item Points:') }} <span>{{ $data->ItemPoint }}</span></p>
+                        @endif
 
                         @if(config('ranking.extra.character_build', false))
                             <ul class="list-unstyled d-flex mb-0">

@@ -162,6 +162,35 @@ class LogInstanceWorldInfo extends Model
     }
 
     /**
+     * Total unique points earned by a character, cached per character.
+     *
+     * @param  int  $charID
+     * @return int
+     */
+    public static function getCharUniquePoint($charID)
+    {
+        return Cache::remember("char_unique_points_{$charID}", config('global.cache.character_info', 86400), function () use ($charID) {
+            $uniques = collect(config('ranking.uniques'));
+
+            if ($uniques->isEmpty()) {
+                return 0;
+            }
+
+            $points = self::query()
+                ->where('_LogInstanceWorldInfo.CharID', $charID)
+                ->where('_LogInstanceWorldInfo.ValueCodeName128', 'KILL_UNIQUE_MONSTER')
+                ->whereIn('_LogInstanceWorldInfo.Value', $uniques->keys()->all())
+                ->selectRaw(
+                    'SUM(CASE '.$uniques->map(fn ($unique, $code) => 'WHEN _LogInstanceWorldInfo.Value = ? THEN ?')->implode(' ').' ELSE 0 END) AS Points',
+                    $uniques->flatMap(fn ($unique, $code) => [$code, $unique['points']])->all()
+                )
+                ->value('Points');
+
+            return (int) ($points ?? 0);
+        });
+    }
+
+    /**
      * Unique kills and points for a character.
      *
      * @param  int  $charID

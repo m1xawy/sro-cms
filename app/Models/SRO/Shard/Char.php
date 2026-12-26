@@ -292,6 +292,31 @@ class Char extends Model
     }
 
     /**
+     * Honor points earned in the training camp, cached per character.
+     *
+     * @return int
+     */
+    public function getHonorPointAttribute()
+    {
+        return cache()->remember("char_honor_points_{$this->CharID}", config('global.cache.character_info', 86400), function () {
+            return (int) (DB::connection($this->getConnectionName())
+                ->table(DB::raw('_TrainingCampMember AS tcm WITH (NOLOCK)'))
+                ->where('tcm.CharID', $this->CharID)
+                ->value('tcm.HonorPoint') ?? 0);
+        });
+    }
+
+    /**
+     * Unique kill points earned by the character, cached per character.
+     *
+     * @return int
+     */
+    public function getUniquePointAttribute()
+    {
+        return LogInstanceWorldInfo::getCharUniquePoint($this->CharID);
+    }
+
+    /**
      * iSRO job type and level for the character, cached per character.
      *
      * @return object|null

@@ -43,10 +43,24 @@
             <td>{{ __('Level:') }}</td>
             <td>{{ $data->CurLevel }} / {{ config('global.max_level', 140) }}</td>
         </tr>
-        <tr>
-            <td>{{ __('Item Points:') }}</td>
-            <td>{{ $data->ItemPoint }}</td>
-        </tr>
+        @if(config('ranking.extra.character_item_points'))
+            <tr>
+                <td>{{ __('Item Points:') }}</td>
+                <td>{{ $data->ItemPoint }}</td>
+            </tr>
+        @endif
+        @if(config('ranking.extra.character_honor_points'))
+            <tr>
+                <td>{{ __('Honor Points:') }}</td>
+                <td>{{ $data->HonorPoint }}</td>
+            </tr>
+        @endif
+        @if(config('ranking.extra.character_unique_points'))
+            <tr>
+                <td>{{ __('Unique Points:') }}</td>
+                <td>{{ $data->UniquePoint }}</td>
+            </tr>
+        @endif
         @if(config('ranking.extra.character_pvp_kd'))
             <tr>
                 <td>{{ __('Pvp K/D:') }}</td>
