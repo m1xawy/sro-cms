@@ -44,7 +44,7 @@ class DashboardController extends Controller
             'totalSilk' => config('global.server.version') === 'vSRO' ? SkSilk::sumSkSilk() : AphChangedSilk::sumChangedSilk(),
             'systemInfo' => $systemInfo,
             'jobStats' => $jobStats,
-            'raceStats' => Char::getRaceStats(),
+            'raceGenderStats' => Char::getRaceGenderStats(),
         ]);
     }
 

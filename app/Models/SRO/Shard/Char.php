@@ -728,18 +728,31 @@ class Char extends Model
      *
      * @return array<string, array{count: int, percentage: float}>
      */
-    public static function getRaceStats(): array
+    public static function getRaceGenderStats(): array
     {
-        return Cache::remember('char_race_stats', 600, function () {
+        return Cache::remember('char_race_gender_stats', 600, function () {
             $counts = self::query()
                 ->where('deleted', 0)
                 ->where('CharID', '>', 0)
-                ->selectRaw('SUM(CASE WHEN RefObjID > 2000 THEN 1 ELSE 0 END) AS europe, SUM(CASE WHEN RefObjID <= 2000 THEN 1 ELSE 0 END) AS chinese')
+                ->selectRaw("
+                    SUM(CASE WHEN RefObjID > 2000 THEN 1 ELSE 0 END) AS europe,
+                    SUM(CASE WHEN RefObjID <= 2000 THEN 1 ELSE 0 END) AS chinese,
+                    SUM(CASE WHEN RefObjID BETWEEN 1907 AND 1919
+                        OR RefObjID BETWEEN 14717 AND 14729
+                        OR RefObjID BETWEEN 14875 AND 14887 THEN 1 ELSE 0 END) AS male,
+                    SUM(CASE WHEN RefObjID BETWEEN 1920 AND 1932
+                        OR RefObjID BETWEEN 14730 AND 14742
+                        OR RefObjID BETWEEN 14888 AND 14900 THEN 1 ELSE 0 END) AS female
+                ")
                 ->first();
 
             $europe = (int) ($counts->europe ?? 0);
             $chinese = (int) ($counts->chinese ?? 0);
+            $male = (int) ($counts->male ?? 0);
+            $female = (int) ($counts->female ?? 0);
+
             $total = $europe + $chinese;
+            $genderTotal = $male + $female;
 
             return [
                 'chinese' => [
@@ -749,6 +762,14 @@ class Char extends Model
                 'europe' => [
                     'count' => $europe,
                     'percentage' => $total > 0 ? round($europe / $total * 100, 2) : 0.0,
+                ],
+                'male' => [
+                    'count' => $male,
+                    'percentage' => $genderTotal > 0 ? round($male / $genderTotal * 100, 2) : 0.0,
+                ],
+                'female' => [
+                    'count' => $female,
+                    'percentage' => $genderTotal > 0 ? round($female / $genderTotal * 100, 2) : 0.0,
                 ],
             ];
         });

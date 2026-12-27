@@ -134,15 +134,18 @@
             <div class="col-lg-6">
                 <div class="card h-100">
                     <div class="card-body">
-                        <p class="mb-3">Race Statistics</p>
-                        @foreach(['chinese' => 'Chinese', 'europe' => 'Europe'] as $race => $label)
+                        <p class="mb-3">Race &amp; Gender Statistics</p>
+                        @foreach(['chinese' => 'Chinese', 'europe' => 'Europe', 'male' => 'Male', 'female' => 'Female'] as $race => $label)
+                            @if($race === 'male')
+                                <hr class="my-3">
+                            @endif
                             <div class="mb-3">
                                 <div class="d-flex justify-content-between mb-1">
                                     <span>{{ $label }}</span>
-                                    <span>{{ $raceStats[$race]['count'] }} ({{ $raceStats[$race]['percentage'] }}%)</span>
+                                    <span>{{ $raceGenderStats[$race]['count'] }} ({{ $raceGenderStats[$race]['percentage'] }}%)</span>
                                 </div>
-                                <div class="progress" role="progressbar" aria-label="{{ $label }}" aria-valuenow="{{ $raceStats[$race]['percentage'] }}" aria-valuemin="0" aria-valuemax="100">
-                                    <div class="progress-bar" style="width: {{ $raceStats[$race]['percentage'] }}%"></div>
+                                <div class="progress" role="progressbar" aria-label="{{ $label }}" aria-valuenow="{{ $raceGenderStats[$race]['percentage'] }}" aria-valuemin="0" aria-valuemax="100">
+                                    <div class="progress-bar" style="width: {{ $raceGenderStats[$race]['percentage'] }}%"></div>
                                 </div>
                             </div>
                         @endforeach
