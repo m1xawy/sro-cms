@@ -2,8 +2,8 @@
 
 namespace App\Providers;
 
-use App\Notifications\Channels\WhatsAppChannel;
 use App\Services\TextDataService;
+use App\Services\WhatsAppService;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
@@ -27,6 +27,6 @@ class AppServiceProvider extends ServiceProvider
             URL::forceScheme('https');
         }
 
-        Notification::extend('whatsapp', fn ($app) => $app->make(WhatsAppChannel::class));
+        Notification::extend('whatsapp', fn ($app) => $app->make(WhatsAppService::class));
     }
 }

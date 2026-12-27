@@ -291,7 +291,7 @@
                     <div class="mb-3">
                         <label class="form-label">{{ __('Site Key') }}</label>
                         <input type="text" class="form-control" id="captcha_sitekey"
-                               value="{{ $captcha['sitekey'] ?? '' }}" placeholder="NOCAPTCHA_SITEKEY">
+                               value="{{ $captcha['sitekey'] ?? '' }}" placeholder="RECAPTCHA_SITEKEY">
                         <div class="form-text">
                             {{ __('The public key used in the frontend widget.') }}
                             <a href="https://www.google.com/recaptcha/admin" target="_blank">{{ __('Get keys from Google') }} &nearr;</a>
@@ -300,7 +300,7 @@
                     <div class="mb-3">
                         <label class="form-label">{{ __('Secret Key') }}</label>
                         <input type="text" class="form-control" id="captcha_secret"
-                               value="{{ $captcha['secret'] ?? '' }}" placeholder="NOCAPTCHA_SECRET">
+                               value="{{ $captcha['secret'] ?? '' }}" placeholder="RECAPTCHA_SECRET">
                         <div class="form-text">{{ __('The private key used for server-side verification. Keep this secret.') }}</div>
                     </div>
                     <div class="mb-3">

@@ -1,10 +1,10 @@
 <?php
 
 return [
-    'enabled' => env('NOCAPTCHA_ENABLE', false),
-    'secret' => env('NOCAPTCHA_SECRET'),
-    'sitekey' => env('NOCAPTCHA_SITEKEY'),
+    'enabled' => (bool) env('RECAPTCHA_ENABLED', false),
+    'sitekey' => env('RECAPTCHA_SITEKEY'),
+    'secret' => env('RECAPTCHA_SECRET'),
     'options' => [
-        'timeout' => 30,
+        'timeout' => (int) env('RECAPTCHA_TIMEOUT', 30),
     ],
 ];

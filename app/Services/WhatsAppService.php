@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\User;
+use Illuminate\Notifications\Notification;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\URL;
@@ -31,6 +32,20 @@ class WhatsAppService
     }
 
     /**
+     * Send a notification through the custom "whatsapp" notification channel.
+     */
+    public function send(object $notifiable, Notification $notification): void
+    {
+        $message = $notification->toWhatsApp($notifiable);
+
+        if (! is_array($message) || empty($message['to']) || empty($message['body'])) {
+            return;
+        }
+
+        $this->sendText($message['to'], $message['body']);
+    }
+
+    /**
      * Send a plain text WhatsApp message. Number in E.164 form, e.g. 201028625484.
      */
     public function sendText(string $to, string $message): bool
@@ -41,7 +56,7 @@ class WhatsAppService
             return false;
         }
 
-        return $this->send($to, ['Body' => $message]);
+        return $this->sendRequest($to, ['Body' => $message]);
     }
 
     /**
@@ -57,7 +72,7 @@ class WhatsAppService
             return false;
         }
 
-        return $this->send($to, [
+        return $this->sendRequest($to, [
             'ContentSid' => $contentSid,
             'ContentVariables' => json_encode($variables),
         ]);
@@ -87,7 +102,7 @@ class WhatsAppService
         ]));
     }
 
-    private function send(string $to, array $fields): bool
+    private function sendRequest(string $to, array $fields): bool
     {
         $response = Http::withBasicAuth($this->sid, $this->token)
             ->asForm()
