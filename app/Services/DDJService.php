@@ -22,25 +22,13 @@ class DDJService
     /** Root of the icon folder (public/SRO/Media/icon). */
     protected string $iconPath;
 
-    /** Root of the client media folder (public/SRO or public/sro). */
-    protected string $sroPath;
-
     public function __construct()
     {
-        $this->sroPath = $this->resolveSroPath();
-        $this->iconPath = $this->sroPath.'/Media/icon';
+        $this->iconPath = $this->sroPath().'/Media/icon';
     }
 
-    private function resolveSroPath(): string
+    private function sroPath(): string
     {
-        foreach (['SRO', 'sro', 'Sro'] as $directory) {
-            $path = public_path($directory);
-
-            if (is_dir($path)) {
-                return $path;
-            }
-        }
-
         foreach (@scandir(public_path()) ?: [] as $entry) {
             if (strcasecmp($entry, 'SRO') === 0 && is_dir(public_path($entry))) {
                 return public_path($entry);
@@ -76,9 +64,11 @@ class DDJService
         }
 
         $ddj = $this->iconPath.'/'.$relative.'.ddj';
+
         if (! is_file($ddj)) {
-            $ddj = $this->sroPath.'/Media/'.$relative.'.ddj';
+            $ddj = dirname($this->iconPath).'/'.$relative.'.ddj';
         }
+
         if (! is_file($ddj)) {
             $ddj = $this->iconPath.'/icon_default.ddj';
         }

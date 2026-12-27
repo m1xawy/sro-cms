@@ -93,6 +93,12 @@
                 {{-- ===================== BATTLE PASS ===================== --}}
                 <div class="tab-pane fade" id="tab-battlepass" role="tabpanel">
 
+                    <div class="alert alert-warning">
+                        <strong>{{ __('Battle Pass Database Setup:') }}</strong>
+                        {{ __('Run this command once to create the WEB_BattlePass table:') }}
+                        <code>php artisan db:seed --class=BattlePassSeeder</code>
+                    </div>
+
                     <div class="alert alert-info">
                         <strong>{{ __('Battle Pass URL:') }}</strong>
                         <code>{{ route('in-game.battlepass') }}</code>

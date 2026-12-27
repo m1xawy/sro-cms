@@ -59,6 +59,11 @@ class LogChatMessage extends Model
     // Static read
     // ---------------------------------------------------------------------
 
+    private static function tableExists(): bool
+    {
+        return DB::connection('log')->getSchemaBuilder()->hasTable('dbo._LogChatMessage');
+    }
+
     /**
      * Latest global chat messages, optionally limited to a single character.
      *
@@ -68,6 +73,10 @@ class LogChatMessage extends Model
     public static function getGlobalChat($CharName = null, $limit = 25)
     {
         $data = Cache::remember('global_chat_'.($CharName ?? 'all').'_'.($limit ?? 'all'), config('global.cache.globals_history', 600), function () use ($limit, $CharName) {
+            if (! self::tableExists()) {
+                return collect();
+            }
+
             return self::select([
                 '_Char.CharID',
                 '_Char.RefObjID',

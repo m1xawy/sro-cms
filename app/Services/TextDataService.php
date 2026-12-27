@@ -20,8 +20,6 @@ class TextDataService
 {
     private const CACHE_KEY = 'sro_textdata_index';
 
-    private const CACHE_VERSION = 'v2';
-
     protected string $textDataPath;
 
     /** @var array<string, string>|null */
@@ -38,68 +36,18 @@ class TextDataService
 
     public function __construct(?string $textDataPath = null)
     {
-        $this->textDataPath = $textDataPath
-            ?? self::resolveDirectory(public_path('SRO/Media/server_dep/silkroad/textdata'))
-            ?? public_path('SRO/Media/server_dep/silkroad/textdata');
+        $this->textDataPath = $textDataPath ?? $this->sroPath().'/Media/server_dep/silkroad/textdata';
     }
 
-    /**
-     * Resolve a directory path case-insensitively (public/SRO vs public/sro).
-     */
-    private static function resolveDirectory(string $path): ?string
+    private function sroPath(): string
     {
-        if (is_dir($path)) {
-            return $path;
+        foreach (@scandir(public_path()) ?: [] as $entry) {
+            if (strcasecmp($entry, 'SRO') === 0 && is_dir(public_path($entry))) {
+                return public_path($entry);
+            }
         }
 
-        $normalized = str_replace('\\', '/', rtrim($path, '/\\'));
-        $prefix = '';
-
-        if (str_starts_with($normalized, '/')) {
-            $prefix = '/';
-            $normalized = ltrim($normalized, '/');
-        } elseif (preg_match('/^[A-Za-z]:/', $normalized, $match)) {
-            $prefix = $match[0].'/';
-            $normalized = ltrim(substr($normalized, 2), '/');
-        }
-
-        $current = str_starts_with($path, '/') || $prefix !== '' ? rtrim($prefix, '/') : '.';
-
-        foreach (explode('/', $normalized) as $segment) {
-            if ($segment === '' || $segment === '.') {
-                continue;
-            }
-
-            if ($segment === '..') {
-                $current = dirname($current);
-                continue;
-            }
-
-            $candidate = rtrim($current, '/').'/'.$segment;
-
-            if (file_exists($candidate)) {
-                $current = $candidate;
-                continue;
-            }
-
-            $found = null;
-            $parent = is_dir($current) ? $current : dirname($current);
-
-            foreach (@scandir($parent) ?: [] as $entry) {
-                if ($entry !== '.' && $entry !== '..' && strcasecmp($entry, $segment) === 0) {
-                    $found = rtrim($parent, '/').'/'.$entry;
-                    break;
-                }
-            }
-
-            if ($found === null) {
-                return null;
-            }
-
-            $current = $found;
-        }
-
-        return is_dir($current) ? $current : null;
+        return public_path('SRO');
     }
 
     /**
@@ -141,9 +89,9 @@ class TextDataService
             return $this->magicOptions;
         }
 
-        $files = $this->magicOptionFiles();
+        $files = $this->matchingFiles('/^magicoption(?:_\d+)?\.txt$/i');
 
-        return $this->magicOptions = $this->rememberTable('sro_magic_options', $files, function () use ($files) {
+        return $this->magicOptions = $this->remember('sro_magic_options', $files, function () use ($files) {
             $options = [];
 
             foreach ($files as $file) {
@@ -193,10 +141,9 @@ class TextDataService
             return $this->itemAbilities;
         }
 
-        $file = $this->findFile('refabilitybyitemoptleveldata.txt');
-        $files = $file ? [$file] : [];
+        $files = $this->matchingFiles('/^refabilitybyitemoptleveldata\.txt$/i');
 
-        return $this->itemAbilities = $this->rememberTable('sro_item_abilities', $files, function () use ($files) {
+        return $this->itemAbilities = $this->remember('sro_item_abilities', $files, function () use ($files) {
             $abilities = [];
 
             foreach ($files as $file) {
@@ -231,10 +178,9 @@ class TextDataService
             return $this->optionsByLink;
         }
 
-        $file = $this->findFile('refmagicoptbyitemoptleveldata.txt');
-        $files = $file ? [$file] : [];
+        $files = $this->matchingFiles('/^refmagicoptbyitemoptleveldata\.txt$/i');
 
-        return $this->optionsByLink = $this->rememberTable('sro_magic_options_by_link', $files, function () use ($files) {
+        return $this->optionsByLink = $this->remember('sro_magic_options_by_link', $files, function () use ($files) {
             $options = [];
 
             foreach ($files as $file) {
@@ -276,30 +222,19 @@ class TextDataService
             return $this->texts;
         }
 
-        $files = $this->files();
+        $files = $this->matchingFiles('/^textdata_.+\.txt$/i');
 
         if (empty($files)) {
             return $this->texts = [];
         }
 
-        $fingerprint = $this->fingerprint($files);
-
-        $cached = Cache::get(self::CACHE_KEY);
-
-        if (is_array($cached) && ($cached['fingerprint'] ?? null) === $fingerprint) {
-            return $this->texts = $cached['texts'];
-        }
-
-        $texts = $this->parse($files);
-        Cache::forever(self::CACHE_KEY, ['fingerprint' => $fingerprint, 'texts' => $texts]);
-
-        return $this->texts = $texts;
+        return $this->texts = $this->remember(self::CACHE_KEY, $files, fn () => $this->parse($files));
     }
 
     /**
      * @return array<int, string>
      */
-    private function files(): array
+    private function matchingFiles(string $pattern): array
     {
         if (! is_dir($this->textDataPath)) {
             return [];
@@ -308,7 +243,7 @@ class TextDataService
         $files = [];
 
         foreach (scandir($this->textDataPath) ?: [] as $name) {
-            if (preg_match('/^textdata_.+\.txt$/i', $name)) {
+            if (preg_match($pattern, $name)) {
                 $files[] = $this->textDataPath.'/'.$name;
             }
         }
@@ -321,7 +256,7 @@ class TextDataService
     /**
      * @param  array<int, string>  $files
      */
-    private function rememberTable(string $cacheKey, array $files, callable $parser): array
+    private function remember(string $cacheKey, array $files, callable $parser): array
     {
         $fingerprint = $this->fingerprint($files);
         $cached = Cache::get($cacheKey);
@@ -341,53 +276,10 @@ class TextDataService
      */
     private function fingerprint(array $files): string
     {
-        return self::CACHE_VERSION.':'.md5(implode('|', array_map(
+        return md5(implode('|', array_map(
             static fn (string $file) => basename($file).':'.@filemtime($file).':'.@filesize($file),
             $files,
         )));
-    }
-
-    /**
-     * @return array<int, string>
-     */
-    private function magicOptionFiles(): array
-    {
-        if (! is_dir($this->textDataPath)) {
-            return [];
-        }
-
-        $files = [];
-
-        foreach (scandir($this->textDataPath) ?: [] as $name) {
-            if (preg_match('/^magicoption(?:_\d+)?\.txt$/i', $name)) {
-                $files[] = $this->textDataPath.'/'.$name;
-            }
-        }
-
-        sort($files);
-
-        return $files;
-    }
-
-    private function findFile(string $name): ?string
-    {
-        $path = $this->textDataPath.'/'.$name;
-
-        if (is_file($path)) {
-            return $path;
-        }
-
-        if (! is_dir($this->textDataPath)) {
-            return null;
-        }
-
-        foreach (scandir($this->textDataPath) ?: [] as $file) {
-            if (strcasecmp($file, $name) === 0) {
-                return $this->textDataPath.'/'.$file;
-            }
-        }
-
-        return null;
     }
 
     /**

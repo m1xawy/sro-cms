@@ -59,6 +59,11 @@ class LogInstanceWorldInfo extends Model
     // Static read
     // ---------------------------------------------------------------------
 
+    private static function tableExists(): bool
+    {
+        return DB::connection('log')->getSchemaBuilder()->hasTable('dbo._LogInstanceWorldInfo');
+    }
+
     /**
      * Unique kill ranking, optionally limited to the current month.
      *
@@ -68,6 +73,10 @@ class LogInstanceWorldInfo extends Model
     public static function getUniqueRanking(bool $monthly = false, $limit = 25)
     {
         return Cache::remember('unique_ranking_'.($monthly ? 'monthly' : 'all').'_'.($limit ?? 'all'), config('global.cache.ranking_unique', 600), function () use ($monthly, $limit) {
+            if (! self::tableExists()) {
+                return collect();
+            }
+
             return self::select(
                 '_Char.CharName16',
                 '_Char.RefObjID',
@@ -106,6 +115,10 @@ class LogInstanceWorldInfo extends Model
     public static function getUniqueKill($charID = null, $limit = 25)
     {
         return Cache::remember('unique_history_'.($charID ?? 'all').'_'.($limit ?? 'all'), config('global.cache.unique_history', 600), function () use ($charID, $limit) {
+            if (! self::tableExists()) {
+                return collect();
+            }
+
             return self::select([
                 '_LogInstanceWorldInfo.CharID',
                 '_Char.CharName16',
@@ -137,6 +150,10 @@ class LogInstanceWorldInfo extends Model
     public static function getAdvancedUniqueKill($limit = 5)
     {
         return Cache::remember('uniques_advanced_top_'.($limit ?? 'all'), config('global.cache.unique_history', 600), function () use ($limit) {
+            if (! self::tableExists()) {
+                return collect();
+            }
+
             return collect(config('ranking.uniques'))->map(function ($unique, $value) use ($limit) {
                 return self::select([
                     '_LogInstanceWorldInfo.CharID',
@@ -170,6 +187,10 @@ class LogInstanceWorldInfo extends Model
     public static function getCharUniquePoint($charID)
     {
         return Cache::remember("char_unique_points_{$charID}", config('global.cache.character_info', 86400), function () use ($charID) {
+            if (! self::tableExists()) {
+                return 0;
+            }
+
             $uniques = collect(config('ranking.uniques'));
 
             if ($uniques->isEmpty()) {
@@ -198,6 +219,10 @@ class LogInstanceWorldInfo extends Model
     public static function getCharAdvancedUniqueKill($charID)
     {
         return Cache::remember('char_'.$charID.'_advanced_unique_kill', config('global.cache.unique_history', 600), function () use ($charID) {
+            if (! self::tableExists()) {
+                return collect();
+            }
+
             return self::select('_LogInstanceWorldInfo.Value')
                 ->selectRaw('COUNT(*) AS Kills')
                 ->selectRaw(

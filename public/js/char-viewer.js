@@ -697,9 +697,9 @@ export async function loadCharacter({
  * Character data is fetched from the URL in the canvas's data-api-url attribute:
  *   data      character row, with CharModel (base .bsr), RefObjID and inventory fields
  *   inventory equipment and avatar item rows (Slot, AssocFileObj128, CodeName128, OptLevel, TypeID4)
- * The client folder defaults to /SRO and covers every asset folder: <clientUrl>/Data (meshes,
- * textures), <clientUrl>/Particles (system/*.efp, textures/*.ddj) and <clientUrl>/Media/resinfo
- * (the item effect tables).
+ * The client folder defaults to /SRO (falling back to /sro) and covers every asset folder:
+ * <clientUrl>/Data (meshes, textures), <clientUrl>/Particles (system/*.efp, textures/*.ddj)
+ * and <clientUrl>/Media/resinfo (the item effect tables).
  * Paths are the database values (AssocFileObj128). They are tried as given, then under
  * res\ and prim\mesh\, and may use backslashes. Slots 0-7 of `equipment` are used (head, chest,
  * shoulder, hands, legs, foot, weapon, shield); anything else is ignored. Avatar items take the
@@ -707,7 +707,7 @@ export async function loadCharacter({
  *
  * Attributes on the canvas:
  *   data-api-url       API endpoint returning the character viewer data (required)
- *   data-client-url    root of the extracted client folders (default "/SRO")
+ *   data-client-url    root of the extracted client folders (default: detected "/SRO" or "/sro")
  *   data-stance        "auto" (default), "idle" or "battle": which animation of the weapon group to play
  *   data-animate       "false" to skip animation and show the bind pose
  *   data-effects       "false" to turn all weapon effects off
@@ -737,6 +737,27 @@ const SHIELD_SLOT = 7;
 // The client's item resinfo tables (glow table, glow type, +N effect, rare layers), fetched once
 // per URL and shared by every canvas. A failure is not fatal: the items simply get no glow or
 // particle effect, and the +N layer falls back to SROEffect's kind/degree table.
+async function resolveClientUrl(canvas) {
+    const configured = canvas.dataset.clientUrl;
+
+    if (configured) {
+        return String(configured).replace(/\/+$/, '');
+    }
+
+    for (const candidate of ['/SRO', '/sro']) {
+        try {
+            const response = await fetch(`${candidate}/Media/resinfo/itemtypenumber.txt`, { method: 'HEAD' });
+            if (response.ok) {
+                return candidate;
+            }
+        } catch (error) {
+            // Try the other folder casing.
+        }
+    }
+
+    return '/SRO';
+}
+
 const RESINFO_CACHE = new Map();
 function loadResinfoTables(url) {
     if (!RESINFO_CACHE.has(url)) {
@@ -915,7 +936,7 @@ async function mountViewer(canvas) {
         }
 
         // One client root for every folder: Data, Particles and Media/resinfo.
-        const clientUrl = String(canvas.dataset.clientUrl ?? '/SRO').replace(/\/+$/, '');
+        const clientUrl = await resolveClientUrl(canvas);
         const assetsUrl = `${clientUrl}/Data`;
         const particlesUrl = `${clientUrl}/Particles`;
         const resinfoUrl = `${clientUrl}/Media/resinfo`;

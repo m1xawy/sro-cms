@@ -23,11 +23,11 @@ class DatabaseSeeder extends Seeder
         if (config('global.server.version') === 'vSRO') {
             $this->call(LogInstanceWorldInfo::class);
             $this->call(LogChatMessage::class);
-            $this->call(ItemNameSeeder::class);
+            //$this->call(ItemNameSeeder::class);
         }
 
-        $this->call(SettingSeeder::class);
-        $this->call(BattlePassSeeder::class);
+        //$this->call(SettingSeeder::class);
+        //$this->call(BattlePassSeeder::class);
 
         //$this->call(MagOptSeeder::class);
         //$this->call(ReferralSeeder::class);
