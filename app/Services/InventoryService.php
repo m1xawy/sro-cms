@@ -361,29 +361,31 @@ class InventoryService
             ]);
         }
 
+        // Devil's Spirit options are stored per item opt level.
         if ((int) ($item->TypeID2 ?? 0) === 1 && (int) ($item->TypeID3 ?? 0) === 14) {
-            // Devil's Spirit options are stored per item opt level.
             $abilities = $textData->getItemAbilities()[(int) ($item->RefItemID ?: ($item->ID ?? 0))] ?? [];
-            $levels = array_filter(array_keys($abilities), static fn ($level) => $level <= (int) ($item->OptLevel ?? 0));
-            $link = $levels ? $abilities[max($levels)] : null;
 
-            foreach ($textData->getOptionsByLink()[$link] ?? [] as $row) {
+            // vSRO item IDs 24405-24414 are stored as 24385-24394 in the iSRO textdata files.
+            if (! $abilities && config('global.server.version') === 'vSRO' && (int) ($item->RefItemID ?: ($item->ID ?? 0)) >= 24405 && (int) ($item->RefItemID ?: ($item->ID ?? 0)) <= 24414) {
+                $abilities = $textData->getItemAbilities()[(int) ($item->RefItemID ?: ($item->ID ?? 0)) - 20] ?? [];
+            }
+
+            $abilities = array_filter($abilities, static fn ($level) => $level <= (int) ($item->OptLevel ?? 0), ARRAY_FILTER_USE_KEY);
+
+            foreach ($abilities ? ($textData->getOptionsByLink()[$abilities[max(array_keys($abilities))]] ?? []) : [] as $row) {
                 $option = $magicOptions['ID'][(int) $row->RefMagicOptID] ?? null;
-                $name = $option->MOptName128 ?? null;
-                $optionConfig = $magicOptionConfig[$name] ?? null;
+                $optionConfig = $magicOptionConfig[$option->MOptName128 ?? ''] ?? null;
 
                 if (! $option || ! $optionConfig || ! in_array($optionConfig['scope'] ?? null, ['equipment', 'both'], true)) {
                     continue;
                 }
 
-                $value = (int) $row->MagicOptValue;
-
                 $blueInfo->push((object) [
                     'ID' => (int) $option->ID,
-                    'MOptName128' => $name,
+                    'MOptName128' => $option->MOptName128,
                     'MLevel' => (int) $option->MLevel,
-                    'Desc' => sprintf($optionConfig['name'], $value),
-                    'Value' => $value,
+                    'Desc' => sprintf($optionConfig['name'], (int) $row->MagicOptValue),
+                    'Value' => (int) $row->MagicOptValue,
                     'Percent' => null,
                     'TooltipType' => (int) $row->TooltipType,
                 ]);
@@ -393,34 +395,28 @@ class InventoryService
         if (config('global.server.version') !== 'vSRO') {
             // iSRO packs stone counts and the durability penalty into MagParam1.
             $param = (int) ($item->MagParam1 ?? 0) - ($isWheel ? 4611686018427387904 : 0);
-            $decMaxDur = $param >> 21;
-            $class = intdiv((int) ($item->ItemClass ?? 0) - 1, 3) + 1;
-            $stoneOptions = $magicOptions['MOptName128'];
-            $decMaxDurName = $magicOptionConfig['MATTR_DEC_MAXDUR']['name'] ?? null;
 
-            if ($decMaxDur > 0 && ! in_array((int) ($item->TypeID3 ?? 0), [5, 12], true) && $decMaxDurName !== null) {
+            if (($param >> 21) > 0 && ! in_array((int) ($item->TypeID3 ?? 0), [5, 12], true) && isset($magicOptionConfig['MATTR_DEC_MAXDUR']['name'])) {
                 $blueInfo->push((object) [
                     'ID' => 1,
                     'MOptName128' => 'MATTR_DEC_MAXDUR',
                     'MLevel' => 1,
-                    'Desc' => sprintf($decMaxDurName, $decMaxDur),
-                    'Value' => $decMaxDur,
+                    'Desc' => sprintf($magicOptionConfig['MATTR_DEC_MAXDUR']['name'], $param >> 21),
+                    'Value' => $param >> 21,
                     'Percent' => null,
                 ]);
             }
 
             foreach ([9 => 'MATTR_ASTRAL', 6 => 'MATTR_LUCK', 3 => 'MATTR_SOLID', 0 => 'MATTR_ATHANASIA'] as $shift => $name) {
                 $count = ($param >> $shift) & 7;
-                $options = $stoneOptions[$name] ?? [];
-                $option = $options[$class] ?? ($options ? $options[array_key_last($options)] : null);
-                $optionName = $magicOptionConfig[$name]['name'] ?? null;
+                $option = $magicOptions['MOptName128'][$name][intdiv((int) ($item->ItemClass ?? 0) - 1, 3) + 1] ?? (array_slice($magicOptions['MOptName128'][$name] ?? [], -1)[0] ?? null);
 
-                if ($count > 0 && $count <= 6 && $option && $optionName !== null) {
+                if ($count > 0 && $count <= 6 && $option && isset($magicOptionConfig[$name]['name'])) {
                     $blueInfo->push((object) [
                         'ID' => (int) $option->ID,
                         'MOptName128' => $name,
                         'MLevel' => (int) $option->MLevel,
-                        'Desc' => sprintf($optionName, $count),
+                        'Desc' => sprintf($magicOptionConfig[$name]['name'], $count),
                         'Value' => $count,
                         'Percent' => null,
                     ]);
