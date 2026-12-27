@@ -180,6 +180,16 @@
                         <div class="form-text">{{ __('Maximum requests from the same IP in a 5-second window. Example: 10 = at most 10 requests per 5 seconds. 0 = disabled.') }}</div>
                     </div>
                     <div class="mb-3">
+                        <label class="form-label d-block">{{ __('Debug Mode') }}</label>
+                        <div class="form-check">
+                            <input type="hidden" name="app_debug" value="0">
+                            <input class="form-check-input" type="checkbox" name="app_debug" value="1"
+                                   id="app_debug" {{ !empty($settings['app_debug']) ? 'checked' : '' }}>
+                            <label class="form-check-label" for="app_debug">{{ __('Enabled') }}</label>
+                        </div>
+                        <div class="form-text">{{ __('Shows detailed error messages and enables Laravel Debugbar. Use only while troubleshooting.') }}</div>
+                    </div>
+                    <div class="mb-3">
                         <label class="form-label d-block">{{ __('Disable Register') }}</label>
                         <div class="form-check">
                             <input type="hidden" name="disable_register" value="0">

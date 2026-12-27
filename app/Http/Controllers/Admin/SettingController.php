@@ -22,7 +22,7 @@ class SettingController extends Controller
         'site_background', 'max_player', 'fake_player', 'max_level',
         'flood_limit', 'dark_mode', 'default_locale', 'theme', 'timezone',
         'account_verify', 'disable_register', 'register_confirm',
-        'duplicate_email', 'agree_terms',
+        'duplicate_email', 'agree_terms', 'app_debug',
     ];
 
     /**
@@ -63,6 +63,8 @@ class SettingController extends Controller
                 $settings[$key] = $data[$key];
             }
         }
+
+        $settings['app_debug'] ??= config('app.debug') ? 1 : 0;
 
         $path = resource_path('themes');
         $themes = [];
@@ -385,6 +387,12 @@ class SettingController extends Controller
                 if ($key === 'flood_limit') {
                     $limit = is_numeric($value) ? (int) $value : 0;
                     $toSave[$key] = $limit > 0 ? (string) min($limit, 300) : 0;
+
+                    continue;
+                }
+
+                if ($key === 'app_debug') {
+                    $toSave[$key] = filter_var($value, FILTER_VALIDATE_BOOLEAN) ? 1 : 0;
 
                     continue;
                 }

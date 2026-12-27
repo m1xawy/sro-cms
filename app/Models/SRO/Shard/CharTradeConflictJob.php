@@ -5,6 +5,7 @@ namespace App\Models\SRO\Shard;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 class CharTradeConflictJob extends Model
 {
@@ -87,6 +88,51 @@ class CharTradeConflictJob extends Model
                 ->orderByDesc('_CharTradeConflictJob.JobExp')
                 ->limit($limit)
                 ->get();
+        });
+    }
+
+    /**
+     * Character counts and percentages grouped by job type.
+     *
+     * @return array<string, array{count: int, percentage: float}>
+     */
+    public static function getJobTypeStats(): array
+    {
+        return Cache::remember('char_trade_conflict_job_type_stats', 600, function () {
+            $counts = self::query()
+                ->from(DB::raw('_Char WITH (NOLOCK)'))
+                ->leftJoin(DB::raw('_User WITH (NOLOCK)'), '_User.CharID', '=', '_Char.CharID')
+                ->leftJoin(DB::raw('_UserTradeConflictJob WITH (NOLOCK)'), '_UserTradeConflictJob.UserJID', '=', '_User.UserJID')
+                ->where('_Char.deleted', 0)
+                ->where('_Char.CharID', '>', 0)
+                ->selectRaw('ISNULL(_UserTradeConflictJob.JobType, 0) AS JobType, COUNT(*) AS Total')
+                ->groupBy(DB::raw('ISNULL(_UserTradeConflictJob.JobType, 0)'))
+                ->get();
+
+            $stats = [
+                'trader' => 0,
+                'hunter' => 0,
+                'thief' => 0,
+                'none' => 0,
+            ];
+
+            foreach ($counts as $row) {
+                $type = match ((int) $row->JobType) {
+                    1 => 'hunter',
+                    2 => 'thief',
+                    3 => 'trader',
+                    default => 'none',
+                };
+
+                $stats[$type] += (int) $row->Total;
+            }
+
+            $total = array_sum($stats);
+
+            return array_map(static fn (int $count) => [
+                'count' => $count,
+                'percentage' => $total > 0 ? round($count / $total * 100, 2) : 0.0,
+            ], $stats);
         });
     }
 }

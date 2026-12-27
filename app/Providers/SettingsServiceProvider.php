@@ -75,6 +75,13 @@ class SettingsServiceProvider extends ServiceProvider
         Config::set('app.description', $general['site_desc'] ?? config('app.description'));
         Config::set('app.url', $general['site_url'] ?? config('app.url'));
 
+        if (array_key_exists('app_debug', $settings)) {
+            $debug = (bool) (int) $settings['app_debug'];
+
+            Config::set('app.debug', $debug);
+            Config::set('debugbar.enabled', $debug);
+        }
+
         if (! empty($general['timezone'])) {
             date_default_timezone_set($general['timezone']);
         }

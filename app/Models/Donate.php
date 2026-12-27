@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 
 class Donate extends Model
@@ -95,8 +96,8 @@ class Donate extends Model
      */
     protected static function booted()
     {
-        static::saved(fn () => Cache::forget('donate_sum'));
-        static::deleted(fn () => Cache::forget('donate_sum'));
+        static::saved(fn () => Cache::forget('donate_sum_usd'));
+        static::deleted(fn () => Cache::forget('donate_sum_usd'));
     }
 
     // ---------------------------------------------------------------------
@@ -142,16 +143,104 @@ class Donate extends Model
     // ---------------------------------------------------------------------
 
     /**
-     * Cached total amount of completed donations.
+     * Cached total amount of completed donations converted to USD.
      *
-     * @return int|float
+     * @return float
      */
     public static function getDonateSum()
     {
-        return Cache::remember('donate_sum', 60, function () {
-            return self::where('status', self::STATUS_SUCCESS)
+        return Cache::remember('donate_sum_usd', 60, function () {
+            $rows = self::where('status', self::STATUS_SUCCESS)
                 ->where('amount', '>', 0)
-                ->sum('amount');
+                ->selectRaw('method, SUM(amount) as total')
+                ->groupBy('method')
+                ->get();
+
+            $rates = self::getUsdExchangeRates();
+            $total = 0.0;
+
+            foreach ($rows as $row) {
+                $currency = self::currencyForMethod((string) $row->method);
+                $code = $currency === 'TL' ? 'TRY' : $currency;
+                $rate = $rates[$code] ?? $rates[$currency] ?? ($currency === 'USD' ? 1.0 : 0.0);
+
+                $total += (float) $row->total * $rate;
+            }
+
+            return round($total, 2);
+        });
+    }
+
+    /**
+     * Resolve the currency used by a donation method.
+     */
+    private static function currencyForMethod(string $method): string
+    {
+        foreach (config('donate', []) as $gateway) {
+            if (! is_array($gateway)) {
+                continue;
+            }
+
+            foreach ([$gateway['name'] ?? null, $gateway['route'] ?? null] as $name) {
+                if ($name && strcasecmp((string) $name, $method) === 0) {
+                    return strtoupper((string) ($gateway['currency'] ?? 'USD'));
+                }
+            }
+        }
+
+        return match (strtolower($method)) {
+            'fawaterk' => 'EGP',
+            'maxicard', 'hipocard', 'hipopay' => 'TL',
+            default => 'USD',
+        };
+    }
+
+    /**
+     * USD value of one unit for each currency, refreshed daily.
+     *
+     * @return array<string, float>
+     */
+    private static function getUsdExchangeRates(): array
+    {
+        return Cache::remember('donate_usd_rates', 86400, function () {
+            $fallback = [
+                'USD' => 1.0,
+                'EGP' => 0.0205,
+                'TRY' => 0.0290,
+                'EUR' => 1.08,
+            ];
+
+            $currencies = array_keys($fallback);
+            foreach (config('donate', []) as $gateway) {
+                if (is_array($gateway) && ! empty($gateway['currency'])) {
+                    $currencies[] = strtoupper((string) $gateway['currency']);
+                }
+            }
+            $currencies = array_values(array_unique($currencies));
+
+            try {
+                $response = Http::timeout(4)->get('https://open.er-api.com/v6/latest/USD');
+
+                if ($response->successful() && is_array($response->json('rates'))) {
+                    $apiRates = array_change_key_case($response->json('rates'), CASE_UPPER);
+                    $rates = $fallback;
+
+                    foreach ($currencies as $code) {
+                        $apiCode = $code === 'TL' ? 'TRY' : $code;
+                        $perUsd = $apiRates[$apiCode] ?? $apiRates[$code] ?? null;
+
+                        if (is_numeric($perUsd) && $perUsd > 0) {
+                            $rates[$code] = 1 / (float) $perUsd;
+                        }
+                    }
+
+                    return $rates;
+                }
+            } catch (\Throwable) {
+                // Fall back to static rates when the API is unavailable.
+            }
+
+            return $fallback;
         });
     }
 }

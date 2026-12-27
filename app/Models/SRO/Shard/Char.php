@@ -724,6 +724,37 @@ class Char extends Model
     }
 
     /**
+     * Character counts and percentages grouped by race.
+     *
+     * @return array<string, array{count: int, percentage: float}>
+     */
+    public static function getRaceStats(): array
+    {
+        return Cache::remember('char_race_stats', 600, function () {
+            $counts = self::query()
+                ->where('deleted', 0)
+                ->where('CharID', '>', 0)
+                ->selectRaw('SUM(CASE WHEN RefObjID > 2000 THEN 1 ELSE 0 END) AS europe, SUM(CASE WHEN RefObjID <= 2000 THEN 1 ELSE 0 END) AS chinese')
+                ->first();
+
+            $europe = (int) ($counts->europe ?? 0);
+            $chinese = (int) ($counts->chinese ?? 0);
+            $total = $europe + $chinese;
+
+            return [
+                'chinese' => [
+                    'count' => $chinese,
+                    'percentage' => $total > 0 ? round($chinese / $total * 100, 2) : 0.0,
+                ],
+                'europe' => [
+                    'count' => $europe,
+                    'percentage' => $total > 0 ? round($europe / $total * 100, 2) : 0.0,
+                ],
+            ];
+        });
+    }
+
+    /**
      * Resolve the character name from the request using the active guard system.
      */
     public static function resolveCharname(Request $request): ?string

@@ -8,6 +8,8 @@ use App\Models\SRO\Account\SkSilk;
 use App\Models\SRO\Account\TbUser;
 use App\Models\SRO\Portal\AphChangedSilk;
 use App\Models\SRO\Shard\Char;
+use App\Models\SRO\Shard\CharTradeConflictJob;
+use App\Models\SRO\Shard\CharTrijob;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Models\Vote;
@@ -28,6 +30,10 @@ class DashboardController extends Controller
             'adminCount' => Cache::remember('admin_count', 3600, fn() => User::whereHas('role', fn($q) => $q->where('is_admin', 1))->count()),
         ];
 
+        $jobStats = config('global.server.version') === 'vSRO'
+            ? CharTrijob::getJobTypeStats()
+            : CharTradeConflictJob::getJobTypeStats();
+
         return view('admin.index', [
             'userCount' => TbUser::getTbUserCount(),
             'charCount' => Char::getCharCount(),
@@ -37,6 +43,8 @@ class DashboardController extends Controller
             'totalGold' => Char::getGoldSum(),
             'totalSilk' => config('global.server.version') === 'vSRO' ? SkSilk::sumSkSilk() : AphChangedSilk::sumChangedSilk(),
             'systemInfo' => $systemInfo,
+            'jobStats' => $jobStats,
+            'raceStats' => Char::getRaceStats(),
         ]);
     }
 

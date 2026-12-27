@@ -70,8 +70,8 @@
             <div class="col-lg-3">
                 <div class="card">
                     <div class="card-body">
-                        <p>Donate</p>
-                        <h2>{{ number_format($totalDonate, 0, ',', '.') }}$</h2>
+                        <p>Donate <span class="text-muted small">(USD)</span></p>
+                        <h2>${{ number_format($totalDonate, 2) }}</h2>
                     </div>
                 </div>
             </div>
@@ -98,7 +98,7 @@
                 <div class="card">
                     <div class="card-body">
                         <p>Laravel</p>
-                        <h4>Debug: {{ $systemInfo->appDebug ? 'true' : 'false' }}</h4>
+                        <h4>Debug: <span class="{{ $systemInfo->appDebug ? 'text-danger fw-semibold' : '' }}">{{ $systemInfo->appDebug ? 'true' : 'false' }}</span></h4>
                     </div>
                 </div>
             </div>
@@ -107,6 +107,45 @@
                     <div class="card-body">
                         <p>Admins</p>
                         <h4>{{ $systemInfo->adminCount }}</h4>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row my-4">
+            <div class="col-lg-6 mb-3 mb-lg-0">
+                <div class="card h-100">
+                    <div class="card-body">
+                        <p class="mb-3">Job Statistics</p>
+                        @foreach(['trader' => 'Traders', 'hunter' => 'Hunters', 'thief' => 'Thieves', 'none' => 'None'] as $type => $label)
+                            <div class="mb-3">
+                                <div class="d-flex justify-content-between mb-1">
+                                    <span>{{ $label }}</span>
+                                    <span>{{ $jobStats[$type]['count'] }} ({{ $jobStats[$type]['percentage'] }}%)</span>
+                                </div>
+                                <div class="progress" role="progressbar" aria-label="{{ $label }}" aria-valuenow="{{ $jobStats[$type]['percentage'] }}" aria-valuemin="0" aria-valuemax="100">
+                                    <div class="progress-bar" style="width: {{ $jobStats[$type]['percentage'] }}%"></div>
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-6">
+                <div class="card h-100">
+                    <div class="card-body">
+                        <p class="mb-3">Race Statistics</p>
+                        @foreach(['chinese' => 'Chinese', 'europe' => 'Europe'] as $race => $label)
+                            <div class="mb-3">
+                                <div class="d-flex justify-content-between mb-1">
+                                    <span>{{ $label }}</span>
+                                    <span>{{ $raceStats[$race]['count'] }} ({{ $raceStats[$race]['percentage'] }}%)</span>
+                                </div>
+                                <div class="progress" role="progressbar" aria-label="{{ $label }}" aria-valuenow="{{ $raceStats[$race]['percentage'] }}" aria-valuemin="0" aria-valuemax="100">
+                                    <div class="progress-bar" style="width: {{ $raceStats[$race]['percentage'] }}%"></div>
+                                </div>
+                            </div>
+                        @endforeach
                     </div>
                 </div>
             </div>
