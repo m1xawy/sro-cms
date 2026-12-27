@@ -3,6 +3,7 @@
 namespace App\Models\SRO\Shard;
 
 use App\Models\SRO\Account\TbUser;
+use App\Services\TextDataService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -124,16 +125,10 @@ class BuyCashItemListByWeb extends Model
             config('global.cache.character_info', 86400),
             fn () => self::select(
                 '_BuyCashItemList_By_Web.*',
-                DB::raw((config('global.server.version') === 'vSRO' ? '_ItemNameDesc.RealName' : '_Rigid_ItemNameDesc.ENG').' as ItemName'),
+                '_RefObjCommon.NameStrID128 as NameStrID',
                 DB::raw("REPLACE(REPLACE(_RefObjCommon.AssocFileIcon128, '\\\\', '/'), '.ddj', '') as IconPath")
             )
                 ->join('_RefObjCommon', '_BuyCashItemList_By_Web.RefItemID', '=', '_RefObjCommon.ID')
-                ->leftJoin(
-                    DB::raw(DB::connection('account')->getDatabaseName().'.dbo.'.(config('global.server.version') === 'vSRO' ? '_ItemNameDesc' : '_Rigid_ItemNameDesc')),
-                    (config('global.server.version') === 'vSRO' ? '_ItemNameDesc.NameStrID' : '_Rigid_ItemNameDesc.StrID'),
-                    '=',
-                    '_RefObjCommon.NameStrID128'
-                )
                 ->join('_RefObjItem', '_RefObjCommon.Link', '=', '_RefObjItem.ID')
                 ->join('_User', '_BuyCashItemList_By_Web.JID', '=', '_User.UserJID')
                 ->join('_Char', '_User.CharID', '=', '_Char.CharID')
@@ -141,6 +136,12 @@ class BuyCashItemListByWeb extends Model
                 ->where('_BuyCashItemList_By_Web.RefItemID', '!=', 0)
                 ->orderBy('_BuyCashItemList_By_Web.RegDate', 'desc')
                 ->paginate(10, ['*'], 'page', $page ?? request()->get('page', 1))
+                ->through(static function ($item) {
+                    $item->ItemName = app(TextDataService::class)->get($item->NameStrID) ?? $item->NameStrID;
+                    unset($item->NameStrID);
+
+                    return $item;
+                })
         );
     }
 }

@@ -154,12 +154,10 @@ return [
             'query' => 'SELECT TOP(:Limit)
                             _CharTitle.TitleID,
                             _CharTitle.Enable,
-                            _RefTitle.TitleString,
-                            _Rigid_ItemNameDesc.ENG AS TitleName
+                            _RefTitle.TitleString
                         FROM
                             SILKROAD_R_SHARD.._CharTitle
                             JOIN SILKROAD_R_SHARD.._RefTitle ON _RefTitle.TitleID = _CharTitle.TitleID
-                            LEFT JOIN SILKROAD_R_ACCOUNT.._Rigid_ItemNameDesc ON _Rigid_ItemNameDesc.StrID = _RefTitle.TitleString
                         WHERE
                             _CharTitle.CharID = :CharID
                         ORDER BY

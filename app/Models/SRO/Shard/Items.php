@@ -2,6 +2,7 @@
 
 namespace App\Models\SRO\Shard;
 
+use App\Services\TextDataService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -69,23 +70,25 @@ class Items extends Model
         }
 
         return Cache::remember('globals_history_serial_'.md5(implode(',', $serials)), config('global.cache.character_info', 86400), static function () use ($serials) {
-            return self::select(
+            $items = self::select(
                 '_Items.Serial64',
                 '_Items.OptLevel',
-                DB::raw((config('global.server.version') === 'vSRO' ? '_ItemNameDesc.RealName' : '_Rigid_ItemNameDesc.ENG').' as ItemName'),
+                '_RefObjCommon.NameStrID128 as NameStrID',
                 DB::raw("REPLACE(REPLACE(_RefObjCommon.AssocFileIcon128, '\\', '/'), '.ddj', '') as IconPath")
             )
                 ->join('_RefObjCommon', '_Items.RefItemID', '=', '_RefObjCommon.ID')
-                ->leftJoin(
-                    DB::raw(DB::connection('account')->getDatabaseName().'.dbo.'.(config('global.server.version') === 'vSRO' ? '_ItemNameDesc' : '_Rigid_ItemNameDesc')),
-                    config('global.server.version') === 'vSRO' ? '_ItemNameDesc.NameStrID' : '_Rigid_ItemNameDesc.StrID',
-                    '=',
-                    '_RefObjCommon.NameStrID128'
-                )
                 ->whereIn('Serial64', $serials)
-                ->get()
-                ->keyBy('Serial64')
-                ->toArray();
+                ->get();
+
+            $names = app(TextDataService::class)->getMany($items->pluck('NameStrID')->filter()->unique()->values()->all());
+
+            return $items->map(static function ($item) use ($names) {
+                $data = $item->toArray();
+                $data['ItemName'] = $names[$item->NameStrID] ?? $item->NameStrID;
+                unset($data['NameStrID']);
+
+                return $data;
+            })->keyBy('Serial64')->toArray();
         });
     }
 }

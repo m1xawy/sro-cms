@@ -10,7 +10,7 @@
             <tbody>
                 @forelse($data as $row)
                     <tr>
-                        <th>{{ $row->TitleName ?? $row->TitleString }}</th>
+                        <th>{{ app(\App\Services\TextDataService::class)->get((string) $row->TitleString) ?? $row->TitleString }}</th>
                         <td>{{ $row->Enable }}</td>
                     </tr>
                 @empty
