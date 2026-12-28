@@ -373,6 +373,10 @@ class SettingsServiceProvider extends ServiceProvider
         $merged = $defaults;
 
         foreach ($saved as $key => $gateway) {
+            if (! array_key_exists($key, $merged)) {
+                continue;
+            }
+
             if (! is_array($gateway)) {
                 $merged[$key] = $gateway;
 

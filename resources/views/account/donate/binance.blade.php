@@ -1,4 +1,4 @@
-@section('title', __('NowPayments'))
+@section('title', __('Binance Pay'))
 
 @forelse($data['package'] as $row)
     <div class="card mb-2" data-name="{{ $row['name'] }}" data-price="{{ $row['price'] }}" data-currency="{{ $data['currency'] }}" data-type="{{ $row['type'] ?? (config('global.server.version') === 'vSRO' ? 0 : 3) }}">

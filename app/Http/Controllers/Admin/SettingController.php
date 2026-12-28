@@ -355,6 +355,7 @@ class SettingController extends Controller
                 unset($input[$gateway]);
             }
 
+            $donate = array_intersect_key($donate, array_flip($donateFields));
             $toSave['donate'] = json_encode($donate);
         }
 

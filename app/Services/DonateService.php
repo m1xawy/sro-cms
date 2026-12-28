@@ -9,6 +9,7 @@ use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 
@@ -29,26 +30,27 @@ class DonateService
             return back()->withErrors(['paypal' => 'Invalid package selected.'])->withInput();
         }
 
-        $tokenResponse = Http::withBasicAuth($config['client_id'], $config['client_secret'])->asForm()->post($config['endpoint'].'/v1/oauth2/token', ['grant_type' => 'client_credentials']);
-        if (! $tokenResponse->successful()) {
-            $providerMessage = collect([$tokenResponse->json('message'), $tokenResponse->json('error_description'), $tokenResponse->json('error.message'), $tokenResponse->json('error')])->flatten()->filter()->first() ?: 'No error message';
-            $providerError = trim('HTTP '.$tokenResponse->status().' - '.$providerMessage.' - '.Str::limit(trim((string) $tokenResponse->body()), 500), ' -');
-            Error::log(['subject' => 'paypal process', 'message' => 'Unable to get PayPal access token: '.$providerError, 'jid' => $user?->jid, 'ip' => request()->ip()]);
+        $tokenResponse = Http::withBasicAuth($config['client_id'], $config['client_secret'])->withHeaders(['Accept' => 'application/json'])->asForm()->timeout(20)->post($config['endpoint'].'/v1/oauth2/token', ['grant_type' => 'client_credentials']);
+        if (! $tokenResponse->successful() || ! $tokenResponse->json('access_token')) {
+            Error::log(['subject' => 'paypal process', 'message' => 'Unable to get PayPal access token: '.trim('HTTP '.$tokenResponse->status().' - '.(collect([$tokenResponse->json('message'), $tokenResponse->json('error_description'), $tokenResponse->json('error.message'), $tokenResponse->json('error')])->flatten()->filter()->first() ?: 'No error message').' - '.Str::limit(trim((string) $tokenResponse->body()), 500), ' -'), 'jid' => $user?->jid, 'ip' => request()->ip()]);
 
             return back()->withErrors(['paypal' => 'Unable to get PayPal access token.'])->withInput();
         }
 
         $response = Http::withHeaders([
+            'Accept' => 'application/json',
             'Content-Type' => 'application/json',
             'Authorization' => 'Bearer '.$tokenResponse->json('access_token'),
             'PayPal-Request-Id' => (string) Str::uuid(),
-        ])->post($config['endpoint'].'/v2/checkout/orders', [
+        ])->timeout(20)->post($config['endpoint'].'/v2/checkout/orders', [
             'intent' => 'CAPTURE',
             'payment_source' => [
                 'paypal' => [
                     'experience_context' => [
                         'return_url' => route('callback', ['method' => 'paypal']),
                         'cancel_url' => route('account.donate'),
+                        'user_action' => 'PAY_NOW',
+                        'shipping_preference' => 'NO_SHIPPING',
                     ],
                 ],
             ],
@@ -65,23 +67,19 @@ class DonateService
         ]);
 
         if (! $response->successful()) {
-            $providerMessage = collect([$response->json('message'), $response->json('error_description'), $response->json('error.message'), $response->json('error')])->flatten()->filter()->first() ?: 'No error message';
-            $providerError = trim('HTTP '.$response->status().' - '.$providerMessage.' - '.Str::limit(trim((string) $response->body()), 500), ' -');
-            Error::log(['subject' => 'paypal process', 'message' => 'Payment Failed: '.$providerError.' | Package: '.$package['name'].' ('.$package['price'].')', 'jid' => $user?->jid, 'ip' => request()->ip()]);
+            Error::log(['subject' => 'paypal process', 'message' => 'Payment Failed: '.trim('HTTP '.$response->status().' - '.(collect([$response->json('message'), $response->json('error_description'), $response->json('error.message'), $response->json('error')])->flatten()->filter()->first() ?: 'No error message').' - '.Str::limit(trim((string) $response->body()), 500), ' -').' | Package: '.$package['name'].' ('.$package['price'].')', 'jid' => $user?->jid, 'ip' => request()->ip()]);
 
-            return back()->withErrors(['paypal' => 'Payment Failed: '.($response->json('error_description') ?? 'An error occurred')])->withInput();
+            return back()->withErrors(['paypal' => 'Payment Failed: '.($response->json('message') ?? $response->json('details.0.description') ?? $response->json('error_description') ?? 'An error occurred')])->withInput();
         }
 
         $approvalLink = collect($response->json('links'))->firstWhere('rel', 'payer-action') ?? collect($response->json('links'))->firstWhere('rel', 'approve');
-        if (! $approvalLink) {
+        if (! $approvalLink || empty($approvalLink['href'])) {
             Error::log(['subject' => 'paypal process', 'message' => 'Payment Failed: Approval link not found. Order ID: '.($response->json('id') ?? 'unknown').' | '.Str::limit($response->body(), 500), 'jid' => $user?->jid, 'ip' => request()->ip()]);
 
             return back()->withErrors(['paypal' => 'Payment Failed: Approval link not found.'])->withInput();
         }
 
-        $separator = str_contains($approvalLink['href'], '?') ? '&' : '?';
-
-        return redirect()->away($approvalLink['href'].$separator.'useraction=commit');
+        return redirect()->away($approvalLink['href']);
     }
 
     public function callbackPaypal(Request $request)
@@ -91,32 +89,35 @@ class DonateService
         $request->validate(['token' => ['required', 'string', 'max:64', 'regex:/^[A-Za-z0-9_-]+$/']]);
         $token = (string) $request->get('token');
 
-        $tokenResponse = Http::withBasicAuth($config['client_id'], $config['client_secret'])->asForm()->post($config['endpoint'].'/v1/oauth2/token', ['grant_type' => 'client_credentials']);
-        if (! $tokenResponse->successful()) {
-            $providerMessage = collect([$tokenResponse->json('message'), $tokenResponse->json('error_description'), $tokenResponse->json('error.message'), $tokenResponse->json('error')])->flatten()->filter()->first() ?: 'No error message';
-            $providerError = trim('HTTP '.$tokenResponse->status().' - '.$providerMessage.' - '.Str::limit(trim((string) $tokenResponse->body()), 500), ' -');
-            Error::log(['subject' => 'paypal callback', 'message' => 'Unable to get PayPal access token: '.$providerError, 'jid' => Auth::user()?->jid, 'ip' => request()->ip()]);
+        $tokenResponse = Http::withBasicAuth($config['client_id'], $config['client_secret'])->withHeaders(['Accept' => 'application/json'])->asForm()->timeout(20)->post($config['endpoint'].'/v1/oauth2/token', ['grant_type' => 'client_credentials']);
+        if (! $tokenResponse->successful() || ! $tokenResponse->json('access_token')) {
+            Error::log(['subject' => 'paypal callback', 'message' => 'Unable to get PayPal access token: '.trim('HTTP '.$tokenResponse->status().' - '.(collect([$tokenResponse->json('message'), $tokenResponse->json('error_description'), $tokenResponse->json('error.message'), $tokenResponse->json('error')])->flatten()->filter()->first() ?: 'No error message').' - '.Str::limit(trim((string) $tokenResponse->body()), 500), ' -'), 'jid' => Auth::user()?->jid, 'ip' => request()->ip()]);
 
             return back()->withErrors(['paypal' => 'Unable to get PayPal access token.'])->withInput();
         }
 
-        $orderResponse = Http::withHeaders(['Content-Type' => 'application/json', 'Authorization' => 'Bearer '.$tokenResponse->json('access_token')])->get($config['endpoint'].'/v2/checkout/orders/'.rawurlencode($token));
+        $orderResponse = Http::withHeaders([
+            'Accept' => 'application/json',
+            'Content-Type' => 'application/json',
+            'Authorization' => 'Bearer '.$tokenResponse->json('access_token'),
+        ])->timeout(20)->get($config['endpoint'].'/v2/checkout/orders/'.rawurlencode($token));
         if (! $orderResponse->successful()) {
-            $providerMessage = collect([$orderResponse->json('message'), $orderResponse->json('error_description'), $orderResponse->json('error.message'), $orderResponse->json('error')])->flatten()->filter()->first() ?: 'No error message';
-            $providerError = trim('HTTP '.$orderResponse->status().' - '.$providerMessage.' - '.Str::limit(trim((string) $orderResponse->body()), 500), ' -');
-            Error::log(['subject' => 'paypal callback', 'message' => 'Payment Failed: '.$providerError.' | PayPal order token: '.$token, 'jid' => Auth::user()?->jid, 'ip' => request()->ip()]);
+            Error::log(['subject' => 'paypal callback', 'message' => 'Payment Failed: '.trim('HTTP '.$orderResponse->status().' - '.(collect([$orderResponse->json('message'), $orderResponse->json('error_description'), $orderResponse->json('error.message'), $orderResponse->json('error')])->flatten()->filter()->first() ?: 'No error message').' - '.Str::limit(trim((string) $orderResponse->body()), 500), ' -').' | PayPal order token: '.$token, 'jid' => Auth::user()?->jid, 'ip' => request()->ip()]);
 
-            return back()->withErrors(['paypal' => 'Payment Failed: '.($orderResponse->json('error_description') ?? 'An error occurred')])->withInput();
+            return back()->withErrors(['paypal' => 'Payment Failed: '.($orderResponse->json('message') ?? $orderResponse->json('details.0.description') ?? $orderResponse->json('error_description') ?? 'An error occurred')])->withInput();
         }
 
         if ($orderResponse->json('status') === 'APPROVED') {
-            $captureResponse = Http::withHeaders(['Content-Type' => 'application/json', 'Authorization' => 'Bearer '.$tokenResponse->json('access_token'), 'PayPal-Request-Id' => (string) Str::uuid()])->post($config['endpoint'].'/v2/checkout/orders/'.rawurlencode($token).'/capture', new \stdClass);
+            $captureResponse = Http::withHeaders([
+                'Accept' => 'application/json',
+                'Content-Type' => 'application/json',
+                'Authorization' => 'Bearer '.$tokenResponse->json('access_token'),
+                'PayPal-Request-Id' => (string) Str::uuid(),
+            ])->timeout(20)->post($config['endpoint'].'/v2/checkout/orders/'.rawurlencode($token).'/capture', new \stdClass);
             if (! $captureResponse->successful()) {
-                $providerMessage = collect([$captureResponse->json('message'), $captureResponse->json('error_description'), $captureResponse->json('error.message'), $captureResponse->json('error')])->flatten()->filter()->first() ?: 'No error message';
-                $providerError = trim('HTTP '.$captureResponse->status().' - '.$providerMessage.' - '.Str::limit(trim((string) $captureResponse->body()), 500), ' -');
-                Error::log(['subject' => 'paypal callback', 'message' => 'Payment Failed: '.$providerError.' | Order ID: '.$token, 'jid' => Auth::user()?->jid, 'ip' => request()->ip()]);
+                Error::log(['subject' => 'paypal callback', 'message' => 'Payment Failed: '.trim('HTTP '.$captureResponse->status().' - '.(collect([$captureResponse->json('message'), $captureResponse->json('error_description'), $captureResponse->json('error.message'), $captureResponse->json('error')])->flatten()->filter()->first() ?: 'No error message').' - '.Str::limit(trim((string) $captureResponse->body()), 500), ' -').' | Order ID: '.$token, 'jid' => Auth::user()?->jid, 'ip' => request()->ip()]);
 
-                return back()->withErrors(['paypal' => 'Payment Failed: '.($captureResponse->json('message') ?? 'An error occurred')])->withInput();
+                return back()->withErrors(['paypal' => 'Payment Failed: '.($captureResponse->json('message') ?? $captureResponse->json('details.0.description') ?? 'An error occurred')])->withInput();
             }
 
             if ($captureResponse->json('status') !== 'COMPLETED') {
@@ -215,8 +216,10 @@ class DonateService
         }
 
         $response = Http::withHeaders([
+            'Accept' => 'application/json',
             'Authorization' => 'Bearer '.$config['secret_key'],
-        ])->asForm()->post($config['endpoint'].'/v1/checkout/sessions', [
+            'Idempotency-Key' => (string) Str::uuid(),
+        ])->asForm()->timeout(20)->post($config['endpoint'].'/v1/checkout/sessions', [
             'payment_method_types[]' => 'card',
             'line_items[0][price_data][currency]' => strtolower($config['currency']),
             'line_items[0][price_data][product_data][name]' => $package['name'],
@@ -230,9 +233,7 @@ class DonateService
         ]);
 
         if (! $response->successful()) {
-            $providerMessage = collect([$response->json('message'), $response->json('error_description'), $response->json('error.message'), $response->json('error')])->flatten()->filter()->first() ?: 'No error message';
-            $providerError = trim('HTTP '.$response->status().' - '.$providerMessage.' - '.Str::limit(trim((string) $response->body()), 500), ' -');
-            Error::log(['subject' => 'stripe process', 'message' => 'Payment Failed: '.$providerError.' | Package: '.$package['name'].' ('.$package['price'].')', 'jid' => $user?->jid, 'ip' => request()->ip()]);
+            Error::log(['subject' => 'stripe process', 'message' => 'Payment Failed: '.trim('HTTP '.$response->status().' - '.(collect([$response->json('message'), $response->json('error_description'), $response->json('error.message'), $response->json('error')])->flatten()->filter()->first() ?: 'No error message').' - '.Str::limit(trim((string) $response->body()), 500), ' -').' | Package: '.$package['name'].' ('.$package['price'].')', 'jid' => $user?->jid, 'ip' => request()->ip()]);
 
             return back()->withErrors(['stripe' => 'Payment Failed: '.($response->json('error.message') ?? 'An error occurred')])->withInput();
         }
@@ -273,6 +274,12 @@ class DonateService
     public function webhookStripe(Request $request)
     {
         $config = config('donate.stripe');
+        if (empty($config['webhook_secret'])) {
+            Error::log(['subject' => 'stripe webhook', 'message' => 'Webhook secret is not configured.', 'jid' => null, 'ip' => request()->ip()]);
+
+            return response('Webhook secret is not configured.', 500);
+        }
+
         $payload = $request->getContent();
         $sigHeader = (string) $request->header('Stripe-Signature');
         $timestamp = null;
@@ -292,16 +299,7 @@ class DonateService
             return response('Invalid signature', 400);
         }
 
-        $expected = hash_hmac('sha256', $timestamp.'.'.$payload, $config['webhook_secret']);
-        $validSignature = false;
-        foreach ($signatures as $signature) {
-            if (hash_equals($expected, $signature)) {
-                $validSignature = true;
-                break;
-            }
-        }
-
-        if (! $validSignature) {
+        if (! collect($signatures)->contains(fn ($signature) => hash_equals(hash_hmac('sha256', $timestamp.'.'.$payload, $config['webhook_secret']), $signature))) {
             Error::log(['subject' => 'stripe webhook', 'message' => 'Invalid signature detected. Timestamp: '.$timestamp.' | Payload: '.Str::limit($payload, 500), 'jid' => Auth::user()?->jid, 'ip' => request()->ip()]);
 
             return response('Invalid signature', 400);
@@ -331,9 +329,8 @@ class DonateService
 
         $expectedAmount = (int) round(((float) $donate->amount) * 100);
         $paidAmount = (int) ($session['amount_total'] ?? -1);
-        $paidCurrency = strtolower((string) ($session['currency'] ?? ''));
-        if ($paidAmount !== $expectedAmount || $paidCurrency !== strtolower((string) $config['currency'])) {
-            Error::log(['subject' => 'stripe webhook', 'message' => 'Invalid payment amount or currency: '.$paidAmount.' '.$paidCurrency.' | Expected: '.$expectedAmount.' '.$config['currency'].' | Session ID: '.$sessionId, 'jid' => $donate->jid, 'ip' => request()->ip()]);
+        if ($paidAmount !== $expectedAmount || strtolower((string) ($session['currency'] ?? '')) !== strtolower((string) $config['currency'])) {
+            Error::log(['subject' => 'stripe webhook', 'message' => 'Invalid payment amount or currency: '.$paidAmount.' '.strtolower((string) ($session['currency'] ?? '')).' | Expected: '.$expectedAmount.' '.$config['currency'].' | Session ID: '.$sessionId, 'jid' => $donate->jid, 'ip' => request()->ip()]);
 
             return response('Invalid payment amount or currency', 422);
         }
@@ -352,8 +349,11 @@ class DonateService
             return response('Game account not found.', 404);
         }
 
-        $claimed = Donate::whereKey($donate->getKey())->where('status', Donate::STATUS_PENDING)->update(['status' => Donate::STATUS_PROCESSING]);
-        if ($claimed !== 1) {
+        if (Donate::whereKey($donate->getKey())->where('status', Donate::STATUS_PENDING)->update(['status' => Donate::STATUS_PROCESSING]) !== 1) {
+            if ($donate->refresh()->status === Donate::STATUS_SUCCESS) {
+                return response('OK', 200);
+            }
+
             Error::log(['subject' => 'stripe webhook', 'message' => 'Transaction already processed. Session ID: '.$sessionId, 'jid' => $donate->jid, 'ip' => request()->ip()]);
 
             return response('Transaction not found or already processed.', 409);
@@ -372,147 +372,327 @@ class DonateService
         return response('OK', 200);
     }
 
-    public function processNowpayments(Request $request)
+    public function processBinance(Request $request)
     {
-        $config = config('donate.nowpayments');
+        $config = config('donate.binance');
 
-        $request->validate(['price' => 'required|numeric|min:1']);
+        $request->validate(['price' => 'required|numeric|min:0.01']);
 
         $user = Auth::user();
 
         $package = collect($config['package'])->firstWhere('price', (float) $request->input('price'));
         if (! $package) {
-            Error::log(['subject' => 'nowpayments process', 'message' => 'Invalid package selected. Requested price: '.$request->input('price'), 'jid' => $user?->jid, 'ip' => request()->ip()]);
+            Error::log(['subject' => 'binance process', 'message' => 'Invalid package selected. Requested price: '.$request->input('price'), 'jid' => $user?->jid, 'ip' => request()->ip()]);
 
-            return back()->withErrors(['nowpayments' => 'Invalid package selected.'])->withInput();
+            return back()->withErrors(['binance' => 'Invalid package selected.'])->withInput();
         }
 
-        $response = Http::withHeaders([
-            'x-api-key' => $config['api_key'],
-            'Content-Type' => 'application/json',
-        ])->post($config['endpoint'].'/invoice', [
-            'price_amount' => $package['price'],
-            'price_currency' => strtolower($config['currency']),
-            'order_id' => (string) Str::uuid(),
-            'order_description' => $package['name'],
-            'ipn_callback_url' => route('webhook', ['method' => 'nowpayments']),
-            'success_url' => route('callback', ['method' => 'nowpayments', 'status' => 'success']),
-            'cancel_url' => route('callback', ['method' => 'nowpayments', 'status' => 'fail']),
-        ]);
+        $merchantTradeNo = strtoupper(str_replace('-', '', (string) Str::uuid()));
+        $currency = strtoupper((string) ($config['currency'] ?? 'USD'));
 
-        if (! $response->successful()) {
-            $providerMessage = collect([$response->json('message'), $response->json('error_description'), $response->json('error.message'), $response->json('error')])->flatten()->filter()->first() ?: 'No error message';
-            $providerError = trim('HTTP '.$response->status().' - '.$providerMessage.' - '.Str::limit(trim((string) $response->body()), 500), ' -');
-            Error::log(['subject' => 'nowpayments process', 'message' => 'Payment Failed: '.$providerError.' | Package: '.$package['name'].' ('.$package['price'].')', 'jid' => $user?->jid, 'ip' => request()->ip()]);
+        $payload = [
+            'env' => [
+                'terminalType' => 'WEB',
+                'orderClientIp' => $request->ip(),
+            ],
+            'merchantTradeNo' => $merchantTradeNo,
+            ...(in_array($currency, ['USDT', 'USDC', 'BUSD', 'BNB', 'BTC', 'ETH', 'BCH', 'ADA', 'DOGE', 'DOT', 'SOL', 'XRP', 'TRX', 'LTC', 'SHIB', 'MATIC', 'AVAX', 'ATOM', 'LINK', 'UNI', 'XLM', 'ETC', 'FIL', 'APT', 'ARB', 'OP', 'TON', 'SUI'], true)
+                ? ['orderAmount' => (float) $package['price'], 'currency' => $currency]
+                : ['fiatAmount' => (float) $package['price'], 'fiatCurrency' => $currency]),
+            'description' => mb_substr($package['name'].' - '.config('app.name'), 0, 256),
+            'goodsDetails' => [[
+                'goodsType' => '02',
+                'goodsCategory' => '6000',
+                'referenceGoodsId' => $merchantTradeNo,
+                'goodsName' => mb_substr(trim((string) preg_replace('/[^\p{L}\p{N} .,:;#()&\/\+\-_]/u', ' ', (string) $package['name'])) ?: 'Silk Package', 0, 256),
+                'goodsDetail' => mb_substr($package['name'].' for '.config('app.name'), 0, 256),
+            ]],
+            'returnUrl' => route('callback', ['method' => 'binance', 'status' => 'success']),
+            'cancelUrl' => route('callback', ['method' => 'binance', 'status' => 'fail']),
+            'webhookUrl' => route('webhook', ['method' => 'binance']),
+            'passThroughInfo' => (string) $user->jid,
+        ];
 
-            return back()->withErrors(['nowpayments' => 'Payment Failed: '.($response->json('message') ?? 'An error occurred')])->withInput();
+        try {
+            if (empty($config['endpoint']) || empty($config['api_key']) || empty($config['api_secret'])) {
+                throw new \RuntimeException('Binance Pay API credentials are not configured.');
+            }
+
+            $body = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION | JSON_INVALID_UTF8_SUBSTITUTE);
+            if ($body === false) {
+                throw new \RuntimeException('Unable to encode Binance Pay request.');
+            }
+
+            $timestamp = (string) (int) round(microtime(true) * 1000);
+            $nonce = Str::random(32);
+
+            $response = Http::withHeaders([
+                'Accept' => 'application/json',
+                'Content-Type' => 'application/json',
+                'BinancePay-Timestamp' => $timestamp,
+                'BinancePay-Nonce' => $nonce,
+                'BinancePay-Certificate-SN' => trim((string) $config['api_key']),
+                'BinancePay-Signature' => strtoupper(hash_hmac('sha512', $timestamp."\n".$nonce."\n".$body."\n", trim((string) $config['api_secret']))),
+            ])->connectTimeout(10)->timeout(20)->withBody($body, 'application/json')->post(rtrim((string) $config['endpoint'], '/').'/binancepay/openapi/v3/order');
+
+            $json = json_decode((string) $response->body(), true, 512, JSON_BIGINT_AS_STRING);
+            if (! $response->successful() || ! is_array($json) || ($json['status'] ?? '') !== 'SUCCESS') {
+                throw new \RuntimeException(trim('HTTP '.$response->status().' - '.(is_array($json) ? ($json['code'] ?? $response->status()) : $response->status()).' - '.(collect([is_array($json) ? ($json['errorMessage'] ?? null) : null, is_array($json) ? ($json['msg'] ?? null) : null, is_array($json) ? ($json['message'] ?? null) : null, is_array($json) ? ($json['errorData'] ?? null) : null])->flatten()->filter()->first() ?: trim(Str::limit((string) $response->body(), 300))), ' -'));
+            }
+
+            $result = is_array($json['data'] ?? null) ? $json['data'] : [];
+        } catch (\Throwable $e) {
+            Error::log(['subject' => 'binance process', 'message' => 'Payment Failed: '.$e->getMessage().' | Package: '.$package['name'].' ('.$package['price'].')', 'jid' => $user?->jid, 'ip' => request()->ip()]);
+
+            return back()->withErrors(['binance' => 'Payment Failed: An error occurred'])->withInput();
         }
 
-        if (! $response->json('invoice_url') || ! $response->json('id')) {
-            Error::log(['subject' => 'nowpayments process', 'message' => 'Payment Failed: Missing invoice URL/ID. Invoice ID: '.($response->json('id') ?? 'unknown').' | Package: '.$package['name'].' ('.$package['price'].') | '.Str::limit($response->body(), 500), 'jid' => $user?->jid, 'ip' => request()->ip()]);
+        if (empty($result['checkoutUrl']) || empty($result['prepayId']) || ! isset($result['totalFee'], $result['currency'])) {
+            Error::log(['subject' => 'binance process', 'message' => 'Payment Failed: Missing checkout URL/prepay ID. Prepay ID: '.($result['prepayId'] ?? 'unknown').' | Package: '.$package['name'].' ('.$package['price'].')', 'jid' => $user?->jid, 'ip' => request()->ip()]);
 
-            return back()->withErrors(['nowpayments' => 'Payment Failed: An error occurred'])->withInput();
+            return back()->withErrors(['binance' => 'Payment Failed: An error occurred'])->withInput();
         }
 
         try {
-            Donate::log(['method' => 'NOWPayments', 'transaction_id' => (string) $response->json('id'), 'status' => Donate::STATUS_PENDING, 'amount' => $package['price'], 'type' => $package['type'], 'value' => $package['value'], 'jid' => $user->jid]);
+            Donate::log([
+                'method' => $config['name'] ?? 'Binance Pay',
+                'transaction_id' => $merchantTradeNo,
+                'status' => Donate::STATUS_PENDING,
+                'amount' => $package['price'],
+                'type' => $package['type'],
+                'value' => $package['value'],
+                'desc' => json_encode([
+                    'package_amount' => (string) $package['price'],
+                    'package_currency' => $currency,
+                    'total_fee' => (string) $result['totalFee'],
+                    'currency' => strtoupper((string) $result['currency']),
+                    'prepay_id' => (string) $result['prepayId'],
+                ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+                'jid' => $user->jid,
+                'ip' => $request->ip(),
+            ]);
         } catch (\Throwable $e) {
-            Error::log(['subject' => 'nowpayments process', 'message' => 'Failed to store transaction: '.$e->getMessage().' | Invoice ID: '.$response->json('id').' | Package: '.$package['name'].' ('.$package['price'].')', 'jid' => $user->jid, 'ip' => request()->ip()]);
+            Error::log(['subject' => 'binance process', 'message' => 'Failed to store transaction: '.$e->getMessage().' | Trade No: '.$merchantTradeNo.' | Package: '.$package['name'].' ('.$package['price'].')', 'jid' => $user->jid, 'ip' => request()->ip()]);
             throw $e;
         }
 
-        return redirect()->away($response->json('invoice_url'));
+        return redirect()->away($result['checkoutUrl']);
     }
 
-    public function callbackNowpayments(Request $request)
+    public function callbackBinance(Request $request)
     {
-        $status = $request->query('status');
-        $invoiceId = $request->query('invoice_id');
-        $donate = $invoiceId ? Donate::where('transaction_id', (string) $invoiceId)->first() : null;
-
-        if ($status === 'success') {
-            return redirect()->route('account.donate')->with('success', __('Payment successful! Your silk will be added shortly.'));
+        if ($request->query('status') === 'success') {
+            return redirect()->route('account.donate')->with('success', __('Thank you! Your payment is being processed and your silk will be added once confirmed.'));
         }
 
-        Error::log(['subject' => 'nowpayments callback', 'message' => 'NowPayments callback: payment failed or cancelled. Status: '.($status ?? 'missing').' | Invoice ID: '.($invoiceId ?? 'unknown').' | Amount: '.($donate?->amount ?? 'unknown').' | Donation status: '.($donate?->status ?? 'unknown').' | User ID: '.($donate?->jid ?? Auth::user()?->jid ?? 'guest'), 'jid' => $donate?->jid ?? Auth::user()?->jid, 'ip' => request()->ip()]);
+        Error::log(['subject' => 'binance callback', 'message' => 'Binance Pay callback: payment failed or cancelled. Status: '.($request->query('status') ?? 'missing').' | Prepay ID: '.($request->query('prepayId') ?? $request->query('prepay_id') ?? 'unknown').' | User ID: '.(Auth::user()?->jid ?? 'guest'), 'jid' => Auth::user()?->jid, 'ip' => request()->ip()]);
 
-        return redirect()->route('account.donate')->withErrors(['nowpayments' => 'Payment failed or was cancelled. Please try again.']);
+        return redirect()->route('account.donate')->withErrors(['binance' => 'Payment failed or was cancelled. Please try again.']);
     }
 
-    public function webhookNowpayments(Request $request)
+    public function webhookBinance(Request $request)
     {
-        $config = config('donate.nowpayments');
-        $data = $request->json()->all();
-        $received = (string) $request->header('x-nowpayments-sig');
+        $config = config('donate.binance');
+        $payload = (string) $request->getContent();
+        $timestamp = (string) $request->header('BinancePay-Timestamp', '');
+        $nonce = (string) $request->header('BinancePay-Nonce', '');
 
-        $sorted = $data;
-        $paths = [[]];
-        while ($paths) {
-            $path = array_pop($paths);
-            $node = &$sorted;
-            foreach ($path as $segment) {
-                $node = &$node[$segment];
-            }
-            if (! array_is_list($node)) {
-                ksort($node);
-            }
-            foreach (array_keys($node) as $key) {
-                if (is_array($node[$key])) {
-                    $childPath = $path;
-                    $childPath[] = $key;
-                    $paths[] = $childPath;
+        if ($timestamp === '' || $nonce === '' || $payload === '') {
+            Error::log(['subject' => 'binance webhook', 'message' => 'Missing webhook headers or payload.', 'jid' => null, 'ip' => request()->ip()]);
+
+            return response()->json(['returnCode' => 'FAIL', 'returnMessage' => 'Invalid request'], 400);
+        }
+
+        $newSignature = (string) $request->header('BinancePay-Signature-New', '');
+        $signature = $newSignature !== '' ? $newSignature : (string) $request->header('BinancePay-Signature', '');
+        $certSerial = $newSignature !== '' ? (string) $request->header('BinancePay-Certificate-SN-New', '') : (string) $request->header('BinancePay-Certificate-SN', '');
+
+        if ($certSerial === '' || $signature === '') {
+            Error::log(['subject' => 'binance webhook', 'message' => 'Missing webhook signature or certificate serial.', 'jid' => null, 'ip' => request()->ip()]);
+
+            return response()->json(['returnCode' => 'FAIL', 'returnMessage' => 'Invalid signature'], 401);
+        }
+
+        try {
+            $cacheKey = 'binance_certificates_'.md5((string) ($config['endpoint'] ?? '').'|'.($newSignature !== '' ? '/binancepay/openapi/certificates-new' : '/binancepay/openapi/certificates').'|'.(string) ($config['api_key'] ?? ''));
+            $cached = Cache::get($cacheKey);
+            $certs = is_array($cached['certs'] ?? null) ? $cached['certs'] : [];
+
+            $publicKey = null;
+            foreach ($certs as $cert) {
+                if (is_array($cert) && ! empty($cert['certPublic']) && ($newSignature !== '' ? (string) ($cert['certSerial'] ?? '') === $certSerial : strcasecmp((string) ($cert['certSerial'] ?? ''), $certSerial) === 0)) {
+                    $publicKey = (string) $cert['certPublic'];
+                    break;
                 }
             }
-            unset($node);
+
+            if ($publicKey === null && (empty($cached['fetched_at']) || time() - (int) $cached['fetched_at'] > 60)) {
+                if (empty($config['endpoint']) || empty($config['api_key']) || empty($config['api_secret'])) {
+                    throw new \RuntimeException('Binance Pay API credentials are not configured.');
+                }
+
+                $requestTimestamp = (string) (int) round(microtime(true) * 1000);
+                $requestNonce = Str::random(32);
+
+                $response = Http::withHeaders([
+                    'Accept' => 'application/json',
+                    'Content-Type' => 'application/json',
+                    'BinancePay-Timestamp' => $requestTimestamp,
+                    'BinancePay-Nonce' => $requestNonce,
+                    'BinancePay-Certificate-SN' => trim((string) $config['api_key']),
+                    'BinancePay-Signature' => strtoupper(hash_hmac('sha512', $requestTimestamp."\n".$requestNonce."\n{}\n", trim((string) $config['api_secret']))),
+                ])->connectTimeout(10)->timeout(20)->withBody('{}', 'application/json')->post(rtrim((string) $config['endpoint'], '/').($newSignature !== '' ? '/binancepay/openapi/certificates-new' : '/binancepay/openapi/certificates'));
+
+                $json = json_decode((string) $response->body(), true, 512, JSON_BIGINT_AS_STRING);
+                if (! $response->successful() || ! is_array($json) || ($json['status'] ?? '') !== 'SUCCESS') {
+                    throw new \RuntimeException(trim('HTTP '.$response->status().' - '.(is_array($json) ? ($json['code'] ?? $response->status()) : $response->status()).' - '.(collect([is_array($json) ? ($json['errorMessage'] ?? null) : null, is_array($json) ? ($json['msg'] ?? null) : null, is_array($json) ? ($json['message'] ?? null) : null, is_array($json) ? ($json['errorData'] ?? null) : null])->flatten()->filter()->first() ?: trim(Str::limit((string) $response->body(), 300))), ' -'));
+                }
+
+                $certs = is_array($json['data'] ?? null) ? $json['data'] : [];
+                if (isset($certs['certPublic'])) {
+                    $certs = [$certs];
+                }
+
+                Cache::put($cacheKey, ['fetched_at' => time(), 'certs' => $certs], 86400);
+
+                foreach ($certs as $cert) {
+                    if (is_array($cert) && ! empty($cert['certPublic']) && ($newSignature !== '' ? (string) ($cert['certSerial'] ?? '') === $certSerial : strcasecmp((string) ($cert['certSerial'] ?? ''), $certSerial) === 0)) {
+                        $publicKey = (string) $cert['certPublic'];
+                        break;
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+            Error::log(['subject' => 'binance webhook', 'message' => 'Unable to fetch Binance Pay certificates: '.$e->getMessage(), 'jid' => null, 'ip' => request()->ip()]);
+
+            return response()->json(['returnCode' => 'FAIL', 'returnMessage' => 'Verification unavailable'], 500);
         }
 
-        $hash = hash_hmac('sha512', json_encode($sorted, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $config['ipn_secret']);
-        if ($received === '' || ! hash_equals($hash, $received)) {
-            Error::log(['subject' => 'nowpayments webhook', 'message' => 'Invalid signature detected | Invoice ID: '.($data['invoice_id'] ?? 'unknown'), 'jid' => Auth::user()?->jid, 'ip' => request()->ip()]);
+        if ($publicKey === null
+            || ($decodedSignature = base64_decode($signature, true)) === false
+            || $decodedSignature === ''
+            || ($key = openssl_pkey_get_public($publicKey)) === false
+            || openssl_verify($timestamp."\n".$nonce."\n".$payload."\n", $decodedSignature, $key, OPENSSL_ALGO_SHA256) !== 1) {
+            Error::log(['subject' => 'binance webhook', 'message' => 'Invalid signature detected. Certificate SN: '.$certSerial, 'jid' => null, 'ip' => request()->ip()]);
 
-            return response('Invalid signature', 400);
+            return response()->json(['returnCode' => 'FAIL', 'returnMessage' => 'Invalid signature'], 401);
         }
 
-        if (($data['payment_status'] ?? '') !== 'finished') {
-            Error::log(['subject' => 'nowpayments webhook', 'message' => 'Wrong payment status: '.($data['payment_status'] ?? 'missing').' | Invoice ID: '.($data['invoice_id'] ?? 'unknown').' | Payment ID: '.($data['payment_id'] ?? 'unknown').' | Amount: '.($data['price_amount'] ?? 'unknown'), 'jid' => Auth::user()?->jid, 'ip' => request()->ip()]);
+        $event = json_decode($payload, true, 512, JSON_BIGINT_AS_STRING);
+        if (! is_array($event)) {
+            Error::log(['subject' => 'binance webhook', 'message' => 'Invalid JSON payload: '.Str::limit($payload, 500), 'jid' => null, 'ip' => request()->ip()]);
 
-            return response('OK', 200);
+            return response()->json(['returnCode' => 'FAIL', 'returnMessage' => 'Invalid payload'], 400);
         }
 
-        $donate = Donate::where('transaction_id', (string) ($data['invoice_id'] ?? ''))->first();
+        $data = $event['data'] ?? [];
+        if (is_string($data)) {
+            $data = json_decode($data, true, 512, JSON_BIGINT_AS_STRING);
+        }
+        $data = is_array($data) ? $data : [];
+
+        if (($event['bizType'] ?? '') !== 'PAY' || ($event['bizStatus'] ?? '') !== 'PAY_SUCCESS') {
+            Error::log(['subject' => 'binance webhook', 'message' => 'Ignored Binance Pay notification: '.($event['bizType'] ?? '').' / '.($event['bizStatus'] ?? '').' | Trade No: '.($data['merchantTradeNo'] ?? 'unknown'), 'jid' => null, 'ip' => request()->ip()]);
+
+            return response()->json(['returnCode' => 'SUCCESS', 'returnMessage' => null], 200);
+        }
+
+        $merchantTradeNo = (string) ($data['merchantTradeNo'] ?? '');
+        if ($merchantTradeNo === '') {
+            Error::log(['subject' => 'binance webhook', 'message' => 'Missing merchantTradeNo in webhook payload.', 'jid' => null, 'ip' => request()->ip()]);
+
+            return response()->json(['returnCode' => 'FAIL', 'returnMessage' => 'Missing order reference'], 422);
+        }
+
+        $donate = Donate::where('transaction_id', $merchantTradeNo)->first();
         if (! $donate) {
-            Error::log(['subject' => 'nowpayments webhook', 'message' => 'Transaction not found. Invoice ID: '.($data['invoice_id'] ?? 'unknown').' | Payment ID: '.($data['payment_id'] ?? 'unknown').' | Amount: '.($data['price_amount'] ?? 'unknown'), 'jid' => Auth::user()?->jid, 'ip' => request()->ip()]);
+            Error::log(['subject' => 'binance webhook', 'message' => 'Transaction not found. Trade No: '.$merchantTradeNo.' | Amount: '.($data['totalFee'] ?? 'unknown').' '.($data['currency'] ?? ''), 'jid' => null, 'ip' => request()->ip()]);
 
-            return response('Transaction not found.', 409);
+            return response()->json(['returnCode' => 'SUCCESS', 'returnMessage' => null], 200);
         }
 
-        $paidAmount = (float) ($data['price_amount'] ?? 0);
-        $paidCurrency = strtolower((string) ($data['price_currency'] ?? ''));
-        if (abs($paidAmount - (float) $donate->amount) > 0.001 || $paidCurrency !== strtolower((string) $config['currency'])) {
-            Error::log(['subject' => 'nowpayments webhook', 'message' => 'Invalid payment amount or currency: '.$paidAmount.' '.$paidCurrency.' | Expected: '.$donate->amount.' '.$config['currency'].' | Invoice ID: '.($data['invoice_id'] ?? 'unknown'), 'jid' => $donate->jid, 'ip' => request()->ip()]);
+        if ($donate->status === Donate::STATUS_SUCCESS) {
+            return response()->json(['returnCode' => 'SUCCESS', 'returnMessage' => null], 200);
+        }
 
-            return response('Invalid payment amount or currency', 422);
+        try {
+            if (empty($config['endpoint']) || empty($config['api_key']) || empty($config['api_secret'])) {
+                throw new \RuntimeException('Binance Pay API credentials are not configured.');
+            }
+
+            $body = json_encode(['merchantTradeNo' => $merchantTradeNo], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION | JSON_INVALID_UTF8_SUBSTITUTE);
+            if ($body === false) {
+                throw new \RuntimeException('Unable to encode Binance Pay request.');
+            }
+
+            $requestTimestamp = (string) (int) round(microtime(true) * 1000);
+            $requestNonce = Str::random(32);
+
+            $response = Http::withHeaders([
+                'Accept' => 'application/json',
+                'Content-Type' => 'application/json',
+                'BinancePay-Timestamp' => $requestTimestamp,
+                'BinancePay-Nonce' => $requestNonce,
+                'BinancePay-Certificate-SN' => trim((string) $config['api_key']),
+                'BinancePay-Signature' => strtoupper(hash_hmac('sha512', $requestTimestamp."\n".$requestNonce."\n".$body."\n", trim((string) $config['api_secret']))),
+            ])->connectTimeout(10)->timeout(20)->withBody($body, 'application/json')->post(rtrim((string) $config['endpoint'], '/').'/binancepay/openapi/order/query');
+
+            $json = json_decode((string) $response->body(), true, 512, JSON_BIGINT_AS_STRING);
+            if (! $response->successful() || ! is_array($json) || ($json['status'] ?? '') !== 'SUCCESS') {
+                throw new \RuntimeException(trim('HTTP '.$response->status().' - '.(is_array($json) ? ($json['code'] ?? $response->status()) : $response->status()).' - '.(collect([is_array($json) ? ($json['errorMessage'] ?? null) : null, is_array($json) ? ($json['msg'] ?? null) : null, is_array($json) ? ($json['message'] ?? null) : null, is_array($json) ? ($json['errorData'] ?? null) : null])->flatten()->filter()->first() ?: trim(Str::limit((string) $response->body(), 300))), ' -'));
+            }
+
+            $order = is_array($json['data'] ?? null) ? $json['data'] : [];
+        } catch (\Throwable $e) {
+            Error::log(['subject' => 'binance webhook', 'message' => 'Unable to query Binance Pay order: '.$e->getMessage().' | Trade No: '.$merchantTradeNo, 'jid' => $donate->jid, 'ip' => request()->ip()]);
+
+            return response()->json(['returnCode' => 'FAIL', 'returnMessage' => 'Unable to verify payment'], 500);
+        }
+
+        if (($order['status'] ?? '') !== 'PAID') {
+            Error::log(['subject' => 'binance webhook', 'message' => 'Order not paid yet. Status: '.($order['status'] ?? 'missing').' | Trade No: '.$merchantTradeNo, 'jid' => $donate->jid, 'ip' => request()->ip()]);
+
+            return response()->json(['returnCode' => 'FAIL', 'returnMessage' => 'Payment not confirmed'], 409);
+        }
+
+        $meta = json_decode((string) $donate->desc, true);
+        $meta = is_array($meta) ? $meta : [];
+        $paidAmount = $order['totalFee'] ?? $order['orderAmount'] ?? null;
+        if (! is_numeric($paidAmount)
+            || ! is_numeric($meta['total_fee'] ?? null)
+            || strtoupper((string) ($order['currency'] ?? '')) !== strtoupper((string) ($meta['currency'] ?? ''))
+            || abs((float) $paidAmount - (float) $meta['total_fee']) > 0.00000001) {
+            Error::log(['subject' => 'binance webhook', 'message' => 'Invalid payment amount or currency: '.($paidAmount ?? '').' '.strtoupper((string) ($order['currency'] ?? '')).' | Expected: '.($meta['total_fee'] ?? '').' '.strtoupper((string) ($meta['currency'] ?? '')).' | Trade No: '.$merchantTradeNo, 'jid' => $donate->jid, 'ip' => request()->ip()]);
+
+            return response()->json(['returnCode' => 'FAIL', 'returnMessage' => 'Invalid payment amount or currency'], 422);
         }
 
         $user = User::where('jid', $donate->jid)->first();
         if (! $user) {
-            Error::log(['subject' => 'nowpayments webhook', 'message' => 'User not found. User ID: '.$donate->jid.' | Invoice ID: '.($data['invoice_id'] ?? 'unknown'), 'jid' => $donate->jid, 'ip' => request()->ip()]);
+            Error::log(['subject' => 'binance webhook', 'message' => 'User not found. User ID: '.$donate->jid.' | Trade No: '.$merchantTradeNo, 'jid' => $donate->jid, 'ip' => request()->ip()]);
 
-            return response('User not found', 404);
+            return response()->json(['returnCode' => 'FAIL', 'returnMessage' => 'User not found'], 404);
         }
 
         $tbUser = $user->tbUser;
         if (! $tbUser) {
-            Error::log(['subject' => 'nowpayments webhook', 'message' => 'Game account not found for user JID '.$user->jid.' | Invoice ID: '.($data['invoice_id'] ?? 'unknown'), 'jid' => $user->jid, 'ip' => request()->ip()]);
+            Error::log(['subject' => 'binance webhook', 'message' => 'Game account not found for user JID '.$user->jid.' | Trade No: '.$merchantTradeNo, 'jid' => $user->jid, 'ip' => request()->ip()]);
 
-            return response('Game account not found.', 404);
+            return response()->json(['returnCode' => 'FAIL', 'returnMessage' => 'Game account not found'], 404);
         }
 
-        $claimed = Donate::whereKey($donate->getKey())->where('status', Donate::STATUS_PENDING)->update(['status' => Donate::STATUS_PROCESSING]);
-        if ($claimed !== 1) {
-            Error::log(['subject' => 'nowpayments webhook', 'message' => 'Transaction already processed. Invoice ID: '.($data['invoice_id'] ?? 'unknown').' | Payment ID: '.($data['payment_id'] ?? 'unknown'), 'jid' => $donate->jid, 'ip' => request()->ip()]);
+        $meta['provider_transaction_id'] = (string) ($order['transactionId'] ?? $data['transactionId'] ?? '');
+        if (Donate::whereKey($donate->getKey())->where('status', Donate::STATUS_PENDING)->update([
+            'status' => Donate::STATUS_PROCESSING,
+            'desc' => json_encode($meta, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+        ]) !== 1) {
+            if ($donate->refresh()->status === Donate::STATUS_SUCCESS) {
+                return response()->json(['returnCode' => 'SUCCESS', 'returnMessage' => null], 200);
+            }
 
-            return response('Transaction not found or already processed.', 409);
+            Error::log(['subject' => 'binance webhook', 'message' => 'Transaction already processed. Trade No: '.$merchantTradeNo.' | User ID: '.$donate->jid, 'jid' => $donate->jid, 'ip' => request()->ip()]);
+
+            return response()->json(['returnCode' => 'FAIL', 'returnMessage' => 'Transaction already processed'], 409);
         }
 
         try {
@@ -520,174 +700,296 @@ class DonateService
             $donate->update(['status' => Donate::STATUS_SUCCESS]);
         } catch (\Throwable $e) {
             $donate->update(['status' => Donate::STATUS_FAILED]);
-            Error::log(['subject' => 'nowpayments webhook', 'message' => 'Failed to complete payment: '.$e->getMessage().' | User ID: '.$donate->jid.' | Invoice ID: '.($data['invoice_id'] ?? 'unknown'), 'jid' => $donate->jid, 'ip' => request()->ip()]);
+            Error::log(['subject' => 'binance webhook', 'message' => 'Failed to complete payment: '.$e->getMessage().' | User ID: '.$donate->jid.' | Trade No: '.$merchantTradeNo, 'jid' => $donate->jid, 'ip' => request()->ip()]);
 
-            throw $e;
+            return response()->json(['returnCode' => 'FAIL', 'returnMessage' => 'Failed to complete payment'], 500);
         }
 
-        return response('OK', 200);
+        return response()->json(['returnCode' => 'SUCCESS', 'returnMessage' => null], 200);
     }
 
-    public function processFawaterk(Request $request)
+    public function processPaymob(Request $request)
     {
-        $config = config('donate.fawaterk');
+        $config = config('donate.paymob');
 
-        $request->validate(['price' => 'required|numeric|min:5']);
+        $request->validate(['price' => 'required|numeric|min:0.01']);
 
         $user = Auth::user();
 
         $package = collect($config['package'])->firstWhere('price', (float) $request->input('price'));
         if (! $package) {
-            Error::log(['subject' => 'fawaterk process', 'message' => 'Invalid package selected. Requested price: '.$request->input('price'), 'jid' => $user?->jid, 'ip' => request()->ip()]);
+            Error::log(['subject' => 'paymob process', 'message' => 'Invalid package selected. Requested price: '.$request->input('price'), 'jid' => $user?->jid, 'ip' => request()->ip()]);
 
-            return back()->withErrors(['fawaterk' => 'Invalid package selected.'])->withInput();
+            return back()->withErrors(['paymob' => 'Invalid package selected.'])->withInput();
         }
+
+        $currency = strtoupper((string) ($config['currency'] ?? 'EGP'));
+        $amountCents = (int) round((float) $package['price'] * 100);
+        $merchantOrderId = strtoupper(str_replace('-', '', (string) Str::uuid()));
 
         $response = Http::withHeaders([
+            'Authorization' => 'Token '.$config['secret_key'],
             'Content-Type' => 'application/json',
-            'Authorization' => 'Bearer '.$config['api_key'],
-        ])->post($config['endpoint'].'/api/v2/createInvoiceLink', [
-            'cartTotal' => $package['price'],
-            'currency' => $config['currency'],
-            'customer' => [
-                'first_name' => $user->username,
-                'email' => $user->email,
+            'Accept' => 'application/json',
+        ])->connectTimeout(10)->timeout(20)->post($config['endpoint'].'/v1/intention/', [
+            'amount' => $amountCents,
+            'currency' => $currency,
+            'payment_methods' => collect(explode(',', (string) ($config['integration_id'] ?? '')))
+                ->map(fn ($id) => trim($id))
+                ->filter()
+                ->map(fn ($id) => is_numeric($id) ? (int) $id : $id)
+                ->values()
+                ->all(),
+            'items' => [[
+                'name' => mb_substr($package['name'], 0, 50),
+                'amount' => $amountCents,
+                'description' => mb_substr($package['name'].' for '.config('app.name'), 0, 255),
+                'quantity' => 1,
+            ]],
+            'billing_data' => [
+                'apartment' => 'NA',
+                'floor' => 'NA',
+                'first_name' => mb_substr((string) ($user->username ?: 'Customer'), 0, 50),
+                'last_name' => 'NA',
+                'street' => 'NA',
+                'building' => 'NA',
+                'city' => 'Cairo',
+                'country' => 'EG',
+                'state' => 'Cairo',
+                'postal_code' => 'NA',
+                'phone_number' => (string) ($user->phone ?: '01000000000'),
+                'email' => (string) ($user->email ?: 'customer@example.com'),
             ],
-            'redirectionUrls' => [
-                'successUrl' => route('callback', ['method' => 'fawaterk', 'status' => 'success']),
-                'failUrl' => route('callback', ['method' => 'fawaterk', 'status' => 'fail']),
-                'pendingUrl' => route('callback', ['method' => 'fawaterk', 'status' => 'pending']),
-            ],
-            'cartItems' => [
-                [
-                    'name' => $package['name'],
-                    'price' => $package['price'],
-                    'quantity' => 1,
-                ],
-            ],
+            'extras' => ['jid' => (string) $user->jid],
+            'special_reference' => $merchantOrderId,
+            'expiration' => 3600,
+            'notification_url' => route('webhook', ['method' => 'paymob']),
+            'redirection_url' => route('callback', ['method' => 'paymob']),
         ]);
 
-        if (! $response->successful() || $response->json('status') !== 'success') {
-            $errorMessage = is_array($response->json('message')) ? collect($response->json('message'))->flatten()->first() : $response->json('message');
-            $errorMessage = $errorMessage ?: 'An error occurred';
+        if (! $response->successful()) {
+            Error::log(['subject' => 'paymob process', 'message' => 'Payment Failed: '.trim('HTTP '.$response->status().' - '.(collect([$response->json('detail'), $response->json('message'), $response->json('error'), $response->json('errors')])->flatten()->filter()->first() ?: 'No error message').' - '.Str::limit(trim((string) $response->body()), 500), ' -').' | Package: '.$package['name'].' ('.$package['price'].')', 'jid' => $user?->jid, 'ip' => request()->ip()]);
 
-            $providerMessage = collect([$response->json('message'), $response->json('error_description'), $response->json('error.message'), $response->json('error')])->flatten()->filter()->first() ?: 'No error message';
-            $providerError = trim('HTTP '.$response->status().' - '.$providerMessage.' - '.Str::limit(trim((string) $response->body()), 500), ' -');
-            Error::log(['subject' => 'fawaterk process', 'message' => 'Payment Failed: '.$errorMessage.' | API: '.$providerError.' | Package: '.$package['name'].' ('.$package['price'].')', 'jid' => $user?->jid, 'ip' => request()->ip()]);
-
-            return back()->withErrors(['fawaterk' => 'Payment Failed: '.$errorMessage])->withInput();
+            return back()->withErrors(['paymob' => 'Payment Failed: An error occurred'])->withInput();
         }
 
-        if (! $response->json('data.url') || ! $response->json('data.invoiceId')) {
-            Error::log(['subject' => 'fawaterk process', 'message' => 'Payment Failed: Missing payment URL/invoice ID. Invoice ID: '.($response->json('data.invoiceId') ?? 'unknown').' | Package: '.$package['name'].' ('.$package['price'].') | '.Str::limit($response->body(), 500), 'jid' => $user?->jid, 'ip' => request()->ip()]);
+        $clientSecret = (string) ($response->json('client_secret') ?? '');
+        $paymobOrderId = (string) ($response->json('intention_order_id') ?? $response->json('payment_keys.0.order_id') ?? '');
+        $publicKey = trim((string) ($config['public_key'] ?? ''));
+        $checkoutEndpoint = rtrim((string) ($config['checkout_endpoint'] ?? 'https://eg.checkout.paymob.com'), '/');
 
-            return back()->withErrors(['fawaterk' => 'Payment Failed: An error occurred'])->withInput();
+        if ($clientSecret === '' || $publicKey === '' || $checkoutEndpoint === '') {
+            Error::log(['subject' => 'paymob process', 'message' => 'Payment Failed: Missing client secret/public key/checkout URL. Intention ID: '.($response->json('id') ?: 'unknown').' | Package: '.$package['name'].' ('.$package['price'].') | '.Str::limit($response->body(), 500), 'jid' => $user?->jid, 'ip' => request()->ip()]);
+
+            return back()->withErrors(['paymob' => 'Payment Failed: An error occurred'])->withInput();
         }
 
         try {
             Donate::log([
-                'method' => 'Fawaterk',
-                'transaction_id' => (string) $response->json('data.invoiceId'),
+                'method' => $config['name'] ?? 'Paymob',
+                'transaction_id' => $paymobOrderId !== '' ? $paymobOrderId : $merchantOrderId,
                 'status' => Donate::STATUS_PENDING,
                 'amount' => $package['price'],
                 'type' => $package['type'],
                 'value' => $package['value'],
+                'desc' => json_encode([
+                    'amount_cents' => $amountCents,
+                    'currency' => $currency,
+                    'merchant_order_id' => $merchantOrderId,
+                    'order_id' => $paymobOrderId,
+                    'intention_id' => (string) ($response->json('id') ?? ''),
+                ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
                 'jid' => $user->jid,
-                'ip' => request()->ip(),
+                'ip' => $request->ip(),
             ]);
         } catch (QueryException $e) {
             if ((string) $e->getCode() === '23000' || (string) ($e->errorInfo[0] ?? '') === '23000') {
-                Error::log(['subject' => 'fawaterk process', 'message' => 'This invoice was already processed. Invoice ID: '.$response->json('data.invoiceId').' | User ID: '.$user->jid, 'jid' => $user->jid, 'ip' => request()->ip()]);
+                Error::log(['subject' => 'paymob process', 'message' => 'This payment was already processed. Order ID: '.$paymobOrderId.' | User ID: '.$user->jid, 'jid' => $user->jid, 'ip' => request()->ip()]);
 
-                return back()->withErrors(['fawaterk' => 'This invoice was already processed.'])->withInput();
+                return back()->withErrors(['paymob' => 'This payment was already processed.'])->withInput();
             }
 
-            Error::log(['subject' => 'fawaterk process', 'message' => 'Failed to store transaction: '.$e->getMessage().' | Invoice ID: '.$response->json('data.invoiceId').' | User ID: '.$user->jid, 'jid' => $user->jid, 'ip' => request()->ip()]);
+            Error::log(['subject' => 'paymob process', 'message' => 'Failed to store transaction: '.$e->getMessage().' | Order ID: '.$paymobOrderId.' | User ID: '.$user->jid, 'jid' => $user->jid, 'ip' => request()->ip()]);
             throw $e;
         }
 
-        return redirect()->away($response->json('data.url'));
+        return redirect()->away($checkoutEndpoint.'/?'.http_build_query([
+            'publicKey' => $publicKey,
+            'clientSecret' => $clientSecret,
+        ], '', '&', PHP_QUERY_RFC3986));
     }
 
-    public function callbackFawaterk(Request $request)
+    public function callbackPaymob(Request $request)
     {
-        $status = $request->query('status');
-        $invoiceId = $request->query('invoice_id');
-        $donate = $invoiceId ? Donate::where('transaction_id', (string) $invoiceId)->first() : null;
+        $data = $request->query();
+        $hmac = strtolower((string) ($data['hmac'] ?? $request->input('hmac') ?? ''));
+        $orderId = (string) ($data['order_id'] ?? $data['order'] ?? '');
+        $donate = $orderId !== '' ? Donate::where('transaction_id', $orderId)->first() : null;
 
-        if ($status === 'success') {
-            return redirect()->route('account.donate')->with('success', __('Payment successful! Your silk will be added shortly.'));
+        $signed = implode('', array_map(
+            fn ($value) => is_bool($value) ? ($value ? 'true' : 'false') : ($value === null ? '' : (string) $value),
+            [
+                $data['amount_cents'] ?? null,
+                $data['created_at'] ?? null,
+                $data['currency'] ?? null,
+                $data['error_occured'] ?? null,
+                $data['has_parent_transaction'] ?? null,
+                $data['id'] ?? null,
+                $data['integration_id'] ?? null,
+                $data['is_3d_secure'] ?? null,
+                $data['is_auth'] ?? null,
+                $data['is_capture'] ?? null,
+                $data['is_refunded'] ?? null,
+                $data['is_standalone_payment'] ?? null,
+                $data['is_voided'] ?? null,
+                $orderId,
+                $data['owner'] ?? null,
+                $data['pending'] ?? null,
+                $data['source_data.pan'] ?? $data['source_data_pan'] ?? null,
+                $data['source_data.sub_type'] ?? $data['source_data_sub_type'] ?? null,
+                $data['source_data.type'] ?? $data['source_data_type'] ?? null,
+                $data['success'] ?? null,
+            ]
+        ));
+
+        $hmacSecret = (string) config('donate.paymob.hmac_secret', '');
+        if ($hmacSecret === '' || $hmac === '' || ! hash_equals(hash_hmac('sha512', $signed, $hmacSecret), $hmac)) {
+            Error::log(['subject' => 'paymob callback', 'message' => 'Invalid HMAC detected. Transaction ID: '.($data['id'] ?? 'unknown').' | Order ID: '.($orderId ?: 'unknown'), 'jid' => $donate?->jid ?? Auth::user()?->jid, 'ip' => request()->ip()]);
+
+            return redirect()->route('account.donate')->withErrors(['paymob' => 'Invalid payment response.']);
         }
 
-        if ($status === 'fail') {
-            Error::log(['subject' => 'fawaterk callback', 'message' => 'Fawaterk callback: payment failed | Invoice ID: '.($invoiceId ?? 'unknown').' | Amount: '.($donate?->amount ?? 'unknown').' | Donation status: '.($donate?->status ?? 'unknown').' | User ID: '.($donate?->jid ?? Auth::user()?->jid ?? 'guest'), 'jid' => $donate?->jid ?? Auth::user()?->jid, 'ip' => request()->ip()]);
-
-            return redirect()->route('account.donate')->withErrors(['fawaterk' => 'Payment failed. Please try again.']);
+        if (filter_var($data['success'] ?? false, FILTER_VALIDATE_BOOLEAN) && ! filter_var($data['pending'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+            return redirect()->route('account.donate')->with('success', __('Thank you! Your payment is being processed and your silk will be added once confirmed.'));
         }
 
-        if ($status === 'pending') {
-            Error::log(['subject' => 'fawaterk callback', 'message' => 'Fawaterk callback: payment pending | Invoice ID: '.($invoiceId ?? 'unknown').' | Amount: '.($donate?->amount ?? 'unknown').' | Donation status: '.($donate?->status ?? 'unknown').' | User ID: '.($donate?->jid ?? Auth::user()?->jid ?? 'guest'), 'jid' => $donate?->jid ?? Auth::user()?->jid, 'ip' => request()->ip()]);
+        if (filter_var($data['pending'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+            Error::log(['subject' => 'paymob callback', 'message' => 'Paymob callback: payment pending | Transaction ID: '.($data['id'] ?? 'unknown').' | Order ID: '.($orderId ?: 'unknown').' | Amount: '.($donate?->amount ?? 'unknown').' | Donation status: '.($donate?->status ?? 'unknown').' | User ID: '.($donate?->jid ?? Auth::user()?->jid ?? 'guest'), 'jid' => $donate?->jid ?? Auth::user()?->jid, 'ip' => request()->ip()]);
 
             return redirect()->route('account.donate')->with('info', __('Payment is pending. Your silk will be added once confirmed.'));
         }
 
-        Error::log(['subject' => 'fawaterk callback', 'message' => 'Fawaterk callback: unknown status ('.($status ?? 'missing').') | Invoice ID: '.($invoiceId ?? 'unknown').' | Amount: '.($donate?->amount ?? 'unknown').' | Donation status: '.($donate?->status ?? 'unknown').' | User ID: '.($donate?->jid ?? Auth::user()?->jid ?? 'guest'), 'jid' => $donate?->jid ?? Auth::user()?->jid, 'ip' => request()->ip()]);
+        Error::log(['subject' => 'paymob callback', 'message' => 'Paymob callback: payment failed | Transaction ID: '.($data['id'] ?? 'unknown').' | Order ID: '.($orderId ?: 'unknown').' | Amount: '.($donate?->amount ?? 'unknown').' | Donation status: '.($donate?->status ?? 'unknown').' | User ID: '.($donate?->jid ?? Auth::user()?->jid ?? 'guest'), 'jid' => $donate?->jid ?? Auth::user()?->jid, 'ip' => request()->ip()]);
 
-        return redirect()->route('account.donate')->withErrors(['fawaterk' => 'Unknown payment status.']);
+        return redirect()->route('account.donate')->withErrors(['paymob' => 'Payment failed. Please try again.']);
     }
 
-    public function webhookFawaterk(Request $request)
+    public function webhookPaymob(Request $request)
     {
-        $config = config('donate.fawaterk');
-        $data = $request->all();
+        $payload = (string) $request->getContent();
+        $data = json_decode($payload, true, 512, JSON_BIGINT_AS_STRING);
 
-        $hash = hash_hmac('sha256', 'InvoiceId='.($data['invoice_id'] ?? '').'&InvoiceKey='.($data['invoice_key'] ?? '').'&PaymentMethod='.($data['payment_method'] ?? ''), $config['provider_key']);
-        if (! hash_equals($hash, (string) ($data['hashKey'] ?? ''))) {
-            Error::log(['subject' => 'fawaterk webhook', 'message' => 'Invalid hash detected for invoice: '.($data['invoice_id'] ?? 'unknown').' | Payment method: '.($data['payment_method'] ?? 'unknown'), 'ip' => request()->ip()]);
+        if (! is_array($data)) {
+            Error::log(['subject' => 'paymob webhook', 'message' => 'Invalid JSON payload: '.Str::limit($payload, 500), 'jid' => null, 'ip' => request()->ip()]);
 
-            return response('Invalid Hash', 400);
+            return response('Invalid payload', 400);
         }
 
-        if (($data['invoice_status'] ?? '') !== 'paid') {
-            Error::log(['subject' => 'fawaterk webhook', 'message' => 'Unexpected invoice status: '.($data['invoice_status'] ?? 'missing').' | Invoice ID: '.($data['invoice_id'] ?? 'unknown'), 'jid' => null, 'ip' => request()->ip()]);
+        $obj = $data['obj'] ?? null;
+        if (($data['type'] ?? '') !== 'TRANSACTION' || ! is_array($obj)) {
+            Error::log(['subject' => 'paymob webhook', 'message' => 'Ignored Paymob callback type: '.((string) ($data['type'] ?? '') ?: 'unknown'), 'jid' => null, 'ip' => request()->ip()]);
+
+            return response('OK', 200);
+        }
+
+        $hmac = strtolower((string) ($request->query('hmac') ?? $request->input('hmac') ?? ''));
+        $signed = implode('', array_map(
+            fn ($value) => is_bool($value) ? ($value ? 'true' : 'false') : ($value === null ? '' : (string) $value),
+            [
+                $obj['amount_cents'] ?? null,
+                $obj['created_at'] ?? null,
+                $obj['currency'] ?? null,
+                $obj['error_occured'] ?? null,
+                $obj['has_parent_transaction'] ?? null,
+                $obj['id'] ?? null,
+                $obj['integration_id'] ?? null,
+                $obj['is_3d_secure'] ?? null,
+                $obj['is_auth'] ?? null,
+                $obj['is_capture'] ?? null,
+                $obj['is_refunded'] ?? null,
+                $obj['is_standalone_payment'] ?? null,
+                $obj['is_voided'] ?? null,
+                $obj['order']['id'] ?? null,
+                $obj['owner'] ?? null,
+                $obj['pending'] ?? null,
+                $obj['source_data']['pan'] ?? null,
+                $obj['source_data']['sub_type'] ?? null,
+                $obj['source_data']['type'] ?? null,
+                $obj['success'] ?? null,
+            ]
+        ));
+
+        $hmacSecret = (string) config('donate.paymob.hmac_secret', '');
+        if ($hmacSecret === '' || $hmac === '' || ! hash_equals(hash_hmac('sha512', $signed, $hmacSecret), $hmac)) {
+            Error::log(['subject' => 'paymob webhook', 'message' => 'Invalid HMAC detected. Transaction ID: '.($obj['id'] ?? 'unknown').' | Order ID: '.($obj['order']['id'] ?? 'unknown'), 'jid' => null, 'ip' => request()->ip()]);
+
+            return response('Invalid HMAC', 401);
+        }
+
+        if (
+            ! filter_var($obj['success'] ?? false, FILTER_VALIDATE_BOOLEAN)
+            || filter_var($obj['pending'] ?? false, FILTER_VALIDATE_BOOLEAN)
+            || filter_var($obj['is_refunded'] ?? false, FILTER_VALIDATE_BOOLEAN)
+            || filter_var($obj['is_voided'] ?? false, FILTER_VALIDATE_BOOLEAN)
+        ) {
+            Error::log(['subject' => 'paymob webhook', 'message' => 'Unexpected transaction status. Success: '.($obj['success'] ?? 'missing').' | Pending: '.($obj['pending'] ?? 'missing').' | Refunded: '.($obj['is_refunded'] ?? 'missing').' | Voided: '.($obj['is_voided'] ?? 'missing').' | Transaction ID: '.($obj['id'] ?? 'unknown'), 'jid' => null, 'ip' => request()->ip()]);
 
             return response('Not paid', 200);
         }
 
-        $donate = Donate::where('transaction_id', (string) ($data['invoice_id'] ?? ''))->first();
+        $paymobOrderId = (string) ($obj['order']['id'] ?? '');
+        $merchantOrderId = (string) ($obj['order']['merchant_order_id'] ?? $obj['merchant_order_id'] ?? '');
+        $donate = $paymobOrderId !== '' ? Donate::where('transaction_id', $paymobOrderId)->first() : null;
+        if (! $donate && $merchantOrderId !== '') {
+            $donate = Donate::where('transaction_id', $merchantOrderId)->first();
+        }
         if (! $donate) {
-            Error::log(['subject' => 'fawaterk webhook', 'message' => 'Transaction not found. Invoice ID: '.($data['invoice_id'] ?? 'unknown'), 'jid' => null, 'ip' => request()->ip()]);
+            Error::log(['subject' => 'paymob webhook', 'message' => 'Transaction not found. Order ID: '.($paymobOrderId ?: 'unknown').' | Merchant Order ID: '.($merchantOrderId ?: 'unknown'), 'jid' => null, 'ip' => request()->ip()]);
 
             return response('Transaction not found.', 409);
         }
 
-        $paidCurrency = $data['paidCurrency'] ?? $data['paid_currency'] ?? $data['currency'] ?? null;
-        $paidAmount = $data['paidAmount'] ?? $data['paid_amount'] ?? $data['invoice_amount'] ?? null;
-        $normalizedPaidAmount = $paidAmount !== null ? (float) str_replace(',', '.', preg_replace('/[^0-9.,-]/', '', (string) $paidAmount)) : null;
-        if (($paidCurrency !== null && strtoupper((string) $paidCurrency) !== strtoupper((string) $config['currency']))
-            || ($normalizedPaidAmount !== null && abs($normalizedPaidAmount - (float) $donate->amount) > 0.001)) {
-            Error::log(['subject' => 'fawaterk webhook', 'message' => 'Invalid payment amount or currency: '.($paidAmount ?? 'unknown').' '.($paidCurrency ?? 'unknown').' | Expected: '.$donate->amount.' '.$config['currency'].' | Invoice ID: '.($data['invoice_id'] ?? 'unknown'), 'jid' => $donate->jid, 'ip' => request()->ip()]);
+        if ($donate->status === Donate::STATUS_SUCCESS) {
+            return response('OK', 200);
+        }
+
+        $meta = json_decode((string) $donate->desc, true);
+        $meta = is_array($meta) ? $meta : [];
+        $expectedCents = (int) ($meta['amount_cents'] ?? (int) round((float) $donate->amount * 100));
+        $expectedCurrency = strtoupper((string) ($meta['currency'] ?? (config('donate.paymob.currency') ?? 'EGP')));
+        $paidCents = $obj['amount_cents'] ?? $obj['paid_amount_cents'] ?? null;
+        if (! is_numeric($paidCents) || (int) $paidCents !== $expectedCents || strtoupper((string) ($obj['currency'] ?? '')) !== $expectedCurrency) {
+            Error::log(['subject' => 'paymob webhook', 'message' => 'Invalid payment amount or currency: '.($paidCents ?? 'unknown').' '.(strtoupper((string) ($obj['currency'] ?? '')) ?: 'unknown').' | Expected: '.$expectedCents.' '.$expectedCurrency.' | Order ID: '.$paymobOrderId, 'jid' => $donate->jid, 'ip' => request()->ip()]);
 
             return response('Invalid payment amount or currency', 422);
         }
 
         $user = User::where('jid', $donate->jid)->first();
         if (! $user) {
-            Error::log(['subject' => 'fawaterk webhook', 'message' => 'User not found. User ID: '.$donate->jid.' | Invoice ID: '.($data['invoice_id'] ?? 'unknown'), 'jid' => $donate->jid, 'ip' => request()->ip()]);
+            Error::log(['subject' => 'paymob webhook', 'message' => 'User not found. User ID: '.$donate->jid.' | Order ID: '.$paymobOrderId, 'jid' => $donate->jid, 'ip' => request()->ip()]);
 
             return response('User not found', 404);
         }
 
         $tbUser = $user->tbUser;
         if (! $tbUser) {
-            Error::log(['subject' => 'fawaterk webhook', 'message' => 'Game account not found for user JID '.$user->jid.' | Invoice ID: '.($data['invoice_id'] ?? 'unknown'), 'jid' => $user->jid, 'ip' => request()->ip()]);
+            Error::log(['subject' => 'paymob webhook', 'message' => 'Game account not found for user JID '.$user->jid.' | Order ID: '.$paymobOrderId, 'jid' => $user->jid, 'ip' => request()->ip()]);
 
             return response('Game account not found.', 404);
         }
 
-        $claimed = Donate::whereKey($donate->getKey())->where('status', Donate::STATUS_PENDING)->update(['status' => Donate::STATUS_PROCESSING]);
-        if ($claimed !== 1) {
-            Error::log(['subject' => 'fawaterk webhook', 'message' => 'Transaction already processed. Invoice ID: '.($data['invoice_id'] ?? 'unknown'), 'jid' => $donate->jid, 'ip' => request()->ip()]);
+        $meta['provider_transaction_id'] = (string) ($obj['id'] ?? '');
+        $meta['order_id'] = $paymobOrderId;
+        $meta['merchant_order_id'] = $merchantOrderId;
+        if (Donate::whereKey($donate->getKey())->where('status', Donate::STATUS_PENDING)->update([
+            'status' => Donate::STATUS_PROCESSING,
+            'desc' => json_encode($meta, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+        ]) !== 1) {
+            if ($donate->refresh()->status === Donate::STATUS_SUCCESS) {
+                return response('OK', 200);
+            }
+
+            Error::log(['subject' => 'paymob webhook', 'message' => 'Transaction already processed. Order ID: '.$paymobOrderId, 'jid' => $donate->jid, 'ip' => request()->ip()]);
 
             return response('Transaction already processed.', 409);
         }
@@ -697,9 +999,9 @@ class DonateService
             $donate->update(['status' => Donate::STATUS_SUCCESS]);
         } catch (\Throwable $e) {
             $donate->update(['status' => Donate::STATUS_FAILED]);
-            Error::log(['subject' => 'fawaterk webhook', 'message' => 'Failed to complete payment: '.$e->getMessage().' | User ID: '.$donate->jid.' | Invoice ID: '.($data['invoice_id'] ?? 'unknown'), 'jid' => $donate->jid, 'ip' => request()->ip()]);
+            Error::log(['subject' => 'paymob webhook', 'message' => 'Failed to complete payment: '.$e->getMessage().' | User ID: '.$donate->jid.' | Order ID: '.$paymobOrderId, 'jid' => $donate->jid, 'ip' => request()->ip()]);
 
-            throw $e;
+            return response('Failed to complete payment', 500);
         }
 
         return response('OK', 200);
@@ -741,14 +1043,15 @@ class DonateService
         ]);
 
         if (! $response->successful()) {
-            $providerMessage = collect([$response->json('message'), $response->json('error_description'), $response->json('error.message'), $response->json('error')])->flatten()->filter()->first() ?: 'No error message';
-            $providerError = trim('HTTP '.$response->status().' - '.$providerMessage.' - '.Str::limit(trim((string) $response->body()), 500), ' -');
-            Error::log(['subject' => 'maxicard process', 'message' => 'Payment Failed: '.$providerError, 'jid' => $user->jid, 'ip' => request()->ip()]);
+            Error::log(['subject' => 'maxicard process', 'message' => 'Payment Failed: '.trim('HTTP '.$response->status().' - '.(collect([$response->json('message'), $response->json('error_description'), $response->json('error.message'), $response->json('error')])->flatten()->filter()->first() ?: 'No error message').' - '.Str::limit(trim((string) $response->body()), 500), ' -'), 'jid' => $user->jid, 'ip' => request()->ip()]);
 
             return back()->withErrors(['maxicard' => 'Payment Failed: An error occurred'])->withInput();
         }
 
-        $xml = simplexml_load_string($response->body(), \SimpleXMLElement::class, LIBXML_NONET);
+        $previousErrors = libxml_use_internal_errors(true);
+        $xml = simplexml_load_string(trim($response->body()), \SimpleXMLElement::class, LIBXML_NONET);
+        libxml_clear_errors();
+        libxml_use_internal_errors($previousErrors);
         if ($xml === false) {
             Error::log(['subject' => 'maxicard process', 'message' => 'Invalid response from payment provider: '.Str::limit($response->body(), 500), 'jid' => $user->jid, 'ip' => request()->ip()]);
 
@@ -757,13 +1060,20 @@ class DonateService
 
         if (trim((string) $xml->params->durum) !== 'ok' || intval(trim((string) $xml->params->siparis_no)) <= 0) {
             $providerMessage = trim((string) $xml->params->aciklama);
+            if ($providerMessage === '') {
+                $providerMessage = trim((string) $xml->params->durum) ?: 'An error occurred';
+            }
             Error::log(['subject' => 'maxicard process', 'message' => 'Payment Failed: '.$providerMessage.' | durum: '.trim((string) $xml->params->durum).' | Order ID: '.trim((string) $xml->params->siparis_no).' | Amount: '.trim((string) $xml->params->tutar), 'jid' => $user->jid, 'ip' => request()->ip()]);
 
             return back()->withErrors(['maxicard' => 'Payment Failed: '.$providerMessage])->withInput();
         }
 
         $rawAmount = trim((string) $xml->params->tutar);
-        $providerAmount = (float) str_replace(',', '.', preg_replace('/[^0-9.,-]/', '', $rawAmount));
+        $normalizedAmount = preg_replace('/[^0-9.,-]/', '', $rawAmount);
+        if (str_contains($normalizedAmount, ',') && str_contains($normalizedAmount, '.')) {
+            $normalizedAmount = str_replace('.', '', $normalizedAmount);
+        }
+        $providerAmount = (float) str_replace(',', '.', $normalizedAmount);
         $package = collect($config['package'])->firstWhere('price', $providerAmount);
         if (! $package) {
             Error::log(['subject' => 'maxicard process', 'message' => 'Invalid package price. Provider amount: '.$providerAmount.' | Raw amount: '.$rawAmount.' | Order ID: '.trim((string) $xml->params->siparis_no), 'jid' => $user->jid, 'ip' => request()->ip()]);
@@ -815,21 +1125,23 @@ class DonateService
             return back()->withErrors(['hipocard' => 'Game account not found.'])->withInput();
         }
 
-        $response = Http::withHeaders([
-            'Content-Type' => 'application/json',
-            'api-key' => $config['api_key'],
-            'api-secret' => $config['api_password'],
-        ])->post($config['endpoint'], [
-            'epin_code' => $request->code,
-            'epin_secret' => $request->password,
-            'player_name' => $user->username,
-            'used_ip' => $request->ip(),
-        ]);
+        $response = Http::asForm()
+            ->timeout(20)
+            ->withHeaders([
+                'Accept' => 'application/json',
+                'User-Agent' => config('app.name').' ('.config('app.url').')',
+                'api-key' => $config['api_key'],
+                'api-secret' => $config['api_password'],
+            ])
+            ->post($config['endpoint'], [
+                'epin_code' => $request->code,
+                'epin_secret' => $request->password,
+                'player_name' => $user->username,
+                'used_ip' => $request->ip(),
+            ]);
 
         if (! $response->successful() || $response->json('success') !== true) {
-            $providerMessage = collect([$response->json('message'), $response->json('error_description'), $response->json('error.message'), $response->json('error')])->flatten()->filter()->first() ?: 'No error message';
-            $providerError = trim('HTTP '.$response->status().' - '.$providerMessage.' - '.Str::limit(trim((string) $response->body()), 500), ' -');
-            Error::log(['subject' => 'hipocard process', 'message' => 'Payment Failed: '.$providerError, 'jid' => $user->jid, 'ip' => request()->ip()]);
+            Error::log(['subject' => 'hipocard process', 'message' => 'Payment Failed: '.trim('HTTP '.$response->status().' - '.(collect([$response->json('message'), $response->json('error_description'), $response->json('error.message'), $response->json('error')])->flatten()->filter()->first() ?: 'No error message').' - '.Str::limit(trim((string) $response->body()), 500), ' -'), 'jid' => $user->jid, 'ip' => request()->ip()]);
 
             return back()->withErrors(['hipocard' => 'Payment Failed: '.($response->json('message') ?? 'An error occurred')])->withInput();
         }
@@ -887,36 +1199,41 @@ class DonateService
 
         $hash = base64_encode(hash_hmac('sha256', $user->jid.trim($user->email).$user->username.$config['api_key'], $config['api_password'], true));
         $referenceId = (string) Str::uuid();
+        $currency = strtoupper((string) ($config['currency'] ?? 'TRY'));
+        $currency = $currency === '' || $currency === 'TL' ? 'TRY' : $currency;
 
-        $response = Http::asForm()->post($config['endpoint'], [
-            'api_key' => $config['api_key'],
-            'api_secret' => $config['api_password'],
-            'user_id' => $user->jid,
-            'username' => $user->username,
-            'email' => $user->email,
-            'ip_address' => $request->ip(),
-            'hash' => $hash,
-            'pro' => true,
-            'product' => [
-                'name' => $package['name'],
-                'price' => (int) round($package['price'] * 100),
-                'reference_id' => $referenceId,
-                'commission_type' => $config['commission_type'],
-            ],
-        ]);
+        $response = Http::asForm()
+            ->timeout(20)
+            ->withHeaders([
+                'Accept' => 'application/json',
+                'User-Agent' => config('app.name').' ('.config('app.url').')',
+            ])
+            ->post($config['endpoint'], [
+                'api_key' => $config['api_key'],
+                'api_secret' => $config['api_password'],
+                'user_id' => $user->jid,
+                'username' => $user->username,
+                'email' => $user->email,
+                'ip_address' => $request->ip(),
+                'hash' => $hash,
+                'pro' => true,
+                'product' => [
+                    'name' => $package['name'],
+                    'price' => (int) round($package['price'] * 100),
+                    'currency' => $currency,
+                    'reference_id' => $referenceId,
+                    'commission_type' => $config['commission_type'],
+                ],
+            ]);
 
         if (! $response->successful() || $response->json('success') !== true) {
-            $providerMessage = collect([$response->json('message'), $response->json('error_description'), $response->json('error.message'), $response->json('error')])->flatten()->filter()->first() ?: 'No error message';
-            $providerError = trim('HTTP '.$response->status().' - '.$providerMessage.' - '.Str::limit(trim((string) $response->body()), 500), ' -');
-            Error::log(['subject' => 'hipopay process', 'message' => 'Payment Failed: '.$providerError.' | Package: '.$package['name'].' ('.$package['price'].')', 'jid' => $user->jid, 'ip' => request()->ip()]);
+            Error::log(['subject' => 'hipopay process', 'message' => 'Payment Failed: '.trim('HTTP '.$response->status().' - '.(collect([$response->json('message'), $response->json('error_description'), $response->json('error.message'), $response->json('error')])->flatten()->filter()->first() ?: 'No error message').' - '.Str::limit(trim((string) $response->body()), 500), ' -').' | Package: '.$package['name'].' ('.$package['price'].')', 'jid' => $user->jid, 'ip' => request()->ip()]);
 
             return back()->withErrors(['hipopay' => 'Payment Failed: '.($response->json('message') ?? 'An error occurred')])->withInput();
         }
 
         if (! $response->json('data.payment_url')) {
-            $providerMessage = collect([$response->json('message'), $response->json('error_description'), $response->json('error.message'), $response->json('error')])->flatten()->filter()->first() ?: 'No error message';
-            $providerError = trim('HTTP '.$response->status().' - '.$providerMessage.' - '.Str::limit(trim((string) $response->body()), 500), ' -');
-            Error::log(['subject' => 'hipopay process', 'message' => 'Payment Failed: Missing payment URL. | API: '.$providerError.' | Package: '.$package['name'].' ('.$package['price'].')', 'jid' => $user->jid, 'ip' => request()->ip()]);
+            Error::log(['subject' => 'hipopay process', 'message' => 'Payment Failed: Missing payment URL. | API: '.trim('HTTP '.$response->status().' - '.(collect([$response->json('message'), $response->json('error_description'), $response->json('error.message'), $response->json('error')])->flatten()->filter()->first() ?: 'No error message').' - '.Str::limit(trim((string) $response->body()), 500), ' -').' | Package: '.$package['name'].' ('.$package['price'].')', 'jid' => $user->jid, 'ip' => request()->ip()]);
 
             return back()->withErrors(['hipopay' => 'Payment Failed: An error occurred'])->withInput();
         }
@@ -965,7 +1282,7 @@ class DonateService
         }
 
         $product = is_array($data['product'] ?? null) ? $data['product'] : [];
-        $referenceId = $product['reference_id'] ?? $product['sku'] ?? $data['reference_id'] ?? null;
+        $referenceId = $data['reference_id'] ?? $product['reference_id'] ?? $product['sku'] ?? $data['product[sku]'] ?? null;
         if (! $referenceId) {
             Error::log(['subject' => 'hipopay webhook', 'message' => 'Missing payment reference. Transaction ID: '.$providerTransactionId.' | User ID: '.$user->jid, 'jid' => $user->jid, 'ip' => request()->ip()]);
 
@@ -979,15 +1296,15 @@ class DonateService
             return response('No matching pending transaction.', 422);
         }
 
-        $paidAmount = (float) preg_replace('/[^0-9]/', '', (string) ($data['payment_total'] ?? 0)) / 100;
+        $paidAmountRaw = $product['price'] ?? $data['product[price]'] ?? $data['payment_total'] ?? 0;
+        $paidAmount = (float) preg_replace('/[^0-9]/', '', (string) $paidAmountRaw) / 100;
         if (abs($paidAmount - (float) $donate->amount) > 0.001) {
             Error::log(['subject' => 'hipopay webhook', 'message' => 'Invalid payment amount: '.$paidAmount.' | Expected: '.$donate->amount.' | Reference ID: '.$referenceId.' | Transaction ID: '.$providerTransactionId, 'jid' => $user->jid, 'ip' => request()->ip()]);
 
             return response('Invalid payment amount', 422);
         }
 
-        $claimed = Donate::whereKey($donate->getKey())->where('status', Donate::STATUS_PENDING)->update(['status' => Donate::STATUS_PROCESSING, 'desc' => $providerTransactionId]);
-        if ($claimed !== 1) {
+        if (Donate::whereKey($donate->getKey())->where('status', Donate::STATUS_PENDING)->update(['status' => Donate::STATUS_PROCESSING, 'desc' => $providerTransactionId]) !== 1) {
             Error::log(['subject' => 'hipopay webhook', 'message' => 'Transaction already processed. Reference ID: '.$referenceId.' | Transaction ID: '.$providerTransactionId.' | User ID: '.$user->jid, 'jid' => $user->jid, 'ip' => request()->ip()]);
 
             return response('Transaction already processed.', 409);

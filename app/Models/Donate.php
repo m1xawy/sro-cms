@@ -189,7 +189,7 @@ class Donate extends Model
         }
 
         return match (strtolower($method)) {
-            'fawaterk' => 'EGP',
+            'paymob' => 'EGP',
             'maxicard', 'hipocard', 'hipopay' => 'TL',
             default => 'USD',
         };

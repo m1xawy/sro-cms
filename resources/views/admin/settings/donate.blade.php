@@ -38,7 +38,7 @@
                     <div class="tab-pane fade {{ $loop->first ? 'show active' : '' }}"
                          id="gw-{{ $key }}" role="tabpanel">
 
-                        @if(in_array($key, ['fawaterk', 'hipopay', 'nowpayments']))
+                        @if(in_array($key, ['paymob', 'hipopay', 'binance']))
                             <div class="alert alert-info mb-3">
                                 {{ __('Webhook URL:') }} <code>{{ config('app.url') }}/webhook/{{ $key }}</code>
                             </div>
@@ -148,48 +148,64 @@
                                     <input type="text" class="form-control" id="{{ $key }}_publishable_key"
                                            value="{{ $gateway['publishable_key'] ?? '' }}" placeholder="STRIPE_PUBLISHABLE_KEY">
                                 </div>
+                                <div class="mb-3">
+                                    <label class="form-label">{{ __('Webhook Secret') }}</label>
+                                    <input type="text" class="form-control" id="{{ $key }}_webhook_secret"
+                                           value="{{ $gateway['webhook_secret'] ?? '' }}" placeholder="STRIPE_WEBHOOK_SECRET">
+                                </div>
 
 
 
-                            @elseif($key === 'nowpayments')
+                            @elseif($key === 'binance')
                                 <div class="mb-3">
                                     <label class="form-label">{{ __('Endpoint') }}</label>
                                     <input type="text" class="form-control" id="{{ $key }}_endpoint"
-                                           value="{{ $gateway['endpoint'] ?? '' }}" placeholder="https://api.nowpayments.io/v1">
+                                           value="{{ $gateway['endpoint'] ?? '' }}" placeholder="https://bpay.binanceapi.com">
                                 </div>
                                 <div class="mb-3">
                                     <label class="form-label">{{ __('API Key') }}</label>
                                     <input type="text" class="form-control" id="{{ $key }}_api_key"
-                                           value="{{ $gateway['api_key'] ?? '' }}" placeholder="NOWPAYMENTS_API_KEY">
+                                           value="{{ $gateway['api_key'] ?? '' }}" placeholder="BINANCE_PAY_API_KEY">
+                                    <div class="form-text">{{ __('API Identity Key (Certificate SN) from Binance Merchant Admin.') }}</div>
                                 </div>
                                 <div class="mb-3">
-                                    <label class="form-label">{{ __('IPN Secret') }}</label>
-                                    <input type="text" class="form-control" id="{{ $key }}_ipn_secret"
-                                           value="{{ $gateway['ipn_secret'] ?? '' }}" placeholder="NOWPAYMENTS_IPN_SECRET">
+                                    <label class="form-label">{{ __('API Secret') }}</label>
+                                    <input type="text" class="form-control" id="{{ $key }}_api_secret"
+                                           value="{{ $gateway['api_secret'] ?? '' }}" placeholder="BINANCE_PAY_API_SECRET">
                                 </div>
 
-                            @elseif($key === 'fawaterk')
+                            @elseif($key === 'paymob')
                                 <div class="mb-3">
-                                    <label class="form-label">{{ __('Mode') }}</label>
-                                    <select class="form-select" id="{{ $key }}_mode">
-                                        <option value="staging"    {{ ($gateway['mode'] ?? 'staging') === 'staging'    ? 'selected' : '' }}>Staging</option>
-                                        <option value="production" {{ ($gateway['mode'] ?? 'staging') === 'production' ? 'selected' : '' }}>Production</option>
-                                    </select>
-                                </div>
-                                <div class="mb-3">
-                                    <label class="form-label">{{ __('Endpoint') }}</label>
+                                    <label class="form-label">{{ __('API Endpoint') }}</label>
                                     <input type="text" class="form-control" id="{{ $key }}_endpoint"
-                                           value="{{ $gateway['endpoint'] ?? '' }}" placeholder="https://staging.fawaterk.com">
+                                           value="{{ $gateway['endpoint'] ?? '' }}" placeholder="https://accept.paymob.com">
                                 </div>
                                 <div class="mb-3">
-                                    <label class="form-label">{{ __('API Key') }}</label>
-                                    <input type="text" class="form-control" id="{{ $key }}_api_key"
-                                           value="{{ $gateway['api_key'] ?? '' }}" placeholder="FAWATERK_API_KEY">
+                                    <label class="form-label">{{ __('Checkout Endpoint') }}</label>
+                                    <input type="text" class="form-control" id="{{ $key }}_checkout_endpoint"
+                                           value="{{ $gateway['checkout_endpoint'] ?? '' }}" placeholder="https://eg.checkout.paymob.com">
+                                    <div class="form-text">{{ __('Regional Unified Checkout URL: Egypt, UAE, KSA, or Oman.') }}</div>
                                 </div>
                                 <div class="mb-3">
-                                    <label class="form-label">{{ __('Provider Key') }}</label>
-                                    <input type="text" class="form-control" id="{{ $key }}_provider_key"
-                                           value="{{ $gateway['provider_key'] ?? '' }}" placeholder="FAWATERK_PROVIDER_KEY">
+                                    <label class="form-label">{{ __('Secret Key') }}</label>
+                                    <input type="text" class="form-control" id="{{ $key }}_secret_key"
+                                           value="{{ $gateway['secret_key'] ?? '' }}" placeholder="PAYMOB_SECRET_KEY">
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label">{{ __('Public Key') }}</label>
+                                    <input type="text" class="form-control" id="{{ $key }}_public_key"
+                                           value="{{ $gateway['public_key'] ?? '' }}" placeholder="PAYMOB_PUBLIC_KEY">
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label">{{ __('HMAC Secret') }}</label>
+                                    <input type="text" class="form-control" id="{{ $key }}_hmac_secret"
+                                           value="{{ $gateway['hmac_secret'] ?? '' }}" placeholder="PAYMOB_HMAC_SECRET">
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label">{{ __('Integration ID') }}</label>
+                                    <input type="text" class="form-control" id="{{ $key }}_integration_id"
+                                           value="{{ $gateway['integration_id'] ?? '' }}" placeholder="PAYMOB_INTEGRATION_ID">
+                                    <div class="form-text">{{ __('Use one integration ID or a comma-separated list.') }}</div>
                                 </div>
 
                             @elseif($key === 'maxicard')
@@ -240,6 +256,7 @@
                                     <select class="form-select" id="{{ $key }}_commission_type">
                                         <option value="1" {{ ($gateway['commission_type'] ?? 1) == 1 ? 'selected' : '' }}>{{ __('Type 1') }}</option>
                                         <option value="2" {{ ($gateway['commission_type'] ?? 1) == 2 ? 'selected' : '' }}>{{ __('Type 2') }}</option>
+                                        <option value="3" {{ ($gateway['commission_type'] ?? 1) == 3 ? 'selected' : '' }}>{{ __('Type 3') }}</option>
                                     </select>
                                 </div>
                                 <div class="mb-3">
@@ -417,7 +434,6 @@
 
         const endpointMap = {
             paypal:   { sandbox: 'https://api-m.sandbox.paypal.com',                         live:       'https://api-m.paypal.com' },
-            fawaterk: { staging: 'https://staging.fawaterk.com',                              production: 'https://app.fawaterk.com' },
             hipocard: { sandbox: 'https://www.hipopotamya.com/api/sandbox/v1/hipocard/epins', production: 'https://www.hipopotamya.com/api/v1/hipocard/epins' },
         };
 
