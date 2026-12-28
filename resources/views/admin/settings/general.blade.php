@@ -675,7 +675,19 @@
                             <div class="card-body">
 
                                 <div class="alert alert-info py-2 mb-3">
-                                    {{ __('Postback URL:') }} <code>{{ $appUrl }}/postback/{{ $voteKey }}</code>
+                                    @if($voteKey === 'top100arena')
+                                        {{ __('Callback URL:') }} <code>{{ $appUrl }}/postback/top100arena?key=YOUR_SECRET&amp;id=</code>
+                                    @elseif($voteKey === 'arenatop100')
+                                        {{ __('Postback URL:') }} <code>{{ $appUrl }}/postback/arenatop100?key=YOUR_SECRET</code>
+                                    @elseif($voteKey === 'silkroadservers')
+                                        {{ __('Postback URL:') }} <code>{{ $appUrl }}/postback/silkroadservers?key=YOUR_SECRET</code>
+                                    @elseif($voteKey === 'privateserver')
+                                        {{ __('Callback URL:') }} <code>{{ $appUrl }}/postback/privateserver</code>
+                                    @elseif($voteKey === 'silkroadtopservers')
+                                        {{ __('Postback URL:') }} <code>{{ $appUrl }}/postback/silkroadtopservers?postback={USER_ID}</code>
+                                    @else
+                                        {{ __('Postback URL:') }} <code>{{ $appUrl }}/postback/{{ $voteKey }}</code>
+                                    @endif
                                 </div>
 
                                 <div class="mb-3">
@@ -719,20 +731,70 @@
                                     </select>
                                     <div class="form-text">{{ __('Silk type awarded when a player votes on this site.') }}</div>
                                 </div>
-                                <div class="mb-3">
-                                    <label class="form-label">{{ __('Timeout (hours)') }}</label>
-                                    <input type="number" class="form-control" id="vote_{{ $voteKey }}_timeout"
-                                           min="1" value="{{ $voteItem['timeout'] ?? 12 }}">
-                                </div>
-                                <div class="mb-3">
-                                    <label class="form-label">{{ __('Allowed IP(s)') }}</label>
-                                    <input type="text" class="form-control font-monospace" id="vote_{{ $voteKey }}_ip" value="{{ $voteItem['ip'] ?? '' }}">
-                                </div>
+                                @if($voteKey !== 'privateserver')
+                                    <div class="mb-3">
+                                        <label class="form-label">{{ __('Timeout (hours)') }}</label>
+                                        <input type="number" class="form-control" id="vote_{{ $voteKey }}_timeout"
+                                               min="1" value="{{ $voteItem['timeout'] ?? 12 }}">
+                                    </div>
+                                @endif
+                                @if($voteKey === 'gtop100')
+                                    <div class="mb-3">
+                                        <label class="form-label">{{ __('Pingback Key') }}</label>
+                                        <input type="text" class="form-control font-monospace" id="vote_{{ $voteKey }}_pingbackkey"
+                                               value="{{ $voteItem['pingbackkey'] ?? '' }}" placeholder="Your GTop100 pingback key">
+                                        <div class="form-text">{{ __('Required to verify GTop100 pingbacks.') }}</div>
+                                    </div>
+                                @else
+                                    @if($voteKey === 'top100arena')
+                                        <div class="mb-3">
+                                            <label class="form-label">{{ __('Secret Key') }}</label>
+                                            <input type="text" class="form-control font-monospace" id="vote_{{ $voteKey }}_secret"
+                                                   value="{{ $voteItem['secret'] ?? '' }}" placeholder="Long random secret">
+                                            <div class="form-text">{{ __('Must match the key= value in the callback URL saved on Top100 Arena.') }}</div>
+                                        </div>
+                                    @elseif($voteKey === 'arenatop100')
+                                        <div class="mb-3">
+                                            <label class="form-label">{{ __('Secret Key') }}</label>
+                                            <input type="text" class="form-control font-monospace" id="vote_{{ $voteKey }}_secret"
+                                                   value="{{ $voteItem['secret'] ?? '' }}" placeholder="Long random secret">
+                                            <div class="form-text">{{ __('Must match the key= value in the postback URL saved in ArenaTop100 account settings.') }}</div>
+                                        </div>
+                                    @elseif($voteKey === 'elitetop100x')
+                                        <div class="mb-3">
+                                            <label class="form-label">{{ __('Secret Key') }}</label>
+                                            <input type="text" class="form-control font-monospace" id="vote_{{ $voteKey }}_secret"
+                                                   value="{{ $voteItem['secret'] ?? '' }}" placeholder="Postback secret">
+                                            <div class="form-text">{{ __('Must match the Postback Secret saved in your EliteTop100x account.') }}</div>
+                                        </div>
+                                    @elseif($voteKey === 'silkroadservers')
+                                        <div class="mb-3">
+                                            <label class="form-label">{{ __('Secret Key') }}</label>
+                                            <input type="text" class="form-control font-monospace" id="vote_{{ $voteKey }}_secret"
+                                                   value="{{ $voteItem['secret'] ?? '' }}" placeholder="Long random secret">
+                                            <div class="form-text">{{ __('Must match the key= value in the Callback Vote Check URL saved in your Silkroad Servers account.') }}</div>
+                                        </div>
+                                    @elseif($voteKey === 'privateserver')
+                                        <div class="mb-3">
+                                            <label class="form-label">{{ __('Secret Key') }}</label>
+                                            <input type="text" class="form-control font-monospace" id="vote_{{ $voteKey }}_secret"
+                                                   value="{{ $voteItem['secret'] ?? '' }}" placeholder="Callback token">
+                                            <div class="form-text">{{ __('Must match the token generated under Callback in your Private Servers account. It is sent in the POST body, not the URL.') }}</div>
+                                        </div>
+                                    @endif
+                                    @if(! in_array($voteKey, ['arenatop100', 'elitetop100x', 'privateserver', 'silkroadtopservers'], true))
+                                        <div class="mb-3">
+                                            <label class="form-label">{{ __('Allowed IP(s)') }}</label>
+                                            <input type="text" class="form-control font-monospace" id="vote_{{ $voteKey }}_ip" value="{{ $voteItem['ip'] ?? '' }}">
+                                        </div>
+                                    @endif
+                                @endif
                                 @if($voteKey === 'vote4rewards')
                                     <div class="mb-3">
                                         <label class="form-label">{{ __('Webhook Secret') }}</label>
                                         <input type="text" class="form-control" id="vote_{{ $voteKey }}_webhook_secret"
-                                               value="{{ $voteItem['webhook_secret'] ?? '' }}" placeholder="Q7A9DA2xVdkL3rP0B8mNfH5S3LJcWgUy">
+                                               value="{{ $voteItem['webhook_secret'] ?? '' }}" placeholder="Webhook secret from Vote4Rewards">
+                                        <div class="form-text">{{ __('From Vote4Rewards dashboard → Package → Secret. Used to verify the X-Webhook-Signature HMAC.') }}</div>
                                     </div>
                                 @endif
 
@@ -909,8 +971,13 @@
                     reward:  parseInt(document.getElementById('vote_' + key + '_reward')?.value)  || 5,
                     type:    parseInt(document.getElementById('vote_' + key + '_type')?.value)    || 0,
                     timeout: parseInt(document.getElementById('vote_' + key + '_timeout')?.value) || 12,
-                    ip:      document.getElementById('vote_' + key + '_ip')?.value      ?? '',
                 };
+                const ip = document.getElementById('vote_' + key + '_ip');
+                if (ip) result[key].ip = ip.value;
+                const pingbackkey = document.getElementById('vote_' + key + '_pingbackkey');
+                if (pingbackkey) result[key].pingbackkey = pingbackkey.value;
+                const secret = document.getElementById('vote_' + key + '_secret');
+                if (secret) result[key].secret = secret.value;
                 const ws = document.getElementById('vote_' + key + '_webhook_secret');
                 if (ws) result[key].webhook_secret = ws.value;
             });
