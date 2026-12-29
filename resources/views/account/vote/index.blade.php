@@ -18,10 +18,10 @@
 
             <div class="row">
                 @foreach($data as $key => $row)
-                    <div class="col-lg-3">
+                    <div class="col-lg-3 mb-4">
                         <div class="card">
                             <div class="card-body text-center">
-                                <img class="d-block m-auto object-fit-cover rounded border mb-2" src="{{ $row->image }}" alt="" style="min-width: 90px; min-height: 50px;"/>
+                                <img class="d-block m-auto object-fit-cover rounded border mb-2" src="{{ $row->image }}" alt="" style="width: 90px; height: 50px;"/>
                                 <p class="mb-0">{{ $row->name }}</p>
                                 <p class="text-muted mb-0">{{ __('Reward:') }} {{ $row->reward }} Silk</p>
                                 <p class="text-muted mb-2">{{ __('Timeout:') }} {{ $row->timeout }} Hours</p>
