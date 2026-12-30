@@ -26,7 +26,40 @@ class SurveyController extends Controller
                 return view('ingame.survey.index', ['poll' => null, 'done' => 'noparam', 'lang' => 'us']);
             }
 
-            return $this->page($user);
+            $voted = VoteUser::where('cp_jid', $user['jid'])->orderByDesc('idx')->pluck('poll_num');
+
+            $poll = VoteMain::with('questions.answers')
+                ->where('start_date', '<=', now())
+                ->where('end_date', '>=', now())
+                ->whereNotIn('idx', $voted)
+                ->orderByDesc('end_date')
+                ->first();
+
+            // Right after voting show the results, even if another survey is waiting
+            if ($poll && !session('voted')) {
+                return view('ingame.survey.index', ['poll' => $poll, 'done' => null, 'lang' => $user['lang']]);
+            }
+
+            $result = VoteMain::with('questions.answers')->find(session('voted') ?? $voted->first());
+
+            if (!$result) {
+                return view('ingame.survey.index', ['poll' => null, 'done' => 'There is no survey currently running.', 'lang' => $user['lang']]);
+            }
+
+            $counts = DB::connection('account')
+                ->table('VOTE_USER_DETAIL')
+                ->whereIn('que_num', $result->questions->pluck('idx'))
+                ->groupBy('ans_num')
+                ->selectRaw('ans_num, COUNT(*) as total')
+                ->pluck('total', 'ans_num');
+
+            return view('ingame.survey.index', [
+                'poll' => null,
+                'result' => $result,
+                'counts' => $counts,
+                'done' => $result->{"message_{$user['lang']}"} ?: "",
+                'lang' => $user['lang'],
+            ]);
         }
 
         $values = explode('|', (string) $request->query('values'));
@@ -136,43 +169,5 @@ class SurveyController extends Controller
         }
 
         return redirect()->route('in-game.survey')->with('voted', $poll->idx);
-    }
-
-    private function page(array $user)
-    {
-        $voted = VoteUser::where('cp_jid', $user['jid'])->orderByDesc('idx')->pluck('poll_num');
-
-        $poll = VoteMain::with('questions.answers')
-            ->where('start_date', '<=', now())
-            ->where('end_date', '>=', now())
-            ->whereNotIn('idx', $voted)
-            ->orderByDesc('end_date')
-            ->first();
-
-        // Right after voting show the results, even if another survey is waiting
-        if ($poll && !session('voted')) {
-            return view('ingame.survey.index', ['poll' => $poll, 'done' => null, 'lang' => $user['lang']]);
-        }
-
-        $result = VoteMain::with('questions.answers')->find(session('voted') ?? $voted->first());
-
-        if (!$result) {
-            return view('ingame.survey.index', ['poll' => null, 'done' => 'There is no survey currently running.', 'lang' => $user['lang']]);
-        }
-
-        $counts = DB::connection('account')
-            ->table('VOTE_USER_DETAIL')
-            ->whereIn('que_num', $result->questions->pluck('idx'))
-            ->groupBy('ans_num')
-            ->selectRaw('ans_num, COUNT(*) as total')
-            ->pluck('total', 'ans_num');
-
-        return view('ingame.survey.index', [
-            'poll' => null,
-            'result' => $result,
-            'counts' => $counts,
-            'done' => $result->{"message_{$user['lang']}"} ?: "We've received your feedback",
-            'lang' => $user['lang'],
-        ]);
     }
 }

@@ -21,7 +21,7 @@
                         @php($total = $question->answers->sum(fn ($answer) => $counts[$answer->idx] ?? 0))
 
                         <p class="done">{{ $question->{"question_$lang"} }}</p>
-                        <table class="ques" width="100%">
+                        <table class="ques" width="90%">
                             @foreach ($question->answers as $answer)
                                 <tr>
                                     <td width="80%">{{ $answer->{"answer_$lang"} }}</td>
