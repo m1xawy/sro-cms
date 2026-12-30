@@ -12,7 +12,9 @@ use Illuminate\Support\Facades\Route;
 Route::prefix('in-game')->middleware('nocache')->name('in-game.')->group(function() {
     Route::any('/webmall', [WebmallController::class, 'webmall'])->name('webmall');
     Route::any('/ranking', [RankingController::class, 'ranking'])->name('ranking');
-    Route::any('/survey', [SurveyController::class, 'survey'])->name('survey');
+    Route::get('/survey', [SurveyController::class, 'survey'])->middleware('throttle:30,1')->name('survey');
+    Route::post('/survey', [SurveyController::class, 'submit'])->middleware('throttle:10,1')->name('survey.submit');
+
     Route::any('/fortress', [FortressController::class, 'fortress'])->name('fortress');
     Route::any('/banner', [BannerController::class, 'banner'])->name('banner');
     Route::any('/lucky-wheel', [LuckyWheelController::class, 'index'])->name('luckywheel');

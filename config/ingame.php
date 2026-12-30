@@ -46,7 +46,9 @@ return [
                                 _Char.RefObjID
 
                             ORDER BY
-                                Point DESC",
+                                Point DESC
+
+                            OPTION (LOOP JOIN, MAX_GRANT_PERCENT = 5)",
             ],
             'guild' => [
                 'enabled' => true,
@@ -82,7 +84,9 @@ return [
                                 _Guild.Name
 
                             ORDER BY
-                                Point DESC",
+                                Point DESC
+
+                            OPTION (LOOP JOIN, MAX_GRANT_PERCENT = 5)",
             ],
             'unique' => [
                 'enabled' => true,

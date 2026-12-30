@@ -642,7 +642,7 @@ class Char extends Model
                 ->when($CharName, fn ($q) => $q->where('_Char.CharName16', 'like', "%{$CharName}%"))
                 ->whereNotIn('_Char.CharName16', config('ranking.hidden.characters'))
                 ->orderByDesc('ItemPoints')
-                ->orderByDesc('_Char.CurLevel')
+                ->orderByRaw('_Char.CurLevel DESC OPTION (LOOP JOIN, MAX_GRANT_PERCENT = 5)')
                 ->limit($limit);
 
             return $query->get();

@@ -25,6 +25,9 @@
             <li class="nav-item" role="presentation">
                 <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-battlepass" type="button" role="tab">{{ __('Battle Pass') }}</button>
             </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-survey" type="button" role="tab">{{ __('Survey') }}</button>
+            </li>
         </ul>
 
         <form method="POST" action="{{ route('admin.settings.update') }}" id="battlePassForm" onsubmit="serializeBattlePass(); serializeInGameRanking()">
@@ -52,7 +55,8 @@
 
                     <div class="alert alert-info">
                         <p class="fw-semibold mb-1">{{ __('Custom Ranking Guide') }}</p>
-                        <p class="small mb-1">{{ __('Each enabled ranking becomes a tab inside the game client. The tab key is derived from its name.') }}</p>
+                        <p class="small mb-1">{{ __('Each enabled ranking with a query becomes a tab inside the game client. The tab key is derived from its name.') }}</p>
+                        <p class="small mb-1">{{ __('Leave the query empty to hide a ranking without running it.') }}</p>
                         <p class="small mb-0">{{ __('Return') }} <code>RefObjID</code> {{ __('to show the race icon.') }}</p>
                     </div>
 
@@ -76,7 +80,7 @@
                                     </div>
                                     <div class="mb-3">
                                         <label class="form-label">{{ __('Query') }}</label>
-                                        <textarea class="form-control font-monospace" data-ir="query" rows="6">{{ $rankItem['query'] ?? '' }}</textarea>
+                                        <textarea class="form-control font-monospace" data-ir="query" rows="6" placeholder="{{ __('Enter SQL query') }}">{{ $rankItem['query'] ?? '' }}</textarea>
                                     </div>
                                     <button type="button" class="btn btn-sm btn-danger"
                                             onclick="this.closest('.ingame-ranking-item').remove()">{{ __('Remove') }}</button>
@@ -205,6 +209,14 @@
                     <input type="hidden" id="battlepass" name="battlepass">
 
                     <button type="submit" class="btn btn-primary mt-3">{{ __('Save Settings') }}</button>
+                </div>
+
+                {{-- ===================== SURVEY ===================== --}}
+                <div class="tab-pane fade" id="tab-survey" role="tabpanel">
+                    <div class="alert alert-info">
+                        <strong>{{ __('In-Game Survey URL:') }}</strong>
+                        <code>{{ route('in-game.survey') }}</code>
+                    </div>
                 </div>
 
             </div>
@@ -453,7 +465,7 @@
                 </div>
                 <div class="mb-3">
                     <label class="form-label">{{ __('Query') }}</label>
-                    <textarea class="form-control font-monospace" data-ir="query" rows="6"></textarea>
+                    <textarea class="form-control font-monospace" data-ir="query" rows="6" placeholder="{{ __('Enter SQL query') }}"></textarea>
                 </div>
                 <button type="button" class="btn btn-sm btn-danger" onclick="this.closest('.ingame-ranking-item').remove()">{{ __('Remove') }}</button>
             </div>`;

@@ -18,7 +18,8 @@ class RankingController extends Controller
         $data = [];
         $errors = [];
         foreach ($ranking as $key => $item) {
-            $cacheKey = "ingame_ranking_{$key}";
+            $query = (string) $item['query'];
+            $cacheKey = "ingame_ranking_{$key}_" . md5($query);
 
             if (Cache::has($cacheKey)) {
                 [$data[$key], $errors[$key]] = Cache::get($cacheKey);
@@ -27,7 +28,7 @@ class RankingController extends Controller
             }
 
             try {
-                $rows = collect(DB::connection('shard')->select((string) ($item['query'] ?? '')));
+                $rows = collect(DB::connection('shard')->select($query));
                 Cache::put($cacheKey, [$rows, null], 600);
 
                 [$data[$key], $errors[$key]] = [$rows, null];

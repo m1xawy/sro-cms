@@ -275,7 +275,7 @@ class Guild extends Model
                 ->when($Name !== '', fn ($q) => $q->where('_Guild.Name', 'like', "%{$Name}%"))
                 ->whereNotIn('_Guild.Name', config('ranking.hidden.guilds'))
                 ->orderByDesc('ItemPoints')
-                ->orderByDesc('_Guild.Lvl')
+                ->orderByRaw('_Guild.Lvl DESC OPTION (LOOP JOIN, MAX_GRANT_PERCENT = 5)')
                 ->limit($limit);
 
             return $query->get();
