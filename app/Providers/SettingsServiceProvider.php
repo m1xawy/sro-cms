@@ -41,6 +41,7 @@ class SettingsServiceProvider extends ServiceProvider
             $this->applyServerSettings($settings);
             $this->applyBattlePassSettings($settings);
             $this->applyInGameRankingSettings($settings);
+            $this->applyInGameFortressRankingSettings($settings);
         } catch (\Throwable) {
             // Database not ready (e.g. during migrations) — silently skip.
         }
@@ -61,7 +62,7 @@ class SettingsServiceProvider extends ServiceProvider
         // This catches dynamic keys like item_stats_jid_2, job_name_jid_2, verify_jid_2
         foreach ($settings as $key => $value) {
             // Skip known JSON blob keys — they're handled by applyJsonConfig
-            $jsonKeys = ['donate', 'widgets', 'ranking', 'history', 'referral', 'tickets', 'sliders', 'footer', 'mail', 'captcha', 'vote', 'cache', 'whatsapp', 'server', 'battlepass', 'ingame_ranking'];
+            $jsonKeys = ['donate', 'widgets', 'ranking', 'history', 'referral', 'tickets', 'sliders', 'footer', 'mail', 'captcha', 'vote', 'cache', 'whatsapp', 'server', 'battlepass', 'ingame_ranking', 'ingame_fortress_ranking'];
             if (in_array($key, $jsonKeys, true)) {
                 continue;
             }
@@ -315,6 +316,19 @@ class SettingsServiceProvider extends ServiceProvider
         }
 
         Config::set('ingame.ranking', $merged);
+    }
+
+    private function applyInGameFortressRankingSettings(array $settings): void
+    {
+        $decoded = $this->decodeJson($settings['ingame_fortress_ranking'] ?? null);
+        if (empty($decoded)) {
+            return;
+        }
+
+        $defaults = config('ingame.fortress_ranking', []);
+        $merged = array_replace_recursive($defaults, $decoded);
+
+        Config::set('ingame.fortress_ranking', $merged);
     }
 
     /*

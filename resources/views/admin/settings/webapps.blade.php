@@ -23,6 +23,9 @@
                 <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tab-ranking" type="button" role="tab">{{ __('Ranking') }}</button>
             </li>
             <li class="nav-item" role="presentation">
+                <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-fortress-ranking" type="button" role="tab">{{ __('Fortress Ranking') }}</button>
+            </li>
+            <li class="nav-item" role="presentation">
                 <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-battlepass" type="button" role="tab">{{ __('Battle Pass') }}</button>
             </li>
             <li class="nav-item" role="presentation">
@@ -30,7 +33,7 @@
             </li>
         </ul>
 
-        <form method="POST" action="{{ route('admin.settings.update') }}" id="battlePassForm" onsubmit="serializeBattlePass(); serializeInGameRanking()">
+        <form method="POST" action="{{ route('admin.settings.update') }}" id="battlePassForm" onsubmit="serializeBattlePass(); serializeInGameRanking(); serializeFortressRanking()">
             @csrf
 
             <div class="tab-content">
@@ -90,6 +93,59 @@
                     </div>
 
                     <input type="hidden" id="ingame_ranking" name="ingame_ranking">
+
+                    <button type="submit" class="btn btn-primary mt-3">{{ __('Save Settings') }}</button>
+                </div>
+
+                {{-- ===================== FORTRESS RANKING ===================== --}}
+                <div class="tab-pane fade" id="tab-fortress-ranking" role="tabpanel">
+
+                    <div class="alert alert-info">
+                        <strong>{{ __('In-Game Fortress Ranking URL:') }}</strong>
+                        <code>{{ route('in-game.fortress') }}</code>
+                    </div>
+
+                    <div class="card mb-3">
+                        <div class="card-header fw-semibold">{{ __('Player Kills') }}</div>
+                        <div class="card-body">
+                            <div class="mb-3">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" id="fortress_player_enabled" {{ ! empty($fortressRanking['player_kills']['enabled']) ? 'checked' : '' }}>
+                                    <label class="form-check-label" for="fortress_player_enabled">{{ __('Enabled') }}</label>
+                                </div>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">{{ __('Name') }}</label>
+                                <input type="text" class="form-control" id="fortress_player_name" value="{{ $fortressRanking['player_kills']['name'] ?? 'Player' }}">
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">{{ __('Query') }}</label>
+                                <textarea class="form-control font-monospace" id="fortress_player_query" rows="8" placeholder="{{ __('Enter SQL query') }}">{{ $fortressRanking['player_kills']['query'] ?? '' }}</textarea>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="card mb-3">
+                        <div class="card-header fw-semibold">{{ __('Guild Kills') }}</div>
+                        <div class="card-body">
+                            <div class="mb-3">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" id="fortress_guild_enabled" {{ ! empty($fortressRanking['guild_kills']['enabled']) ? 'checked' : '' }}>
+                                    <label class="form-check-label" for="fortress_guild_enabled">{{ __('Enabled') }}</label>
+                                </div>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">{{ __('Name') }}</label>
+                                <input type="text" class="form-control" id="fortress_guild_name" value="{{ $fortressRanking['guild_kills']['name'] ?? 'Guild' }}">
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">{{ __('Query') }}</label>
+                                <textarea class="form-control font-monospace" id="fortress_guild_query" rows="8" placeholder="{{ __('Enter SQL query') }}">{{ $fortressRanking['guild_kills']['query'] ?? '' }}</textarea>
+                            </div>
+                        </div>
+                    </div>
+
+                    <input type="hidden" id="ingame_fortress_ranking" name="ingame_fortress_ranking">
 
                     <button type="submit" class="btn btn-primary mt-3">{{ __('Save Settings') }}</button>
                 </div>
@@ -470,6 +526,22 @@
                 <button type="button" class="btn btn-sm btn-danger" onclick="this.closest('.ingame-ranking-item').remove()">{{ __('Remove') }}</button>
             </div>`;
         container.appendChild(card);
+    }
+
+    function serializeFortressRanking() {
+        const data = {
+            player_kills: {
+                enabled: document.getElementById('fortress_player_enabled')?.checked ?? false,
+                name: document.getElementById('fortress_player_name')?.value ?? 'Player',
+                query: document.getElementById('fortress_player_query')?.value ?? '',
+            },
+            guild_kills: {
+                enabled: document.getElementById('fortress_guild_enabled')?.checked ?? false,
+                name: document.getElementById('fortress_guild_name')?.value ?? 'Guild',
+                query: document.getElementById('fortress_guild_query')?.value ?? '',
+            },
+        };
+        document.getElementById('ingame_fortress_ranking').value = JSON.stringify(data);
     }
 
     function serializeInGameRanking() {

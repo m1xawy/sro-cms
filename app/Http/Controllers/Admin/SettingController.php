@@ -204,9 +204,15 @@ class SettingController extends Controller
         $rankingDecoded = is_string($rankingValue) ? json_decode($rankingValue, true) : $rankingValue;
         $ranking = is_array($rankingDecoded) ? $rankingDecoded : $rankingDefault;
 
+        $fortressRankingDefault = config('ingame.fortress_ranking', []);
+        $fortressRankingValue = Setting::get('ingame_fortress_ranking', json_encode($fortressRankingDefault));
+        $fortressRankingDecoded = is_string($fortressRankingValue) ? json_decode($fortressRankingValue, true) : $fortressRankingValue;
+        $fortressRanking = is_array($fortressRankingDecoded) ? $fortressRankingDecoded : $fortressRankingDefault;
+
         return view('admin.settings.webapps', [
             'battlepass' => $battlepass,
             'ranking' => $ranking,
+            'fortressRanking' => $fortressRanking,
         ]);
     }
 
@@ -296,6 +302,7 @@ class SettingController extends Controller
             'donate' => config('donate', []),
             'battlepass' => config('ingame.battlepass', []),
             'ingame_ranking' => config('ingame.ranking', []),
+            'ingame_fortress_ranking' => config('ingame.fortress_ranking', []),
         ];
 
         $decode = function (mixed $value): ?array {
@@ -446,6 +453,8 @@ class SettingController extends Controller
                 $merged = array_merge($existing, $decoded);
             } elseif ($key === 'ingame_ranking') {
                 $merged = array_merge($existing, array_intersect_key($decoded, ['custom' => true]));
+            } elseif ($key === 'ingame_fortress_ranking') {
+                $merged = array_merge($existing, array_intersect_key($decoded, array_flip(['player_kills', 'guild_kills'])));
             } else {
                 $merged = $decoded;
             }
@@ -461,6 +470,11 @@ class SettingController extends Controller
         $rankingSetting = $jsonSetting('ingame_ranking');
         foreach (array_keys($rankingSetting['custom'] ?? []) as $rankingKey) {
             Cache::forget("ingame_ranking_{$rankingKey}");
+        }
+
+        $fortressRankingSetting = $jsonSetting('ingame_fortress_ranking');
+        foreach (array_keys($fortressRankingSetting) as $rankingKey) {
+            Cache::forget("ingame_fortress_ranking_{$rankingKey}");
         }
 
         return back()->with('success', __('Settings updated successfully.'));

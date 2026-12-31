@@ -154,6 +154,70 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | In-Game Fortress Ranking
+    |--------------------------------------------------------------------------
+    */
+    'fortress_ranking' => [
+        'player_kills' => [
+            'enabled' => true,
+            'name' => 'Player',
+            'query' => "SELECT TOP(10)
+                            _Char.CharID,
+                            _Char.CharName16,
+                            _Char.RefObjID,
+                            _GuildMember.GuildWarKill,
+                            _GuildMember.GuildWarKilled
+
+                          FROM
+                            _GuildMember
+
+                          JOIN
+                            _Char ON _Char.CharID = _GuildMember.CharID
+
+                          WHERE
+                              _Char.deleted = 0 AND
+                              _Char.CharID > 0
+
+                          GROUP BY
+                              _Char.CharID,
+                              _Char.CharName16,
+                              _Char.CurLevel,
+                              _Char.RefObjID,
+                              _GuildMember.GuildWarKill,
+                              _GuildMember.GuildWarKilled
+
+                          ORDER BY
+                              _GuildMember.GuildWarKill DESC",
+        ],
+        'guild_kills' => [
+            'enabled' => true,
+            'name' => 'Guild',
+            'query' => "SELECT TOP(10)
+                            _Guild.ID,
+                            _Guild.Name,
+
+                            (SELECT SUM(GuildWarKill) from _GuildMember WHERE GuildID = _Guild.ID) AS TotalKills,
+                            (SELECT SUM(GuildWarKilled) from _GuildMember WHERE GuildID = _Guild.ID) AS TotalDeath
+
+                            FROM
+                                _Guild
+
+                            JOIN
+                                _GuildMember ON _Guild.ID = _GuildMember.GuildID
+
+                            WHERE
+                                _Guild.ID > 0
+
+                            GROUP BY
+                                _Guild.ID, _Guild.Name
+
+                            ORDER BY
+                                TotalKills DESC",
+        ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Battle Pass
     |--------------------------------------------------------------------------
     */
