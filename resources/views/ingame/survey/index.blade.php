@@ -6,6 +6,7 @@
     <title>Survey</title>
     <script type="text/javascript" src="{{ asset('ingame/web_poll/library/config/jquery-1.4.2.min.js') }}"></script>
     <script type="text/javascript" src="{{ asset('ingame/web_poll/jquery.scroll.js') }}"></script>
+    <style>.func .btn {width: 82px;}</style>
 </head>
 <body class="">
 <div id="developer">

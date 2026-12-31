@@ -1,0 +1,55 @@
+/* =====================================================================
+   The public pages: "/" (Components/Landing), /features, the visitors'
+   top bar and footer, and the price list. They use the panel's tokens
+   (app.css). ".on-dark" is a part that is dark in both themes.
+   Headings are set in Saira, the shape of the SROForge wordmark.
+   ===================================================================== */
+
+/* the game: one window per switch, each at its own place like windows a player opened */
+.hero-game { position: absolute; top: 84px; inset-inline-end: var(--gutter); display: grid; place-items: center; width: 744px; min-height: 550px; }
+.hero-win { grid-area: 1 / 1; display: none; width: 100%; max-width: 744px; translate: var(--x, 0) var(--y, 0); filter: drop-shadow(0 18px 30px rgba(0, 0, 0, .6)); animation: win-open .16s ease-out; }
+.hero-win img { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+.hero:has([data-hero-switch="lucky-wheel"]:checked) [data-hero-win="lucky-wheel"],
+.hero:has([data-hero-switch="special-offers"]:checked) [data-hero-win="special-offers"],
+.hero:has([data-hero-switch="season-ranking"]:checked) [data-hero-win="season-ranking"],
+.hero:has([data-hero-switch="daily-jackpot"]:checked) [data-hero-win="daily-jackpot"],
+.hero:has([data-hero-switch="daily-attendance"]:checked) [data-hero-win="daily-attendance"] { display: block; }
+[data-hero-win="special-offers"] { --x: 14px; --y: 22px; }
+[data-hero-win="season-ranking"] { --x: -8px; --y: -26px; }
+[data-hero-win="daily-jackpot"] { --x: 6px; --y: 40px; }
+[data-hero-win="daily-attendance"] { --x: 40px; --y: 64px; }
+@keyframes win-open { from { opacity: 0; scale: .97; } }
+@keyframes track-on { from { background: var(--switch-off); } }
+@keyframes thumb-on { from { transform: none; } }
+/* once, when the page opens: the first switch goes on, then its window opens */
+.hero:not(.is-used) [data-hero-win="lucky-wheel"] { animation: win-open .2s 1.05s ease-out backwards; }
+.hero:not(.is-used) [data-hero-switch="lucky-wheel"]:checked + .hero-track { animation: track-on .15s .6s backwards; }
+.hero:not(.is-used) [data-hero-switch="lucky-wheel"]:checked + .hero-track::after { animation: thumb-on .15s .6s backwards; }
+
+/* the Lucky Wheel, in the client's own pixels: --u is one of them */
+.wheel { position: relative; container-type: inline-size; aspect-ratio: 744 / 550; user-select: none; --a: 0deg; }
+.wheel > *, .wheel-prizes > * { --u: calc(100cqw / 744); position: absolute; }
+.hero-win .wheel img { margin: 0; max-width: none; }
+.wheel-base { inset: 0; width: 100% !important; height: 100% !important; }
+.wheel .wheel-disc { left: calc(320 * var(--u)); top: calc(182 * var(--u)); width: calc(304 * var(--u)); height: calc(304 * var(--u)); rotate: var(--a); }
+.wheel-rim { left: calc(306 * var(--u)); top: calc(168 * var(--u)); width: calc(332 * var(--u)); height: calc(332 * var(--u)); background-size: 200% 100%; animation: bulbs 1.3s step-end infinite; }
+.wheel.is-turning .wheel-rim { animation-duration: .34s; }
+.wheel .wheel-hub { left: calc(386 * var(--u)); top: calc(248 * var(--u)); width: calc(172 * var(--u)); height: calc(172 * var(--u)); }
+.wheel .wheel-pointer { left: calc(453 * var(--u)); top: calc(158 * var(--u)); width: calc(38 * var(--u)); height: calc(32 * var(--u)); }
+.wheel-prizes { inset: 0; pointer-events: none; }
+.wheel-prizes i { --p: calc(var(--a) + var(--n) * 45deg); left: calc((452 + 118 * sin(var(--p))) * var(--u)); top: calc((314 - 118 * cos(var(--p))) * var(--u)); width: calc(40 * var(--u)); height: calc(40 * var(--u)); background: var(--icons) calc(var(--n) * -40 * var(--u)) 0 / calc(360 * var(--u)) calc(40 * var(--u)) no-repeat; }
+.wheel-prizes .wheel-ring { --p: 0deg; opacity: 0; }
+.wheel.is-won .wheel-ring { opacity: 1; }
+.wheel-spins, .wheel-spin, .wheel-result { font: calc(12 * var(--u))/1.25 Arial, "Liberation Sans", sans-serif; text-align: center; }
+.wheel-spins { left: calc(21 * var(--u)); top: calc(277 * var(--u)); width: calc(188 * var(--u)); color: #ebdca4; }
+.wheel-spins b { font-weight: 400; }
+.wheel-spin { left: calc(402 * var(--u)); top: calc(323 * var(--u)); width: calc(140 * var(--u)); height: calc(22 * var(--u)); padding: 0; border: 0; background: none 0 0 / 100% 300% no-repeat; color: #3c1e00; }
+.wheel-spin:active, .wheel.is-turning .wheel-spin { background-position: 0 50%; }
+.wheel-spin:hover { filter: brightness(1.12); }
+.wheel-spin:disabled { background-position: 0 100%; color: #e1e1e1; filter: none; }
+.wheel-result { left: calc(392 * var(--u)); top: calc(350 * var(--u)); width: calc(160 * var(--u)); color: #78dc78; }
+@keyframes bulbs { 50% { background-position: 100% 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+    .hero *, .ex-shot, .wheel-rim { animation: none !important; transition: none !important; }
+}

@@ -18,6 +18,7 @@ Route::get('/news', [PagesController::class, 'news']);
 Route::get('/download', [PagesController::class, 'download']);
 Route::get('/schedule', [PagesController::class, 'schedule']);
 Route::get('/uniques', [PagesController::class, 'uniques']);
+Route::get('/drop-logs', [PagesController::class, 'dropLogs']);
 
 Route::get('/online-counter', [PagesController::class, 'onlineCounter']);
 

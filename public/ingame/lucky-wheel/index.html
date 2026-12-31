@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Title</title>
+
+    <link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+
+<div class="hero-game_">
+    <div class="hero-win is-wheel" data-hero-win="lucky-wheel" style="z-index: 2;display: block">
+        <div class="wheel is-won" data-wheel="" dir="ltr" lang="en" style="--a: 270deg;">
+            <img class="wheel-base" src="img/wheel-base.webp" width="744" height="550" alt="The Lucky Wheel window in the game" decoding="async">
+            <img class="wheel-disc" src="img/wheel-disc.webp" width="304" height="304" alt="" decoding="async">
+            <span class="wheel-rim" style="background-image:url('img/wheel-rims.webp')"></span>
+            <img class="wheel-hub" src="img/wheel-hub.webp" width="172" height="172" alt="" decoding="async">
+            <span class="wheel-prizes" style="--icons:url('img/wheel-icons.webp')">
+                <i style="--n:0"></i>
+                <i style="--n:1"></i>
+                <i style="--n:2"></i>
+                <i style="--n:3"></i>
+                <i style="--n:4"></i>
+                <i style="--n:5"></i>
+                <i style="--n:6"></i>
+                <i style="--n:7"></i>
+                <i class="wheel-ring" style="--n:8"></i>
+            </span>
+            <img class="wheel-pointer" src="img/wheel-pointer.webp" width="38" height="32" alt="" decoding="async">
+            <span class="wheel-spins">Spins: <b data-wheel-left="">9</b></span>
+            <button type="button" class="wheel-spin" data-wheel-spin="" style="background-image:url('img/wheel-button.webp')">Spin</button>
+            <output class="wheel-result" data-wheel-result="">You won 500 Silk!</output>
+        </div>
+    </div>
+</div>
+
+<script src="js/landing.js" defer=""></script>
+</body>
+</html>

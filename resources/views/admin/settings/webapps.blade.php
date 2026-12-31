@@ -34,6 +34,9 @@
             <li class="nav-item" role="presentation">
                 <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-survey" type="button" role="tab">{{ __('Survey') }}</button>
             </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-drop-logs" type="button" role="tab">{{ __('Drop Logs') }}</button>
+            </li>
         </ul>
 
         <form method="POST" action="{{ route('admin.settings.update') }}" id="battlePassForm" onsubmit="serializeBattlePass(); serializeInGameRanking(); serializeFortressRanking(); serializeBanner()">
@@ -314,6 +317,14 @@
                     <div class="alert alert-info">
                         <strong>{{ __('In-Game Survey URL:') }}</strong>
                         <code>{{ route('in-game.survey') }}</code>
+                    </div>
+                </div>
+
+                {{-- ===================== DROP LOGS ===================== --}}
+                <div class="tab-pane fade" id="tab-drop-logs" role="tabpanel">
+                    <div class="alert alert-info">
+                        <strong>{{ __('In-Game Drop Logs URL:') }}</strong>
+                        <code>{{ route('in-game.drop-logs') }}</code>
                     </div>
                 </div>
 
