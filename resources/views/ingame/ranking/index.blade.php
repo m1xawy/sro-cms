@@ -237,75 +237,67 @@ function blankurl(val)
 }
 </script>
 
-@php
-    $internalCols = ['ID', 'CharID', 'GuildID', 'RefObjID'];
-    $firstKey = array_key_first($ranking ?: []);
-@endphp
-
 <div id="rankmain">
 	<table class="menu_label">
 		<tr>
-			<td class="label1" style="width:800px" id="rankTitle">{{ ($ranking[$firstKey]['name'] ?? 'Ranking') }}</td>
+			<td class="label1" style="width:800px" id="rankTitle">{{ data_get(collect($ranking)->first(), 'name', 'Ranking') }}</td>
 		</tr>
 	</table>
 	<table class="table_cover">
 		<tr>
-			<td class="td_left_menu"><div id="rankmenu2_container">
-                <ul id="rank-menu">
-                    @if(empty($ranking))
-                        <li class="selected"><a href="#">Ranking</a></li>
-                    @else
-                        @foreach($ranking as $key => $item)
-                            <li class="{{ $loop->first ? 'selected' : '' }}" onclick="return showRanking(this, {{ $loop->index }});"><a href="#" onclick="return false;">{{ $item['name'] }}</a></li>
-                        @endforeach
-                    @endif
-                </ul>
-            </div>
+			<td class="td_left_menu">
+                <div id="rankmenu2_container">
+                    <ul id="rank-menu">
+                        @if(empty($ranking))
+                            <li class="selected"><a href="#">Ranking</a></li>
+                        @else
+                            @foreach($ranking as $item)
+                                <li class="{{ $loop->first ? 'selected' : '' }}" onclick="return showRanking(this, {{ $loop->index }});"><a href="#" onclick="return false;">{{ $item['name'] }}</a></li>
+                            @endforeach
+                        @endif
+                    </ul>
+                </div>
             </td>
 			<td class="td_rank" id="rank-panels"> <!-- rank -->
                 @forelse($ranking as $key => $item)
-                    @php
-                        $rows = $data[$key] ?? collect();
-                        $first = $rows->first();
-                        $cols = $first ? (array) $first : [];
-                        $cols = array_values(array_filter(array_keys($cols), fn ($col) => ! in_array($col, $internalCols)));
-                    @endphp
                     <div class="rank-panel" style="{{ $loop->first ? '' : 'display:none;' }}">
                         <table class="table_rank" cellpadding="0" cellspacing="0">
                             <tr>
                                 <th class="th1">&nbsp;</th>
                                 <th class="th2">#</th>
                                 <th class="th3">&nbsp;</th>
-                                @foreach($cols as $ci => $col)
+                                @foreach(array_values(array_filter(array_keys((array) ($data[$key] ?? collect())->first()), fn ($col) => ! in_array($col, ['ID', 'CharID', 'GuildID', 'RefObjID']))) as $ci => $col)
                                     <th class="{{ $ci < 3 ? 'th'.($ci + 4) : 'th6' }}">{{ $col }}</th>
                                 @endforeach
                                 <th class="th6">Change</th>
                             </tr>
-                            @if($rows->isNotEmpty())
-                                @foreach($rows as $ri => $row)
+                            @if(($data[$key] ?? collect())->isNotEmpty())
+                                @foreach(($data[$key] ?? collect()) as $row)
                                     <tr onMouseOver='this.style.background="#2e261e"' onMouseOut='this.style.background="none"'>
                                         <td class="td1">
-                                            @if($ri < 3 && isset($topImage[$ri + 1]))
-                                                <img src="{{ asset('ingame/ranking/' . $topImage[$ri + 1]) }}" style="vertical-align:text-top" />
+                                            @if($loop->index < 3)
+                                                <img src="{{ asset('ingame/ranking/images/rank' . ($loop->iteration) . '.png') }}" style="vertical-align:text-top" />
+                                            @else
+                                                &nbsp;
                                             @endif
                                         </td>
-                                        <td class="td2">{{ $ri + 1 }}</td>
+                                        <td class="td2">{{ $loop->iteration }}</td>
                                         <td class="td3">
                                             @if(isset($row->RefObjID))
                                                 <img src="{{ asset('ingame/ranking/images/' . ($row->RefObjID > 2000 ? 'european' : 'chinese') . '.png') }}" style="vertical-align:text-top" />
+                                            @else
+                                                &nbsp;
                                             @endif
                                         </td>
-                                        @foreach($cols as $ci => $col)
-                                            <td class="{{ $ci < 3 ? 'td'.($ci + 4) : 'td6' }}">
-                                                {{ $row->$col }}
-                                            </td>
+                                        @foreach(array_values(array_filter(array_keys((array) $row), fn ($col) => ! in_array($col, ['ID', 'CharID', 'GuildID', 'RefObjID']))) as $ci => $col)
+                                            <td class="{{ $ci < 3 ? 'td'.($ci + 4) : 'td6' }}">{{ $row->$col }}</td>
                                         @endforeach
                                         <td class="td6"><center><img style="width: 16px; height: 16px;" src="{{ asset('ingame/ranking/images/nochange.png') }}" title="Değişiklik yok"></center></td>
                                     </tr>
                                 @endforeach
                             @else
                                 <tr>
-                                    <td colspan="{{ count($cols) + 4 }}" style="text-align:center;">
+                                    <td colspan="{{ count(array_values(array_filter(array_keys((array) ($data[$key] ?? collect())->first()), fn ($col) => ! in_array($col, ['ID', 'CharID', 'GuildID', 'RefObjID'])))) + 4 }}" style="text-align:center;">
                                         {{ ! empty($errors[$key]) ? 'Error loading data.' : 'No data to display.' }}
                                     </td>
                                 </tr>
