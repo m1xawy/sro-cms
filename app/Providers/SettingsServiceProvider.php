@@ -42,6 +42,7 @@ class SettingsServiceProvider extends ServiceProvider
             $this->applyBattlePassSettings($settings);
             $this->applyInGameRankingSettings($settings);
             $this->applyInGameFortressRankingSettings($settings);
+            $this->applyInGameBannerSettings($settings);
         } catch (\Throwable) {
             // Database not ready (e.g. during migrations) — silently skip.
         }
@@ -62,7 +63,7 @@ class SettingsServiceProvider extends ServiceProvider
         // This catches dynamic keys like item_stats_jid_2, job_name_jid_2, verify_jid_2
         foreach ($settings as $key => $value) {
             // Skip known JSON blob keys — they're handled by applyJsonConfig
-            $jsonKeys = ['donate', 'widgets', 'ranking', 'history', 'referral', 'tickets', 'sliders', 'footer', 'mail', 'captcha', 'vote', 'cache', 'whatsapp', 'server', 'battlepass', 'ingame_ranking', 'ingame_fortress_ranking'];
+            $jsonKeys = ['donate', 'widgets', 'ranking', 'history', 'referral', 'tickets', 'sliders', 'footer', 'mail', 'captcha', 'vote', 'cache', 'whatsapp', 'server', 'battlepass', 'ingame_ranking', 'ingame_fortress_ranking', 'ingame_banner'];
             if (in_array($key, $jsonKeys, true)) {
                 continue;
             }
@@ -329,6 +330,23 @@ class SettingsServiceProvider extends ServiceProvider
         $merged = array_replace_recursive($defaults, $decoded);
 
         Config::set('ingame.fortress_ranking', $merged);
+    }
+
+    private function applyInGameBannerSettings(array $settings): void
+    {
+        $decoded = $this->decodeJson($settings['ingame_banner'] ?? null);
+        if (empty($decoded)) {
+            return;
+        }
+
+        $defaults = config('ingame.banner', []);
+        $merged = array_replace_recursive($defaults, $decoded);
+
+        if (array_key_exists('items', $decoded)) {
+            $merged['items'] = $decoded['items'];
+        }
+
+        Config::set('ingame.banner', $merged);
     }
 
     /*

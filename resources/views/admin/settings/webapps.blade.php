@@ -26,6 +26,9 @@
                 <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-fortress-ranking" type="button" role="tab">{{ __('Fortress Ranking') }}</button>
             </li>
             <li class="nav-item" role="presentation">
+                <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-banner" type="button" role="tab">{{ __('Banner') }}</button>
+            </li>
+            <li class="nav-item" role="presentation">
                 <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-battlepass" type="button" role="tab">{{ __('Battle Pass') }}</button>
             </li>
             <li class="nav-item" role="presentation">
@@ -33,7 +36,7 @@
             </li>
         </ul>
 
-        <form method="POST" action="{{ route('admin.settings.update') }}" id="battlePassForm" onsubmit="serializeBattlePass(); serializeInGameRanking(); serializeFortressRanking()">
+        <form method="POST" action="{{ route('admin.settings.update') }}" id="battlePassForm" onsubmit="serializeBattlePass(); serializeInGameRanking(); serializeFortressRanking(); serializeBanner()">
             @csrf
 
             <div class="tab-content">
@@ -146,6 +149,45 @@
                     </div>
 
                     <input type="hidden" id="ingame_fortress_ranking" name="ingame_fortress_ranking">
+
+                    <button type="submit" class="btn btn-primary mt-3">{{ __('Save Settings') }}</button>
+                </div>
+
+                {{-- ===================== BANNER ===================== --}}
+                <div class="tab-pane fade" id="tab-banner" role="tabpanel">
+
+                    <div class="alert alert-info">
+                        <strong>{{ __('In-Game Banner URL:') }}</strong>
+                        <code>{{ route('in-game.banner') }}</code>
+                    </div>
+
+                    <button type="button" class="btn btn-secondary btn-sm mb-3" onclick="addBannerCard()">{{ __('+ Add Banner') }}</button>
+
+                    <div id="bannerList">
+                        @foreach($banner['items'] ?? [] as $bannerItem)
+                            <div class="card mb-3 banner-item">
+                                <div class="card-body">
+                                    <div class="mb-3">
+                                        <div class="form-check">
+                                            <input class="form-check-input" type="checkbox" data-banner="enabled" {{ ! empty($bannerItem['enabled']) ? 'checked' : '' }}>
+                                            <label class="form-check-label">{{ __('Enabled') }}</label>
+                                        </div>
+                                    </div>
+                                    <div class="mb-3">
+                                        <label class="form-label">{{ __('Image URL') }}</label>
+                                        <input type="text" class="form-control" data-banner="image" value="{{ $bannerItem['image'] ?? '' }}" placeholder="https://.../banner.jpg">
+                                    </div>
+                                    <div class="mb-3">
+                                        <label class="form-label">{{ __('Link URL') }}</label>
+                                        <input type="text" class="form-control" data-banner="url" value="{{ $bannerItem['url'] ?? '' }}" placeholder="https://...">
+                                    </div>
+                                    <button type="button" class="btn btn-sm btn-danger" onclick="this.closest('.banner-item').remove()">{{ __('Remove') }}</button>
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+
+                    <input type="hidden" id="ingame_banner" name="ingame_banner">
 
                     <button type="submit" class="btn btn-primary mt-3">{{ __('Save Settings') }}</button>
                 </div>
@@ -526,6 +568,43 @@
                 <button type="button" class="btn btn-sm btn-danger" onclick="this.closest('.ingame-ranking-item').remove()">{{ __('Remove') }}</button>
             </div>`;
         container.appendChild(card);
+    }
+
+    function addBannerCard() {
+        const container = document.getElementById('bannerList');
+        const card = document.createElement('div');
+        card.className = 'card mb-3 banner-item';
+        card.innerHTML = `
+            <div class="card-body">
+                <div class="mb-3">
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" data-banner="enabled" checked>
+                        <label class="form-check-label">{{ __('Enabled') }}</label>
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">{{ __('Image URL') }}</label>
+                    <input type="text" class="form-control" data-banner="image" placeholder="https://.../banner.jpg">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">{{ __('Link URL') }}</label>
+                    <input type="text" class="form-control" data-banner="url" placeholder="https://...">
+                </div>
+                <button type="button" class="btn btn-sm btn-danger" onclick="this.closest('.banner-item').remove()">{{ __('Remove') }}</button>
+            </div>`;
+        container.appendChild(card);
+    }
+
+    function serializeBanner() {
+        const items = [];
+        document.querySelectorAll('.banner-item').forEach(card => {
+            const image = card.querySelector('[data-banner="image"]')?.value.trim() || '';
+            const url = card.querySelector('[data-banner="url"]')?.value.trim() || '';
+            const enabled = card.querySelector('[data-banner="enabled"]')?.checked ?? false;
+            if (!image && !url) return;
+            items.push({ enabled, image, url });
+        });
+        document.getElementById('ingame_banner').value = JSON.stringify({ items });
     }
 
     function serializeFortressRanking() {

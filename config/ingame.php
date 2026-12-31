@@ -154,6 +154,56 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | In-Game Banner
+    |--------------------------------------------------------------------------
+    */
+    'banner' => [
+        'items' => [
+            [
+                'enabled' => false,
+                'image' => 'http://img.joymax.com/property/silkroad/silkroadonline_3/ntg_img/gameBanner_img/launcher_banner_20220322_02.jpg',
+                'url' => 'http://www.joymax.com/silkroad/property_front.aspx?workurl=http://silkroadcp.joymax.com/sro_board/fmboard/fm_board.aspx?bID=SB_Inform^sID=1^Num=24352^show_num=24352',
+            ],
+            [
+                'enabled' => false,
+                'image' => 'http://img.joymax.com/property/silkroad/silkroadonline_3/ntg_img/gameBanner_img/launcher_banner_20220419.jpg',
+                'url' => 'http://www.joymax.com/silkroad/property_front.aspx?workurl=http://silkroadcp.joymax.com/sro_board/fmboard/fm_board.aspx?bID=SB_Inform^sID=1^Num=24353^show_num=24353',
+            ],
+            [
+                'enabled' => false,
+                'image' => 'http://img.joymax.com/property/silkroad/silkroadonline_3/ntg_img/gameBanner_img/launcher_banner_20220524.jpg',
+                'url' => 'http://www.joymax.com/silkroad/property_front.aspx?workurl=http://silkroadcp.joymax.com/sro_board/fmboard/fm_board.aspx?bID=SB_Inform^sID=1^Num=24357^show_num=24357',
+            ],
+            [
+                'enabled' => false,
+                'image' => 'http://img.joymax.com/property/silkroad/silkroadonline_3/ntg_img/gameBanner_img/launcher_banner_20220621.jpg',
+                'url' => 'http://www.joymax.com/silkroad/property_front.aspx?workurl=http://silkroadcp.joymax.com/sro_board/fmboard/fm_board.aspx?bID=SB_Inform^sID=1^Num=24359^show_num=24359',
+            ],
+            [
+                'enabled' => false,
+                'image' => 'http://img.joymax.com/property/silkroad/silkroadonline_3/ntg_img/gameBanner_img/launcher_banner_20220726.jpg',
+                'url' => 'http://www.joymax.com/silkroad/property_front.aspx?workurl=http://silkroadcp.joymax.com/sro_board/fmboard/fm_board.aspx?bID=SB_Inform^sID=1^Num=24361^show_num=24361',
+            ],
+            [
+                'enabled' => false,
+                'image' => 'http://img.joymax.com/property/silkroad/silkroadonline_3/ntg_img/gameBanner_img/launcher_banner_20220823.jpg',
+                'url' => 'http://www.joymax.com/silkroad/property_front.aspx?workurl=http://silkroadcp.joymax.com/sro_board/fmboard/fm_board.aspx?bID=SB_Inform^sID=1^Num=24363^show_num=24363',
+            ],
+            [
+                'enabled' => false,
+                'image' => 'http://img.joymax.com/property/silkroad/silkroadonline_3/ntg_img/gameBanner_img/launcher_banner_20220920.jpg',
+                'url' => 'http://www.joymax.com/silkroad/property_front.aspx?workurl=http://silkroadcp.joymax.com/sro_board/fmboard/fm_board.aspx?bID=SB_Inform^sID=1^Num=24369^show_num=24369',
+            ],
+            [
+                'enabled' => true,
+                'image' => 'http://img.joymax.com/property/silkroad/silkroadonline_3/ntg_img/gameBanner_img/launcher_banner_20221018.jpg',
+                'url' => 'http://www.joymax.com/silkroad/property_front.aspx?workurl=http://silkroadcp.joymax.com/sro_board/fmboard/fm_board.aspx?bID=SB_Inform^sID=1^Num=24370^show_num=24370',
+            ],
+        ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | In-Game Fortress Ranking
     |--------------------------------------------------------------------------
     */

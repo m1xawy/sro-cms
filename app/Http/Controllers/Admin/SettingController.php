@@ -209,10 +209,16 @@ class SettingController extends Controller
         $fortressRankingDecoded = is_string($fortressRankingValue) ? json_decode($fortressRankingValue, true) : $fortressRankingValue;
         $fortressRanking = is_array($fortressRankingDecoded) ? $fortressRankingDecoded : $fortressRankingDefault;
 
+        $bannerDefault = config('ingame.banner', []);
+        $bannerValue = Setting::get('ingame_banner', json_encode($bannerDefault));
+        $bannerDecoded = is_string($bannerValue) ? json_decode($bannerValue, true) : $bannerValue;
+        $banner = is_array($bannerDecoded) ? $bannerDecoded : $bannerDefault;
+
         return view('admin.settings.webapps', [
             'battlepass' => $battlepass,
             'ranking' => $ranking,
             'fortressRanking' => $fortressRanking,
+            'banner' => $banner,
         ]);
     }
 
@@ -303,6 +309,7 @@ class SettingController extends Controller
             'battlepass' => config('ingame.battlepass', []),
             'ingame_ranking' => config('ingame.ranking', []),
             'ingame_fortress_ranking' => config('ingame.fortress_ranking', []),
+            'ingame_banner' => config('ingame.banner', []),
         ];
 
         $decode = function (mixed $value): ?array {
@@ -455,6 +462,8 @@ class SettingController extends Controller
                 $merged = array_merge($existing, array_intersect_key($decoded, ['custom' => true]));
             } elseif ($key === 'ingame_fortress_ranking') {
                 $merged = array_merge($existing, array_intersect_key($decoded, array_flip(['player_kills', 'guild_kills'])));
+            } elseif ($key === 'ingame_banner') {
+                $merged = array_merge($existing, array_intersect_key($decoded, ['items' => true]));
             } else {
                 $merged = $decoded;
             }
